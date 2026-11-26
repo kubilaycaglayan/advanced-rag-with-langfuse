@@ -88,6 +88,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>4</th>
+      <td>v2.17-gpt-6-luna</td>
+      <td>0.88(36)</td>
+      <td>0.42(5)</td>
+      <td>0.10(1)</td>
+      <td>1.00(2)</td>
+      <td>1.00(1)</td>
+      <td>0.13(5)</td>
+      <td>0.64(5)</td>
+      <td>0.98(32)</td>
+      <td>0.84(36)</td>
+      <td>14.90</td>
+      <td>0.002</td>
+      <td><a href="38f6b60b56e8db26">38f6</a></td>
+      <td><a href="b2f16645">b2f1</a></td>
+    </tr>
+    <tr>
+      <th>5</th>
       <td>v2.2-qwen3:8b</td>
       <td>0.87(36)</td>
       <td>0.18(30)</td>
@@ -103,27 +120,12 @@ Values are means per group.
       <td><a href="4ff5ebd1a66dbfb8">4ff5</a></td>
       <td><a href="33c78788">33c7</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.13-gpt-6-luna</td>
-      <td>0.87(36)</td>
-      <td>0.26(31)</td>
-      <td>0.08(3)</td>
-      <td>1.00(2)</td>
-      <td>1.00(1)</td>
-      <td>0.12(33)</td>
-      <td>0.62(30)</td>
-      <td>0.99(23)</td>
-      <td>0.89(36)</td>
-      <td>29.60</td>
-      <td>0.003</td>
-      <td><a href="fd52e12721de3536">fd52</a></td>
-      <td><a href="8dc3ef0b">8dc3</a></td>
-    </tr>
   </tbody>
 </table>
 
 2026-11-13 evaluator coverage for QA.csv rank 3: P@5 30/36, P@10 5/36, H@5 2/36, H@10 1/36, SetP 33/36, CtxR 30/36, Faith 0/36, Rel 36/36. Faithfulness was unavailable because the recorded traces lacked sufficient agent input or used unsupported or rewritten answer paths.
+
+2026-11-26 evaluator coverage for v2.17 OpenAI: P@5 5/36, P@10 1/36, H@5 2/36, H@10 1/36, SetP 5/36, CtxR 5/36, Faith 32/36, Rel 36/36. Retrieval metrics were available for five qrels-ready questions; faithfulness was skipped for four answers that were rewritten after the agent response.
 
 ### Dataset: set3
 
