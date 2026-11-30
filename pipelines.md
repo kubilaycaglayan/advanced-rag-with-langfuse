@@ -1,6 +1,6 @@
 # Pipeline catalog
 
-The default is v2.18, the released LangGraph pipeline with the expanded-answer prompt. v2.16, v2.17, and v2.171 remain available as explicit versions; each preserves its recorded execution and prompt identity.
+The default is v2.18, the released LangGraph pipeline with the expanded-answer prompt.
 
 ```json
 {
