@@ -13,10 +13,20 @@ export function registerTraces(app, { fetcher }) {
       const headers = { Authorization: authHeader() }
       let root
       for (let attempt = 0; attempt < 6; attempt++) {
-        const traceResponse = await fetcher(`${langfuseUrl}/api/public/v2/observations?traceId=${encodeURIComponent(traceId)}&limit=100`, { headers, signal: AbortSignal.timeout(15_000) })
-        if (!traceResponse.ok) throw new Error(`Trace lookup failed: ${traceResponse.status}`)
-        const observations = (await jsonResponse(traceResponse)).data || []
-        root = observations.find(item => item.isRootObservation && item.name === 'rag ask')
+        let cursor
+        for (let page = 0; page < 10; page++) {
+          const url = new URL(`${langfuseUrl}/api/public/v2/observations`)
+          url.searchParams.set('traceId', traceId)
+          url.searchParams.set('limit', '100')
+          if (cursor) url.searchParams.set('cursor', cursor)
+          const traceResponse = await fetcher(url.href, { headers, signal: AbortSignal.timeout(15_000) })
+          if (!traceResponse.ok) throw new Error(`Trace lookup failed: ${traceResponse.status}`)
+          const result = await jsonResponse(traceResponse)
+          root = (Array.isArray(result.data) ? result.data : []).find(item => item.isRootObservation && item.name === 'rag ask')
+          if (root) break
+          cursor = result.meta?.cursor
+          if (!cursor) break
+        }
         if (root?.userId === sessionId && root.environment === environment) break
         if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 1000))
       }
