@@ -50,37 +50,31 @@ def validate_settings(instance: Any) -> None:
 
 
 @dataclass(frozen=True)
-class TargetAgentSettings:
+class AgentSettings:
     model: str = setting('qwen3.6:35b', 'model name', 'Answering-agent model; separate from retrieval transformation models.', 'app/models/agent.py')
     provider: str = setting('ollama', 'provider', 'Existing answering-agent adapter.', 'app/models/agent.py', choices=('ollama', 'openai'))
-    max_turns: int = setting(10, 'turns', 'Maximum model-selection turns; verification and synthesis are separate calls.', 'app/agent/runner.py', minimum=0)
-    max_tool_calls: int = setting(16, 'calls', 'Ordinary tool exit threshold; incremented before dispatch; rejection branches can skip checking.', 'app/agent/runner.py', minimum=0)
+    max_turns: int = setting(10, 'turns', 'Maximum model-selection turns; verification and synthesis are separate calls.', 'app/agent/execution.py', minimum=0)
+    max_tool_calls: int = setting(16, 'calls', 'Ordinary tool exit threshold; incremented before dispatch; rejection branches can skip checking.', 'app/agent/execution.py', minimum=0)
     min_tool_calls: int = setting(4, 'calls', 'Investigation minimum; speech-hint submission can use one call.', 'app/agent/tools/submission.py', minimum=0)
-    timeout_seconds: float = setting(900.0, 'seconds', 'Elapsed allowance checked before model turns; includes preparation and can be exceeded by in-flight work.', 'app/agent/runner.py', minimum=0)
+    timeout_seconds: float = setting(900.0, 'seconds', 'Elapsed allowance checked before model turns; includes preparation and can be exceeded by in-flight work.', 'app/agent/execution.py', minimum=0)
     context_length: int = setting(16384, 'tokens', 'Ollama num_ctx; not sent as an OpenAI context override.', 'app/models/agent.py', minimum=1)
     num_predict: int = setting(1600, 'tokens', 'Requested output limit; mapped to the selected provider output-limit parameter.', 'app/models/agent.py', minimum=1)
     think: bool = setting(False, 'boolean', 'Ollama thinking flag; OpenAI uses reasoning_effort.', 'app/models/agent.py')
     snippet_chars: int = setting(300, 'characters', 'Displayed retrieval snippet length.', 'app/agent/tools/search.py', minimum=0)
     scene_candidate_count: int = setting(30, 'scenes', 'Scene candidate pool before scene selection.', 'app/agent/tools/search.py', minimum=1, maximum=100)
-    initial_scene_probe: bool = setting(True, 'boolean', 'Gather an initial scene before model tool selection; override name is automatic_scene_search.', 'app/agent/runner.py')
+    initial_scene_probe: bool = setting(True, 'boolean', 'Gather an initial scene before model tool selection; override name is automatic_scene_search.', 'app/agent/execution.py')
     reasoning_effort: str = setting('none', 'effort', 'OpenAI none uses Chat Completions; other efforts use Responses.', 'app/models/agent.py', choices=('none', 'low', 'medium', 'high', 'xhigh', 'max'))
 
     def __post_init__(self) -> None:
         validate_settings(self)
 
-    def with_model(self, model: str) -> TargetAgentSettings:
+    def with_model(self, model: str) -> AgentSettings:
         return type(self)(**{**self.__dict__, 'model': model})
 
 
 @dataclass(frozen=True)
-class AgentSettings(TargetAgentSettings):
-    # Retain the released v2.16 schema; the target configuration has no early stop.
-    premise_early_stop: bool = setting(False, 'boolean', 'v2.16 compatibility only; absent from the target configuration.', 'app/agent/runner.py')
-
-
-@dataclass(frozen=True)
 class RuntimeLimits:
-    nudge_limit: int = setting(2, 'nudges', 'Shared allowance for minimum-investigation and no-tool nudges.', 'app/agent/runner.py', minimum=0)
+    nudge_limit: int = setting(2, 'nudges', 'Shared allowance for minimum-investigation and no-tool nudges.', 'app/agent/execution.py', minimum=0)
     compaction_recent_tools: int = setting(6, 'messages', 'Latest tool messages kept intact; compaction does not impose a final input bound.', 'app/context/conversation.py', minimum=1)
     compaction_chars: int = setting(22000, 'characters', 'Content-size trigger; excludes tool schemas and structured tool arguments.', 'app/context/conversation.py', minimum=0, approximate_tokens=True)
     compaction_ids: int = setting(8, 'IDs', 'Maximum matching passage IDs retained per older compacted tool result.', 'app/context/conversation.py', minimum=0)

@@ -5,10 +5,8 @@ import time
 from typing import Any, Callable
 
 from app.corpus_profiles import agent_prompt
-from app.agent.prompts import system_prompt_for_pipeline
-from app.agent.runner import run_agent
+from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.execution import run_agent as run_graph_agent
-from app.pipelines.execution_identity import execution_backend
 from app.pipelines.resolver import ResolvedRun
 
 
@@ -20,17 +18,10 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
         elif on_status and event.get("type") == "turn":
             on_status("thinking")
 
-    backend = execution_backend(resolved)
-    system_prompt = (system_prompt_for_pipeline(resolved.version) if resolved.corpus_id == "millennium"
-                     else agent_prompt())
-    if backend == "langgraph":
-        agent = run_graph_agent(question, collection, resolved.config,
-                                settings=resolved.agent_settings, on_event=on_event,
-                                system_prompt=system_prompt, pipeline_version=resolved.version)
-    else:
-        agent = run_agent(question, collection, resolved.config,
-                          settings=resolved.agent_settings, on_event=on_event,
-                          system_prompt=system_prompt)
+    system_prompt = SYSTEM_PROMPT if resolved.corpus_id == "millennium" else agent_prompt()
+    agent = run_graph_agent(question, collection, resolved.config,
+                            settings=resolved.agent_settings, on_event=on_event,
+                            system_prompt=system_prompt, pipeline_version=resolved.version)
     evidence = list(agent.get("evidence") or [])
     citations = [label if str(label).startswith("[") else f"[{label}]" for label in agent.get("citations") or []]
     if on_status:

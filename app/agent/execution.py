@@ -11,7 +11,7 @@ from app.agent.prechecks import _sequence_message
 from app.agent.prechecks import _sequence_precheck
 from app.agent.prechecks import _true_account_message
 from app.agent.prechecks import _true_account_precheck
-from app.agent.prompts import LEGACY_SYSTEM_PROMPT
+from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.protocol import _clip
 from app.agent.protocol import _parse_text_tool
 from app.agent.schemas import _tool_specs
@@ -37,7 +37,6 @@ import re
 import time
 
 from app.agent.state import ExecutionState, AgentRuntime
-from app.settings_definitions import TargetAgentSettings
 
 
 def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
@@ -341,19 +340,19 @@ def finalize_answer(state: ExecutionState, runtime: AgentRuntime) -> None:
 
 
 def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | None = None, *,
-              settings: TargetAgentSettings | None = None,
+              settings: AgentSettings | None = None,
               on_event: Callable[[dict[str, Any]], None] | None = None,
               system_prompt: str | None = None,
               pipeline_version: str = "v2.18") -> dict[str, Any]:
     """Answer through the LangGraph agent execution path."""
     if not question.strip():
         raise ValueError("question must not be blank")
-    if settings is not None and (not isinstance(settings, TargetAgentSettings) or isinstance(settings, AgentSettings)):
-        raise ValueError("target execution requires TargetAgentSettings without the legacy early-stop option")
-    settings = settings or TargetAgentSettings()
+    if settings is not None and not isinstance(settings, AgentSettings):
+        raise ValueError("settings must be AgentSettings")
+    settings = settings or AgentSettings()
     state = ExecutionState(question=question, asked=question, collection=collection,
                            config=config or ResolvedPipelineConfig(), settings=settings,
-                           system_prompt=system_prompt or LEGACY_SYSTEM_PROMPT,
+                           system_prompt=system_prompt or SYSTEM_PROMPT,
                            pipeline_version=pipeline_version, started=time.perf_counter())
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph

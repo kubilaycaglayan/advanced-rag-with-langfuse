@@ -10,7 +10,7 @@ The default is v2.18, the released LangGraph pipeline with the expanded-answer p
 
 ## Version 2.16 — conversation handoff
 
-```json
+```text
 {
   "id": "v2.16",
   "status": "released",
@@ -176,7 +176,7 @@ Conversation handoff retains its separate byte-level fingerprint.
 
 ## Version 2.17 — LangGraph candidate
 
-```json
+```text
 {
   "id": "v2.17",
   "status": "released",
@@ -289,7 +289,7 @@ Conversation handoff retains its separate byte-level fingerprint.
 
 ## Version 2.171 — expanded-answer prompt candidate
 
-```json
+```text
 {
   "id": "v2.171",
   "status": "released",

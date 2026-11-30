@@ -36,40 +36,6 @@ Questions of the form "how did X know/learn about Y", "how did X and Y meet" or 
 You have a limited number of tool calls (about 16). Do not repeat a search that returned the same passages. Prefer four to eight calls over one long one."""
 
 
-_EXPANDED_ANSWER_INSTRUCTION = ("- answer: Answer the question directly: Give enough relevant context to fully answer the question. "
-                             "Summarize the relevant story context: include the key steps and people, and don’t stop at "
-                             "one isolated detail. If the question asks for a list, give the list, one line per item. "
-                             "Do not include notes, reasoning, book-metadata doubts or a transcript of your search in the answer.")
-_LEGACY_ANSWER_INSTRUCTION = ("- answer: a concise answer (2-4 sentences) that uses only what the passages state. Answer the "
-                              "question directly: state the fact first, then at most one supporting sentence. If the "
-                              "question asks for a list, give the list, one line per item. Do not include notes, reasoning, "
-                              "book-metadata doubts or a transcript of your search in the answer.")
-if SYSTEM_PROMPT.count(_EXPANDED_ANSWER_INSTRUCTION) != 1:
-    raise RuntimeError("expanded-answer instruction must occur exactly once")
-
-# Released v2.16/v2.17 keep the prompt they were fingerprinted against. The expanded
-# prompt is used by v2.171 and v2.18; the legacy prompt restores their prior answer
-# directive and their prior instruction to avoid competing interpretations.
-LEGACY_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(_EXPANDED_ANSWER_INSTRUCTION, _LEGACY_ANSWER_INSTRUCTION, 1)
-_LEGACY_SINGLE_ANSWER_INSTRUCTION = (
-    "Give one answer, not alternative answers for different readings of the question. "
-    "If the place has another name in the passages (a factory can be a brickworks), say so in the same answer "
-    "and keep going with the event those passages describe."
-)
-_PLACE_NAME_INSTRUCTION = (
-    "If the place has another name in the passages (a factory can be a brickworks), say so in the same answer "
-    "and keep going with the event those passages describe."
-)
-if LEGACY_SYSTEM_PROMPT.count(_PLACE_NAME_INSTRUCTION) != 1:
-    raise RuntimeError("legacy place-name instruction must occur exactly once")
-LEGACY_SYSTEM_PROMPT = LEGACY_SYSTEM_PROMPT.replace(
-    _PLACE_NAME_INSTRUCTION, _LEGACY_SINGLE_ANSWER_INSTRUCTION, 1)
-
-
-def system_prompt_for_pipeline(version: str) -> str:
-    return SYSTEM_PROMPT if version in {"v2.171", "v2.18"} else LEGACY_SYSTEM_PROMPT
-
-
 _SYNTHESIS_SYSTEM = """You answer a question about Stieg Larsson's Millennium trilogy from the evidence passages given.
 Use only those passages. Cite each claim with the passage id in square brackets, exactly as given.
 If the passages show a document, letter, introduction or conversation that brought two people together, or that brought

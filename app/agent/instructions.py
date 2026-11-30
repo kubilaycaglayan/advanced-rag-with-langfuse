@@ -1,7 +1,7 @@
 """agent / instructions responsibilities."""
 from __future__ import annotations
 
-from app.agent import prechecks, prompts, runner, schemas, submission
+from app.agent import prechecks, prompts, schemas, submission
 from app.agent.tools import scenes
 
 from typing import Any
@@ -14,7 +14,7 @@ import json
 INSTRUCTION_BUILDERS = (
     "_initial_scene_message", "_precheck_message", "_true_account_message",
     "_moment_message", "_sequence_message", "_premise_probe",
-    "_verify_submission", "_search_progress_hint", "_synthesize", "run_agent",
+    "_verify_submission", "_search_progress_hint", "_synthesize",
 )
 
 
@@ -42,7 +42,6 @@ def instruction_manifest(system_prompt: str | None = None) -> dict[str, Any]:
         "_verify_submission": submission._verify_submission,
         "_search_progress_hint": submission._search_progress_hint,
         "_synthesize": submission._synthesize,
-        "run_agent": runner.run_agent,
     }
     functions = {
         name: next(node for node in ast.parse(inspect.getsource(builders[name])).body
@@ -51,7 +50,7 @@ def instruction_manifest(system_prompt: str | None = None) -> dict[str, Any]:
     }
     return {
         "format": 1,
-        "system": system_prompt or prompts.LEGACY_SYSTEM_PROMPT,
+        "system": system_prompt or prompts.SYSTEM_PROMPT,
         "synthesis": prompts._SYNTHESIS_SYSTEM,
         "tools": schemas._tool_specs(),
         "templates": {name: PROMPT_TEMPLATES[name] for name in INSTRUCTION_TEMPLATES},
@@ -71,11 +70,7 @@ def instruction_fingerprint(system_prompt: str | None = None) -> str:
 
 
 def target_instruction_manifest(system_prompt: str | None = None) -> dict[str, Any]:
-    """Cover the extracted v2.17 builders without changing v2.16's release identity.
-
-    The v2.17 catalog pins this distinct manifest. Relocation changes the source
-    manifest shape; execution-contract tests protect model-visible parity.
-    """
+    """Fingerprint shared and graph-specific instruction builders."""
     from app.agent import execution
     manifest = instruction_manifest(system_prompt)
     builders = {
@@ -86,7 +81,7 @@ def target_instruction_manifest(system_prompt: str | None = None) -> dict[str, A
         "draft_budget_answer": submission.draft_budget_answer,
         "prepare_final_answer": submission.prepare_final_answer,
     }
-    messages = {name: value for name, value in manifest["messages"].items() if name != "run_agent"}
+    messages = manifest["messages"]
     for name, builder in builders.items():
         function = next(node for node in ast.parse(inspect.getsource(builder)).body if isinstance(node, ast.FunctionDef))
         messages[name] = sorted(node.value for node in ast.walk(function)

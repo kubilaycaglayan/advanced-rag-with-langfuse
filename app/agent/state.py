@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from app.context.evidence import EvidenceState
-from app.settings_definitions import AgentSettings, TargetAgentSettings
-from app.agent.prompts import LEGACY_SYSTEM_PROMPT
+from app.settings_definitions import AgentSettings
+from app.agent.prompts import SYSTEM_PROMPT
 from app.pipelines.config import ResolvedPipelineConfig
 from dataclasses import dataclass
 from dataclasses import field
@@ -17,7 +17,7 @@ class AgentState(EvidenceState):
     config: ResolvedPipelineConfig
     settings: AgentSettings
     started: float
-    system_prompt: str = LEGACY_SYSTEM_PROMPT
+    system_prompt: str = SYSTEM_PROMPT
     asked: str = ""
     name_notes: list[dict[str, str]] = field(default_factory=list)
     tool_calls: int = 0
@@ -43,7 +43,7 @@ class ExecutionState(AgentState):
     This is not a durable checkpoint schema. Existing ordered evidence remains in
     the inherited state; the process-local start clock retains its current policy.
     """
-    settings: TargetAgentSettings
+    settings: AgentSettings
     pipeline_version: str = "v2.18"
     messages: list[dict[str, Any]] = field(default_factory=list)
     pending_reply: dict[str, Any] | None = None

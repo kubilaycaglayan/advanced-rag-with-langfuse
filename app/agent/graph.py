@@ -14,7 +14,7 @@ from langgraph.runtime import Runtime
 from app.observability import observation, update
 from app.agent import execution
 from app.agent.state import AgentRuntime, ExecutionState
-from app.settings_definitions import TargetAgentSettings
+from app.settings_definitions import AgentSettings
 
 
 class GraphState(TypedDict):
@@ -43,7 +43,7 @@ ROUTES = {
 }
 
 
-def execution_limit(settings: TargetAgentSettings) -> int:
+def execution_limit(settings: AgentSettings) -> int:
     """Allow the application's longest path plus one framework halt step.
 
     prepare + T*(decide, select, tools/review) + decide + budget + final

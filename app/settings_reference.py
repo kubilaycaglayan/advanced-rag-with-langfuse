@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.pipelines.catalog import load_catalog
-from app.pipelines.resolver import RELEASED_AGENT_FALLBACKS, resolve
+from app.pipelines.resolver import resolve
 from app.settings_definitions import RuntimeLimits, runtime_settings_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,8 +41,6 @@ def render_reference(pipeline: str = 'v2.18', overrides: dict[str, Any] | None =
         definition = item.metadata['definition']
         if item.name in released:
             released_value = display(released[item.name])
-        elif item.name in RELEASED_AGENT_FALLBACKS.get(pipeline, {}):
-            released_value = display(RELEASED_AGENT_FALLBACKS[pipeline][item.name]) + ' (released omission; resolver fallback)'
         else:
             released_value = display(item.default) + ' (not specified in the released catalog)'
         constraints = []
