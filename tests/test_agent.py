@@ -100,7 +100,7 @@ class SubmitAnswer(unittest.TestCase):
         agent.order = ["a1b2c3d4"]
         payload, stop = _tool_submit_answer(agent, {"answer": "x [a1b2c3d4]", "passage_ids": ["a1b2c3d4"]})
         self.assertFalse(stop)
-        self.assertIn("investigate more", payload["error"])
+        self.assertIn("at least 3 tool calls", payload["error"])
 
     def test_accepts_ids_written_with_brackets_or_commas(self):
         agent = state()
