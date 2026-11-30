@@ -5,10 +5,10 @@ Corpus settings live in `corpora/<corpus>/quality-evaluators.json`; `CORPUS_ID`
 and `CORPUS_ROOT` select them through the existing corpus configuration.
 Credentials must resolve to that corpus's Langfuse project before reconciliation.
 
-Millennium retains its existing v2.12 rules and character-name hint. The Alienist
-uses separate `thealienist-qm-*` evaluators and rules for v2.16, GPT-6 Luna,
-and high reasoning. These settings select the **source answer run**; the quality
-judges continue to use `qwen3.6:35b-judge-16k`.
+Both corpora select v2.19 source runs. Millennium keeps its character-name
+hint. The Alienist uses separate `thealienist-qm-*` evaluators and filters for
+GPT-6 Luna with high reasoning effort. Quality judges use
+`qwen3.6:35b-judge-16k`.
 
 The two rules route retrieval to normal/single-evidence questions with ready
 qrels, and faithfulness/relevancy to all question types. Provisional qrels skip
@@ -18,7 +18,7 @@ Run `python -m app.quality_evaluators` to inspect evaluator definitions; add
 `--write` to install them. Run `python -m app.quality_evaluators.rules` to compare definitions with Langfuse;
 add `--write` to create or update these two rules through the public API. Use the
 repository's one-off container instructions when running inside Docker.
-Reconciliation does not submit observations, execute judges, or modify old rules.
+Reconciliation updates the named rules in place. Observation submission and judge execution are separate.
 
 Prepared observations must use `OBSERVATION_NAME` and
 `observation_metadata(qrels_item, ...)` from `rules.py`. The helper adds
