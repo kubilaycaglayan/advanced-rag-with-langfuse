@@ -33,7 +33,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     contracts = {"instructions": instruction_manifest(), "providers": {}}
     for provider in ("ollama", "openai"):
-        resolved = resolve("v2.16", {"agent_provider": provider})
+        resolved = resolve("v2.19", {"agent_provider": provider})
         contracts["providers"][provider] = {"pipeline_id": resolved.pipeline_id,
             "settings": resolved.agent_settings.__dict__, "index": resolved.index,
             "config": resolved.config.manifest()}
@@ -54,7 +54,7 @@ def main():
                 previous = json.loads(target.read_text())
                 target.rename(target.with_name(target.stem + "-failed-" + previous["execution_id"] + ".json"))
             payload = {"dataset_name": name, "dataset_version": dataset["version"],
-                "dataset_id": dataset["id"], "pipeline": "v2.16",
+                "dataset_id": dataset["id"], "pipeline": "v2.19",
                 "settings": {"agent_provider": provider}, "cache_mode": "bypass",
                 "item_ids": [item["id"] for item in dataset["items"]],
                 "variant_label": f"organization-{args.phase}-{provider}"}

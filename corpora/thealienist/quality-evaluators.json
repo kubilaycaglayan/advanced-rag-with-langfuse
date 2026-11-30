@@ -1,5 +1,5 @@
 {
-  "pipeline": "v2.16",
+  "pipeline": "v2.19",
   "agent_settings": {
     "agent_provider": "openai",
     "agent_model": "gpt-6-luna",

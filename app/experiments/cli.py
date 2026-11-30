@@ -20,7 +20,8 @@ def cli() -> int:
     parser.add_argument("--dataset", default=os.getenv("DATASET_NAME", "QA.csv"))
     parser.add_argument("--dataset-version", help="ISO-8601 UTC dataset version timestamp")
     parser.add_argument("--variant", default=None)
-    parser.add_argument("--pipeline", default=None)
+    catalog = load_catalog()
+    parser.add_argument("--pipeline", choices=tuple(catalog.versions), default=catalog.default)
     parser.add_argument("--cache-mode", choices=("use", "bypass", "refresh"), default="refresh",
                         help="cache mode; experiments refresh by default without reading cached answers")
     parser.add_argument("--cache-layer", action="append", dest="cache_layers", choices=sorted(answer_cache.LAYERS),
@@ -32,8 +33,7 @@ def cli() -> int:
     parser.add_argument("--correctness-evaluator", choices=sorted(CORRECTNESS_SPECS), default=DEFAULT_CORRECTNESS)
     args = parser.parse_args()
     settings_file = args.settings or args.config
-    default_pipeline = load_catalog().default
-    selected_pipeline = args.pipeline or default_pipeline
+    selected_pipeline = args.pipeline
     payload = {"dataset_name": args.dataset, "dataset_version": args.dataset_version,
                "pipeline": selected_pipeline, "variant_label": args.variant or selected_pipeline,
                "settings": json.loads(settings_file.read_text()) if settings_file else {},

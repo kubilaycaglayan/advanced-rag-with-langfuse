@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.18, the released LangGraph pipeline with the expanded-answer prompt.
+The default is v2.19, the released LangGraph pipeline with the expanded-answer prompt.
 
 ```json
 {
-  "default": "v2.18"
+  "default": "v2.19"
 }
 ```
 
@@ -402,7 +402,7 @@ Conversation handoff retains its separate byte-level fingerprint.
 
 ## Version 2.18 — expanded-answer LangGraph release
 
-```json
+```text
 {
   "id": "v2.18",
   "status": "released",
@@ -510,5 +510,118 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default pipeline on 2026-11-30. Uses the expanded-answer prompt while preserving the v2.16/v2.17 prompt identities."
+}
+```
+
+## Version 2.19 — Luna default
+
+```json
+{
+  "id": "v2.19",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "gpt-6-luna",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 10,
+    "max_tool_calls": 16,
+    "min_tool_calls": 4,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "bdcdd25df1a26ca033b96cf99dfc8bc03aafaa2fad70287d75c87ffe84c26fce",
+    "provider": "openai",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "high"
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "generation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    }
+  },
+  "notes": "OpenAI GPT-6 Luna is the default answering model. Local Ollama remains selectable."
 }
 ```

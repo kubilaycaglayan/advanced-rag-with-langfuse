@@ -33,7 +33,7 @@ def main():
         return {'collection': collection}
 
     payload = {'dataset_name': args.dataset, 'dataset_id': dataset['id'],
-               'dataset_version': dataset['version'], 'pipeline': 'v2.16',
+               'dataset_version': dataset['version'], 'pipeline': 'v2.19',
                'settings': {'agent_provider': args.provider}, 'cache_mode': 'bypass',
                'item_ids': args.item_id, 'variant_label': f'organization-{args.phase}-{args.provider}'}
     storage.initialize()

@@ -86,7 +86,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count"})
-    if block["agent"].get("provider") == "openai" or agent_provider == "openai":
+    if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
     if unknown:
@@ -111,9 +111,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         raise ValueError(f"{version}: conversation handoff differs from its pinned fingerprint")
     if agent_provider is not None:
         validate_agent_value("provider", agent_provider)
-        model = "gpt-6-luna" if agent_provider == "openai" else block["agent"]["model"]
+        model = "gpt-6-luna" if agent_provider == "openai" else AgentSettings().model
+        effort = agent_settings.reasoning_effort if agent_provider == "openai" else "none"
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
-                                          "provider": agent_provider, "model": model})
+                                          "provider": agent_provider, "model": model, "reasoning_effort": effort})
     if agent_model is not None:
         validate_agent_value("model", agent_model)
         if agent_settings.provider != "ollama":

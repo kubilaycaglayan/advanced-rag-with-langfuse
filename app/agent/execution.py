@@ -343,7 +343,7 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
               settings: AgentSettings | None = None,
               on_event: Callable[[dict[str, Any]], None] | None = None,
               system_prompt: str | None = None,
-              pipeline_version: str = "v2.18") -> dict[str, Any]:
+              pipeline_version: str = "v2.19") -> dict[str, Any]:
     """Answer through the LangGraph agent execution path."""
     if not question.strip():
         raise ValueError("question must not be blank")
