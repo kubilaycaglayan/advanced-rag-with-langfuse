@@ -192,6 +192,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>3</th>
+      <td>v2.18-qwen3.6:35b</td>
+      <td>0.82(15)</td>
+      <td>0.03(8)</td>
+      <td>0.00(1)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.02(13)</td>
+      <td>0.42(13)</td>
+      <td>0.74(11)</td>
+      <td>0.96(15)</td>
+      <td>62.08</td>
+      <td>0.000</td>
+      <td><a href="806ac6a6e4648df5">806a</a></td>
+      <td><a href="ea32cd90">ea32</a></td>
+    </tr>
+    <tr>
+      <th>4</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.77(15)</td>
       <td>0.06(12)</td>
@@ -208,7 +225,7 @@ Values are means per group.
       <td><a href="77f54b4d">77f5</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.72(15)</td>
       <td>0.04(11)</td>
@@ -224,27 +241,10 @@ Values are means per group.
       <td><a href="163cfd81374ea8b8">163c</a></td>
       <td><a href="436795ab">4367</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.3-gpt-6-luna</td>
-      <td>0.72(15)</td>
-      <td>0.05(13)</td>
-      <td>0.00(2)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.03(13)</td>
-      <td>0.50(13)</td>
-      <td>0.97(13)</td>
-      <td>0.94(15)</td>
-      <td>14.09</td>
-      <td>0.002</td>
-      <td><a href="ee483532e4d14912">ee48</a></td>
-      <td><a href="a46dbdf5">a46d</a></td>
-    </tr>
   </tbody>
 </table>
 
-2026-11-18 evaluator coverage for this winner: P@5 13/15, P@10 3/15, SetP 13/15, CtxR 13/15, Faith 9/15 (six traces failed faithfulness path guards), Rel 15/15.
+2026-11-30 evaluator coverage for the v2.18-qwen3.6:35b winner: P@5 8/15, P@10 1/15, SetP 13/15, CtxR 13/15, Faith 11/15, Rel 15/15. Hit@K was unavailable because no items had single-evidence qrels.
 
 ### Dataset: right-set-3
 
@@ -277,6 +277,23 @@ Values are means per group.
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.18-qwen3.6:35b</td>
+      <td>0.94(28)</td>
+      <td>0.10(20)</td>
+      <td>0.09(7)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.03(24)</td>
+      <td>0.54(23)</td>
+      <td>0.81(21)</td>
+      <td>0.97(28)</td>
+      <td>56.78</td>
+      <td>0.000</td>
+      <td><a href="b5ac817313a68399">b5ac</a></td>
+      <td><a href="754174c1">7541</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.91(28)</td>
       <td>0.09(18)</td>
@@ -293,7 +310,7 @@ Values are means per group.
       <td><a href="3d8897b7">3d88</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.91(28)</td>
       <td>0.10(23)</td>
@@ -310,7 +327,7 @@ Values are means per group.
       <td><a href="75afee7d">75af</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.3-gpt-6-luna</td>
       <td>0.89(28)</td>
       <td>0.11(21)</td>
@@ -327,7 +344,7 @@ Values are means per group.
       <td><a href="7e6ac174">7e6a</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.88(28)</td>
       <td>0.10(22)</td>
@@ -343,27 +360,12 @@ Values are means per group.
       <td><a href="c2cde1e05faa6f40">c2cd</a></td>
       <td><a href="52b29974">52b2</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.12-qwen3.6:35b</td>
-      <td>0.85(28)</td>
-      <td>0.08(19)</td>
-      <td>0.05(5)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.03(24)</td>
-      <td>0.46(23)</td>
-      <td>0.91(15)</td>
-      <td>0.93(28)</td>
-      <td>48.35</td>
-      <td>N/A</td>
-      <td><a href="3ceb0071bf8d62a4">3ceb</a></td>
-      <td><a href="c07f1c5b">c07f</a></td>
-    </tr>
   </tbody>
 </table>
 
-2026-11-13 evaluator coverage for this winner: P@5 18/28, P@10 4/28, SetP 24/28, CtxR 23/28, Faith 17/28, Rel 28/28. Faithfulness was unavailable on 11 traces because of answer-path or rewrite guards.
+2026-11-13 evaluator coverage for the previous v2.13-qwen3.6:35b winner: P@5 18/28, P@10 4/28, SetP 24/28, CtxR 23/28, Faith 17/28, Rel 28/28. Faithfulness was unavailable on 11 traces because of answer-path or rewrite guards.
+
+2026-11-30 evaluator coverage for the v2.18-qwen3.6:35b winner: P@5 20/28, P@10 7/28, SetP 24/28, CtxR 23/28, Faith 21/28, Rel 28/28. Hit@K was unavailable because no items had single-evidence qrels.
 
 ### Dataset: Additional Questions
 
