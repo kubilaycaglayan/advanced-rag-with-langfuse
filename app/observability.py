@@ -116,14 +116,6 @@ def update(observation: Any | None, **fields: Any) -> None:
         logger.debug("Langfuse observation update failed", exc_info=True)
 
 
-def update_tool_result(observation: Any | None, output: Any, *, raised: bool) -> None:
-    """Record a tool result, distinguishing expected rejection from execution failure."""
-    error = isinstance(output, dict) and bool(output.get("error"))
-    update(observation, output=output,
-           level="ERROR" if raised else "WARNING" if error else "DEFAULT",
-           status_message=output.get("error") if error else None)
-
-
 def record_cache_lookup(layer: str, status: str, duration_seconds: float,
                         source_trace_id: str | None = None, *, input: Any = None,
                         output: Any = None, compute_seconds: float | None = None,
