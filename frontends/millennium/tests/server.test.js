@@ -242,6 +242,44 @@ test('links helpfulness feedback to an owned trace in the UI environment', async
   }
 })
 
+test('finds the root observation when it is on a later Langfuse page', async () => {
+  const priorPublic = process.env.LANGFUSE_PUBLIC_KEY
+  const priorSecret = process.env.LANGFUSE_SECRET_KEY
+  process.env.LANGFUSE_PUBLIC_KEY = 'test-public'
+  process.env.LANGFUSE_SECRET_KEY = 'test-secret'
+  const observationUrls = []
+  const app = createApp({ fetcher: async (url) => {
+    if (url.includes('/v2/observations?')) {
+      observationUrls.push(new URL(url))
+      if (observationUrls.length === 1) {
+        return new Response(JSON.stringify({ data: Array.from({ length: 100 }, () => ({ name: 'child' })),
+          meta: { cursor: 'next-page' } }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ data: [{ isRootObservation: true, name: 'rag ask',
+        userId: sessionId, environment: 'interactive-ui' }] }), { status: 200 })
+    }
+    if (url.endsWith('/scores') || url.endsWith('/cache/feedback')) return new Response('{}', { status: 200 })
+    return new Response('{}', { status: 404 })
+  } })
+  const testServer = app.listen(0)
+  await new Promise(resolve => testServer.once('listening', resolve))
+  try {
+    const response = await fetch(`http://127.0.0.1:${testServer.address().port}/api/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `millennium_session=${sessionId}` },
+      body: JSON.stringify({ traceId, helpful: true }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(observationUrls.length, 2)
+    assert.equal(observationUrls[1].searchParams.get('cursor'), 'next-page')
+  } finally {
+    testServer.close()
+    if (priorPublic === undefined) delete process.env.LANGFUSE_PUBLIC_KEY
+    else process.env.LANGFUSE_PUBLIC_KEY = priorPublic
+    if (priorSecret === undefined) delete process.env.LANGFUSE_SECRET_KEY
+    else process.env.LANGFUSE_SECRET_KEY = priorSecret
+  }
+})
+
 test('shows trace steps only to the browser session that created the trace', async () => {
   process.env.LANGFUSE_PUBLIC_KEY = 'test-public'
   process.env.LANGFUSE_SECRET_KEY = 'test-secret'
