@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "description": "Per-question passage relevance labels for retrieval metrics. Relevance is judged without using the pipeline's answer.",
   "corpus": "millennium",
   "index_collection": "millennium_books_a7ebc5a988df037cd2ee",
@@ -3007,7 +3007,10 @@
         "claims": {
           "C1": "Henrik describes most of his relatives as thieves, misers, bullies, and incompetents.",
           "C2": "He calls them his worst enemies, worse than competitors or government.",
-          "C3": "He describes family greed, infighting, and extremist Nazi sympathies."
+          "C3": "He describes family greed, infighting, and extremist Nazi sympathies.",
+          "C4": "The family was socially and financially successful but dysfunctional in ordinary life.",
+          "C5": "Henrik describes his father as cold and insensitive, emotionally distant, and often critical of him.",
+          "C6": "Henrik describes Vanger shareholder politics as a patchwork of alliances, factions, and intrigues."
         },
         "passages": [
           {
@@ -3086,6 +3089,45 @@
             ],
             "quote": "“Martin is . . . he’s a good man but basically he’s a fair-weather sailor. He’s unsuited to be the managing director of a company in crisis. He wants to modernise and specialise—which is good thinking—but he can’t push through his ideas and his financial management is weak too. Twenty-five years ago the Vanger concern was a serious competitor to the Wallenberg Group. We had forty thousand employees in Sweden. Today many of these jobs are in Korea or Brazil. We are down to about ten thousand employees and in a year or two—if Martin doesn’t get some wind into his sails—we’ll have five thousand, primarily in small manufacturing industries, and the Vanger companies will be consigned to the scrap heap of history.”",
             "evidence_basis": "context_or_inference_chain"
+          },
+          {
+            "id": "3dedab14-03d9-b041-36aa-f588b15ac5d6",
+            "short_id": "3dedab14",
+            "book": "The Girl with the Dragon Tattoo",
+            "book_file": "The Girl with the Dragon Tattoo -- Larsson, Stieg -- Millennium book, 1st Vintage Crime_Black Lizard mass-market -- Random House, Incorporated -- isbn13 9780307455352 -- f10e68d0e06407c85b6ba58f6f49d618 -- Anna’s Archive.epub",
+            "section": "The_Girl_with_the_Dragon_Tattoo_split_017.html",
+            "chapter": "CHAPTER 9 Monday, January 6– Wednesday, January 8",
+            "paragraph_start": 118,
+            "paragraph_end": 119,
+            "part_start": 1,
+            "part_end": 1,
+            "page": "16",
+            "relevance": "direct",
+            "supports": [
+              "C4",
+              "C5"
+            ],
+            "quote": "The image that was emerging revealed a family that was socially and financially successful, but in all the more ordinary aspects was quite clearly dysfunctional.\nHenrik Vanger’s father had been a cold, insensitive man who sired his children and then let his wife look after their upbringing and welfare. Until the children reached the age of sixteen they barely saw their father except at special family gatherings when they were expected to be present but also invisible. Henrik could not remember his father ever expressing any form of love, even in the smallest way. On the contrary, the son was often told that he was incompetent and was the target of devastating criticism. Corporal punishment was seldom used; it wasn’t necessary. The only times he had won his father’s respect came later in life, through his accomplishments within the Vanger Corporation.",
+            "evidence_basis": "explicit_source_statement"
+          },
+          {
+            "id": "3337a429-8c62-b78c-fe68-0d597c75eb9b",
+            "short_id": "3337a429",
+            "book": "The Girl with the Dragon Tattoo",
+            "book_file": "The Girl with the Dragon Tattoo -- Larsson, Stieg -- Millennium book, 1st Vintage Crime_Black Lizard mass-market -- Random House, Incorporated -- isbn13 9780307455352 -- f10e68d0e06407c85b6ba58f6f49d618 -- Anna’s Archive.epub",
+            "section": "The_Girl_with_the_Dragon_Tattoo_split_017.html",
+            "chapter": "CHAPTER 9 Monday, January 6– Wednesday, January 8",
+            "paragraph_start": 92,
+            "paragraph_end": 95,
+            "part_start": 1,
+            "part_end": 1,
+            "page": "16",
+            "relevance": "direct",
+            "supports": [
+              "C6"
+            ],
+            "quote": "“It sounds medieval in some ways.”\n“It’s ludicrous. It means that today, if Martin wants to implement some policy, he has to waste time on a lobbying operation to ensure support from at least 20 percent to 25 percent of the shareholders. It’s a patchwork quilt of alliances, factions, and intrigues.”\nVanger resumed the history:\n“Gottfried Vanger died childless in 1901. Or rather, may I be forgiven, he was the father of four daughters, but in those days women didn’t really count. They owned shares, but it was the men in the family who constituted the ownership interest. It wasn’t until women won the right to vote, well into the twentieth century, that they were even allowed to attend the shareholders’ meetings.”",
+            "evidence_basis": "explicit_source_statement"
           }
         ],
         "question_type_status": "awaiting_user",
@@ -3094,7 +3136,7 @@
         "evidence_review_status": "source_checked_provisional",
         "retrieval_metrics_ready": false,
         "gold_completeness": "selected_evidence_reviewed_not_exhaustive",
-        "notes": "The exact epithet list and worst-enemies wording are explicit. Do not invent the exact phrase politically insane: the source depicts extremism and an insanity discussion in separate passages.",
+        "notes": "The exact epithet list and worst-enemies wording are explicit. Do not invent the exact phrase politically insane: the source depicts extremism and an insanity discussion in separate passages. The accepted full-credit answer variant is also supported directly by passages 3dedab14 (family dysfunction and Henrik’s father) and 3337a429 (shareholder alliances and factions).",
         "answerability": "evidence_found",
         "provenance": {
           "reviewed_at": "2026-11-13T12:26:16.882249+00:00",
@@ -3106,7 +3148,9 @@
             "seed_row_key": "167e700b7a3837faf5c91a73dab09398a8d705895372440735695a49ff16ff50",
             "seed_occurrence": 1,
             "source_checksum": "af25aeb4b0411822decab5362dced6b147379d5427e07c67143ef678f26e8844"
-          }
+          },
+          "qrels_updated_at": "2026-11-30",
+          "qrels_update_trace_id": "2e6a884b4bf46ce8a6a37c53b16b8a7f"
         }
       },
       "a65a73f6-d521-5670-acee-7269c2799314": {

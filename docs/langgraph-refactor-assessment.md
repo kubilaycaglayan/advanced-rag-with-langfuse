@@ -2,13 +2,13 @@
 
 Finalized: 2026-11-26
 
-Status: Finalized adoption assessment and agreed acceptance criteria; implementation has not started and dependency compatibility remains unverified.
+Status: Assessment finalized 2026-11-26. The implementation was accepted as pipeline v2.18 and deployed as the default on 2026-11-30; the sections below preserve the original design assessment.
 
 ## Recommendation
 
 LangGraph is a feasible fit for this repository. Adopt it through a staged migration of the agent orchestration layer, keeping the existing retrieval tools, provider adapters, and answer contracts. A wholesale rewrite would add unnecessary risk.
 
-The proposed v2.17 scope is agent orchestration with the existing local and OpenAI adapters, sequential tools, existing answer contracts, and preserved Langfuse instrumentation; this review defines scope and acceptance before an implementation plan is requested.
+The original v2.17 migration scope was agent orchestration with the existing local and OpenAI adapters, sequential tools, existing answer contracts, and preserved Langfuse instrumentation. That scope shipped as v2.18 after the expanded-answer prompt experiment.
 
 ## Current architecture and fit
 

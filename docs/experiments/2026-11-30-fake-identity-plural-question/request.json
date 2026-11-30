@@ -1,0 +1,15 @@
+{
+  "cache_layers": null,
+  "cache_mode": "refresh",
+  "correctness_evaluator": "answer_correctness_v2",
+  "dataset_name": "Additional Questions",
+  "dataset_version": null,
+  "item_ids": [
+    "832c526f-8c91-42df-8bd0-9a9a73ade474"
+  ],
+  "pipeline": "v2.17",
+  "settings": {
+    "agent_provider": "openai"
+  },
+  "variant_label": "investigation-fake-identities-plural"
+}

@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "description": "Per-item scoring rules for answer_correctness_v2. required_facts are the minimal canonical facts; supporting_details earn at most 10%; accepted_answer_variants are item-specific human-approved alternative full-credit paths scored additively without replacing the canonical facts. Keyed by Langfuse dataset item ID; the reference answer is left unchanged.",
   "datasets": {
     "QA.csv": {
@@ -153,6 +153,9 @@
         "supporting_details": [
           "He calls them his worst enemies",
           "He mentions their Nazi sympathies / political insanity"
+        ],
+        "accepted_answer_variants": [
+          "Henrik’s family is described as socially and financially successful but “quite clearly dysfunctional” in ordinary life. He portrays its politics as “a patchwork quilt of alliances, factions, and intrigues,” and recalls a cold, insensitive father who showed little love and often criticized him."
         ]
       },
       "72d2d675-3064-51e5-afb2-47bb226b49f2": {

@@ -31,7 +31,7 @@ class ExecutionBoundaries(unittest.TestCase):
         self.assertNotIn('premise_early_stop', asdict(TargetAgentSettings()))
         with self.assertRaises(TypeError):
             TargetAgentSettings(premise_early_stop=True)
-        self.assertIn('premise_early_stop', asdict(resolve().agent_settings))
+        self.assertIn('premise_early_stop', asdict(resolve('v2.16').agent_settings))
         self.assertIs(type(resolve('v2.17').agent_settings), TargetAgentSettings)
         with self.assertRaisesRegex(ValueError, 'TargetAgentSettings'):
             execution.run_agent('Who?', 'fixture', settings=AgentSettings(premise_early_stop=True))

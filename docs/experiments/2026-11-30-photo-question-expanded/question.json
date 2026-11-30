@@ -1,0 +1,21 @@
+{
+  "item_id": "2dc486ee-9bb0-442e-b0a5-85f928955bc1",
+  "dataset_name": "Additional Questions",
+  "question": "How did Mikael found who was in the photo that Harriet was afraid of? Who helped him, and how did he trace? Do not answer with only 1 specific detail, sum up the plot of this specific event",
+  "expected_output": {
+    "answer": "Mikael notices Harriet looking frightened away from the parade in the 1966 crowd photo and traces her line of sight. He spots a woman photographer in the crowd, follows clues from later crowd photos (including a Västerbotten plate and Norsjö Carpentry Shop sticker) to Mildred Berggren, who lends him her original negatives. Those negatives reveal the man in the dark padded jacket with a shoulder patch. Mikael matches the jacket and man to a clearer family photograph, and Anna confirms the man is Martin Vanger.",
+    "required_facts": [
+      "Mikael uses Harriet's line of sight and her frightened expression in the parade photograph to determine whom she was looking at.",
+      "Mikael traces the woman photographer through crowd photographs and clues including the Norsjö Carpentry Shop to Mildred Berggren, who provides the original negatives.",
+      "The negatives show a man in a dark padded jacket with a distinctive shoulder patch, which Mikael matches to a clearer photograph of Martin; Anna confirms that the man is Martin."
+    ],
+    "supporting_details": [
+      "The car's Västerbotten county license plate helps Mikael trace the Norsjö clue.",
+      "Mildred Berggren had taken the parade photographs during her honeymoon."
+    ]
+  },
+  "metadata": {
+    "purpose": "expanded photo-investigation question; require plot summary and helpers",
+    "source": "2026-11-30 targeted follow-up"
+  }
+}

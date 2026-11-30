@@ -12,10 +12,12 @@ from app.corpus_profiles import profile_identity, prompt_identity
 from app.agent.state import AgentSettings
 from app.settings_definitions import TargetAgentSettings, validate_agent_value
 from app.agent.instructions import instruction_fingerprint, target_instruction_fingerprint
+from app.agent.prompts import system_prompt_for_pipeline
 from app.agent.schemas import tool_names
 from app.identity import canonical_json
 from app.pipelines.catalog import PipelineCatalog, load_catalog
 from app.pipelines.config import ResolvedPipelineConfig
+from app.pipelines.versions import LANGGRAPH_PIPELINES
 
 # Historical omission in the released catalog, not a moving current default.
 RELEASED_AGENT_FALLBACKS = {"v2.16": {"reasoning_effort": "none"}}
@@ -86,7 +88,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_context_length = overrides.get("agent_context_length")
     scene_candidate_count = overrides.get("scene_candidate_count")
     premise_early_stop = overrides.get("premise_early_stop")
-    target = version == "v2.17"
+    target = version in LANGGRAPH_PIPELINES
     settings_class = TargetAgentSettings if target else AgentSettings
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
@@ -156,7 +158,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     if block["agent"]["tools"] != tool_names():
         raise ValueError(f"{version}: agent tool catalog differs from released version")
     expected_instructions = block["agent"]["instruction_fingerprint"]
-    actual_instructions = target_instruction_fingerprint() if target else instruction_fingerprint()
+    prompt = system_prompt_for_pipeline(version)
+    actual_instructions = target_instruction_fingerprint(prompt) if target else instruction_fingerprint(prompt)
     if selected_id == "millennium" and expected_instructions != actual_instructions:
         raise ValueError(f"{version}: agent instructions differ from released version; publish a new version")
     from app.indexing.passages import index_identity

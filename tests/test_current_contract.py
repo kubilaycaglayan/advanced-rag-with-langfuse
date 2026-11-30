@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from unittest import TestCase
 
-from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.prompts import LEGACY_SYSTEM_PROMPT
 from app.agent.schemas import _tool_specs
 from app.pipelines.resolver import resolve
 from app.prompt_templates import PROMPT_TEMPLATES
@@ -12,12 +12,12 @@ from app.prompt_templates import PROMPT_TEMPLATES
 class CurrentContract(TestCase):
     def test_current_defaults_and_model_visible_contract(self):
         fixture = json.loads((Path(__file__).parent / "fixtures/v2_16_contract.json").read_text())
-        current = resolve()
+        current = resolve("v2.16")
         self.assertEqual(current.agent_settings.__dict__,
                          {key: fixture["agent"][key] for key in current.agent_settings.__dict__})
         self.assertEqual(current.config.manifest(),
                          {key: fixture["settings"][key] for key in current.config.manifest()})
-        self.assertEqual(SYSTEM_PROMPT, fixture["system_prompt"])
+        self.assertEqual(LEGACY_SYSTEM_PROMPT, fixture["system_prompt"])
         self.assertEqual(_tool_specs(), fixture["tools"])
         for name, text in PROMPT_TEMPLATES.items():
             self.assertEqual(text, fixture["prompts"][name])
@@ -75,7 +75,7 @@ class CurrentContract(TestCase):
         from dataclasses import replace
         from unittest.mock import patch
         from app.agent.runner import run_agent
-        base = resolve()
+        base = resolve("v2.16")
         for reason in ("timeout", "tool_budget", "turn_budget"):
             settings = replace(base.agent_settings, initial_scene_probe=False, min_tool_calls=0,
                                max_turns=1, max_tool_calls=1 if reason == "tool_budget" else 16,
@@ -107,7 +107,8 @@ class CurrentContract(TestCase):
     def test_current_identity_and_source_fingerprints_track_changes(self):
         import tempfile
         from app.identity import source_manifest
-        self.assertEqual(resolve().pipeline_id, resolve("v2.16").pipeline_id)
+        self.assertEqual(resolve().version, "v2.18")
+        self.assertNotEqual(resolve().pipeline_id, resolve("v2.16").pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
                             resolve(overrides={"agent_provider": "openai"}).pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,

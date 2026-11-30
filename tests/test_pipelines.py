@@ -36,10 +36,11 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.16")
+        self.assertEqual(base.version, "v2.18")
         self.assertEqual(base.engine, "agent")
+        self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.16-"))
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.18-"))
         derived = resolve("v2.16", {"passage_chars": 600})
         self.assertTrue(derived.derived)
         self.assertTrue(derived.pipeline_id.startswith("derived-v2.16-"))
@@ -60,7 +61,7 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.16")
+        self.assertEqual(resolve(engine="agent").version, "v2.18")
 
     def test_agent_declared_steps_have_instrumentation(self):
         source = Path(__file__).resolve().parents[1] / "app"
@@ -184,14 +185,14 @@ class PipelineVersions(TestCase):
 class SupportedCatalog(TestCase):
     def test_default_and_explicit_candidate_are_available(self):
         catalog = load_catalog()
-        self.assertEqual(set(catalog.versions), {"v2.16", "v2.17"})
-        self.assertEqual(set(catalog.releases), {"v2.16", "v2.17"})
+        self.assertEqual(set(catalog.versions), {"v2.16", "v2.17", "v2.171", "v2.18"})
+        self.assertEqual(set(catalog.releases), {"v2.16", "v2.17", "v2.171", "v2.18"})
         for version in ("v1", "v2", *(f"v2.{i}" for i in range(2, 16))):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "unknown pipeline"):
                 resolve(version)
 
     def test_instruction_tampering_is_rejected(self):
-        with patch("app.pipelines.resolver.instruction_fingerprint", return_value="changed"):
+        with patch("app.pipelines.resolver.target_instruction_fingerprint", return_value="changed"):
             with self.assertRaisesRegex(ValueError, "agent instructions differ"):
                 resolve()
 
@@ -199,7 +200,7 @@ class SupportedCatalog(TestCase):
         from app.settings_definitions import TargetAgentSettings
         from app.answering.cache_identity import answer_cache_identity
         from app.agent.instructions import target_instruction_fingerprint
-        legacy = resolve()
+        legacy = resolve("v2.16")
         for provider in ("ollama", "openai"):
             with self.subTest(provider=provider):
                 run = resolve("v2.17", {"agent_provider": provider})
@@ -216,4 +217,4 @@ class SupportedCatalog(TestCase):
         with patch("app.pipelines.resolver.target_instruction_fingerprint", return_value="changed"):
             with self.assertRaisesRegex(ValueError, "agent instructions differ"):
                 resolve("v2.17")
-        self.assertEqual(resolve().execution_backend, "legacy")
+        self.assertEqual(resolve().execution_backend, "langgraph")

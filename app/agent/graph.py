@@ -1,4 +1,4 @@
-"""Custom v2.17 StateGraph over the extracted, sequential execution boundaries.
+"""LangGraph StateGraph over the extracted, sequential execution boundaries.
 
 The target remains unregistered. No checkpointing, retry policy, prebuilt agent,
 message reducer, or provider substitution is enabled here.
@@ -84,7 +84,7 @@ def build_graph():
 
 def invoke_graph(state: ExecutionState, runtime: AgentRuntime) -> ExecutionState:
     with observation("agent graph", input={"question": state.question}, metadata={
-            "execution_backend": "langgraph", "target_pipeline": "v2.17",
+            "execution_backend": "langgraph", "target_pipeline": state.pipeline_version,
             "recursion_limit": execution_limit(state.settings)}) as span:
         result = build_graph().invoke({'agent': state}, context=runtime,
                                      config={'recursion_limit': execution_limit(state.settings)})

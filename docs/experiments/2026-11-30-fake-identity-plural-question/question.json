@@ -1,0 +1,20 @@
+{
+  "item_id": "832c526f-8c91-42df-8bd0-9a9a73ade474",
+  "dataset_name": "Additional Questions",
+  "question": "What fake identities did Salander use throughout the story?",
+  "expected_output": {
+    "answer": "Salander used the false identities Irene Nesser and Monica Sholes. Irene Nesser used a Norwegian passport; Monica Sholes used a British passport in Zürich.",
+    "required_facts": [
+      "Irene Nesser is a false identity used by Salander.",
+      "Monica Sholes is a false identity used by Salander."
+    ],
+    "supporting_details": [
+      "Irene Nesser used a Norwegian passport.",
+      "Monica Sholes used a British passport in Zürich."
+    ]
+  },
+  "metadata": {
+    "purpose": "wording follow-up to fake-identity regression investigation",
+    "source": "2026-11-30 experiment"
+  }
+}

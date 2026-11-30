@@ -1,4 +1,4 @@
-"""Unregistered v2.17 execution boundaries and graph-backed agent entry point."""
+"""LangGraph execution boundaries and graph-backed agent entry point."""
 from __future__ import annotations
 
 from app.agent.prechecks import _connection_precheck
@@ -11,7 +11,7 @@ from app.agent.prechecks import _sequence_message
 from app.agent.prechecks import _sequence_precheck
 from app.agent.prechecks import _true_account_message
 from app.agent.prechecks import _true_account_precheck
-from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.prompts import LEGACY_SYSTEM_PROMPT
 from app.agent.protocol import _clip
 from app.agent.protocol import _parse_text_tool
 from app.agent.schemas import _tool_specs
@@ -343,8 +343,9 @@ def finalize_answer(state: ExecutionState, runtime: AgentRuntime) -> None:
 def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | None = None, *,
               settings: TargetAgentSettings | None = None,
               on_event: Callable[[dict[str, Any]], None] | None = None,
-              system_prompt: str | None = None) -> dict[str, Any]:
-    """Answer through the custom v2.17 graph without changing released application routing."""
+              system_prompt: str | None = None,
+              pipeline_version: str = "v2.18") -> dict[str, Any]:
+    """Answer through the LangGraph agent execution path."""
     if not question.strip():
         raise ValueError("question must not be blank")
     if settings is not None and (not isinstance(settings, TargetAgentSettings) or isinstance(settings, AgentSettings)):
@@ -352,7 +353,8 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
     settings = settings or TargetAgentSettings()
     state = ExecutionState(question=question, asked=question, collection=collection,
                            config=config or ResolvedPipelineConfig(), settings=settings,
-                           system_prompt=system_prompt or SYSTEM_PROMPT, started=time.perf_counter())
+                           system_prompt=system_prompt or LEGACY_SYSTEM_PROMPT,
+                           pipeline_version=pipeline_version, started=time.perf_counter())
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph
     with observation("agent run", input={"question": question, "model": settings.model}) as root:

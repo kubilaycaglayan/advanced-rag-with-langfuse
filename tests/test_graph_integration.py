@@ -1,6 +1,6 @@
-"""Candidate integration through real answering/API/cache/experiment boundaries.
+"""LangGraph integration through real answering/API/cache/experiment boundaries.
 
-Uses the registered candidate without changing the default pipeline.
+The tests select v2.17 explicitly to retain its compatibility contract.
 """
 from contextlib import ExitStack, nullcontext
 from copy import deepcopy
@@ -34,7 +34,7 @@ from test_graph_telemetry import Client
 
 
 def candidate():
-    base = resolve('v2.17')
+    base = resolve('v2.18')
     return replace(base, agent_settings=replace(base.agent_settings, min_tool_calls=0, initial_scene_probe=False))
 
 
@@ -60,12 +60,12 @@ class GraphIntegration(unittest.TestCase):
         self.assertEqual(result['citations'], ['[E1]'])
         self.assertEqual(''.join(tokens), result['answer'])
         self.assertEqual(statuses, ['thinking', 'answering'])
-        self.assertEqual(result['pipeline_version'], 'v2.17')
+        self.assertEqual(result['pipeline_version'], 'v2.18')
         self.assertEqual(result['pipeline_id'], resolved.pipeline_id)
         self.assertEqual(result['evidence'], '[E1] Ada wrote the report.')
         self.assertEqual(result['agent_stopped'], 'content')
         self.assertEqual(h.state.route, 'done')
-        self.assertEqual(resolve().version, 'v2.16')
+        self.assertEqual(resolve().version, 'v2.18')
         self.assertEqual(resolve('v2.17').execution_backend, 'langgraph')
 
     def test_no_graph_can_masquerade_as_v2_16_or_legacy_execution(self):
@@ -92,7 +92,7 @@ class GraphIntegration(unittest.TestCase):
                 else:
                     result = response.json()
                 self.assertEqual(result['answer'], 'Ada wrote it [E1].')
-                self.assertEqual(result['pipeline_version'], 'v2.17')
+                self.assertEqual(result['pipeline_version'], 'v2.18')
                 self.assertEqual(result['answer_cache_status'], 'bypassed')
                 self.assertEqual(h.state.route, 'done')
 
@@ -122,7 +122,7 @@ class GraphIntegration(unittest.TestCase):
         self.assertEqual(len(generations), 2)
         for span in generations:
             self.assertEqual(span.attributes['metadata']['execution_backend'], 'langgraph')
-            self.assertEqual(span.attributes['metadata']['pipeline_version'], 'v2.17')
+            self.assertEqual(span.attributes['metadata']['pipeline_version'], 'v2.18')
             self.assertEqual(span.attributes['user_id'], 'browser')
             self.assertLessEqual(root.start, span.start)
             self.assertGreaterEqual(root.end, span.end)
@@ -130,7 +130,7 @@ class GraphIntegration(unittest.TestCase):
     def test_cache_identities_include_graph_source_and_instruction_identity(self):
         resolved = candidate()
         first = answer_cache_identity('Q', resolved, 'fixture')
-        old = answer_cache_identity('Q', resolve(), 'fixture')
+        old = answer_cache_identity('Q', resolve('v2.16'), 'fixture')
         self.assertNotIn('execution_identity', old)
         self.assertEqual(first['execution_identity']['backend'], 'langgraph')
         with patch('app.agent.instructions.target_instruction_fingerprint', return_value='changed'):
@@ -147,7 +147,7 @@ class GraphIntegration(unittest.TestCase):
         cache = MemoryRedis()
         scope = answer_cache_identity('Q', resolved, resolved.index['collection'])
         with patch.object(answers, '_redis_client', return_value=cache):
-            self.assertTrue(answers.store_approved(scope, {'answer': 'Cached [E1]', 'citations': ['[E1]'], 'pipeline_version': 'v2.17'},
+            self.assertTrue(answers.store_approved(scope, {'answer': 'Cached [E1]', 'citations': ['[E1]'], 'pipeline_version': 'v2.18'},
                                                   trace_id='source', approval_source='correctness', correctness_score=1.0))
             with patch('app.answering.interactive.langfuse_enabled', return_value=True), \
                  patch('app.answering.interactive.langfuse_tracing_required', return_value=False), \

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.identity import canonical_json
+from app.pipelines.versions import LANGGRAPH_PIPELINES
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "pipelines.md"
@@ -111,8 +112,8 @@ def load_catalog(path: Path = CATALOG, releases_path: Path = RELEASES) -> Pipeli
                 not AGENT_KEYS <= set(block["agent"]) or
                 set(block["agent"]) - AGENT_KEYS - AGENT_OPTIONAL_KEYS):
             raise ValueError(f"{version}: agent settings required")
-        if version == "v2.17" and "premise_early_stop" in block["agent"]:
-            raise ValueError("v2.17: premise_early_stop is not supported")
+        if version in LANGGRAPH_PIPELINES and "premise_early_stop" in block["agent"]:
+            raise ValueError(f"{version}: premise_early_stop is not supported")
         versions[version] = block
     if header["default"] not in versions or versions[header["default"]]["status"] != "released":
         raise ValueError("default must name a released pipeline")

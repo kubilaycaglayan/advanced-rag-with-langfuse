@@ -11,7 +11,7 @@ from app.agent.prechecks import _sequence_message
 from app.agent.prechecks import _sequence_precheck
 from app.agent.prechecks import _true_account_message
 from app.agent.prechecks import _true_account_precheck
-from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.prompts import LEGACY_SYSTEM_PROMPT
 from app.agent.protocol import _clip
 from app.agent.protocol import _parse_text_tool
 from app.agent.schemas import _tool_specs
@@ -48,7 +48,7 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
     config = config or ResolvedPipelineConfig()
     settings = settings or AgentSettings()
     state = AgentState(question=question, asked=question, collection=collection, config=config,
-                       system_prompt=system_prompt or SYSTEM_PROMPT, settings=settings,
+                       system_prompt=system_prompt or LEGACY_SYSTEM_PROMPT, settings=settings,
                        started=time.perf_counter())
     normalized, name_notes = _normalize_question(state)
     state.question = normalized

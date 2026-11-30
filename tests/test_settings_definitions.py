@@ -65,8 +65,8 @@ class SettingsDefinitions(unittest.TestCase):
         def moving_defaults(**values):
             return actual(**{'max_turns': 77, 'reasoning_effort': 'high', **values})
         with patch('app.pipelines.resolver.AgentSettings', side_effect=moving_defaults):
-            current = resolve()
-        self.assertEqual(current.agent_settings.max_turns, load_catalog().get()['agent']['max_turns'])
+            current = resolve('v2.16')
+        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.16')['agent']['max_turns'])
         self.assertEqual(current.agent_settings.reasoning_effort, 'none')
         overridden = resolve(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertEqual(overridden.agent_settings.reasoning_effort, 'high')
@@ -142,7 +142,7 @@ class SettingsDefinitions(unittest.TestCase):
 
     def test_generated_document_matches_and_override_example_is_explicit(self):
         self.assertEqual(REFERENCE.read_text(), render_reference())
-        other = render_reference(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
+        other = render_reference('v2.16', overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertIn('| `model` | `"qwen3.6:35b"` | `"qwen3.6:35b"` | `"gpt-6-luna"` |', other)
         self.assertIn('approximately 5,500 tokens', other)
         self.assertIn('approximately 2,250 tokens', other)
@@ -150,7 +150,7 @@ class SettingsDefinitions(unittest.TestCase):
         self.assertIn('released omission; resolver fallback', other)
 
     def test_released_instruction_and_protected_handoff_identity_are_unchanged(self):
-        released = load_catalog().get()['agent']
+        released = load_catalog().get('v2.16')['agent']
         self.assertEqual(instruction_fingerprint(), released['instruction_fingerprint'])
         self.assertEqual(hashlib.sha256(Path('app/context/agent_final_handoff.py').read_bytes()).hexdigest(),
                          released['conversation_handoff_fingerprint'])

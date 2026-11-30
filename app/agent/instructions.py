@@ -24,7 +24,7 @@ INSTRUCTION_TEMPLATES = (
 )
 
 
-def instruction_manifest() -> dict[str, Any]:
+def instruction_manifest(system_prompt: str | None = None) -> dict[str, Any]:
     """Current instructions, tool contracts, and inline message templates.
 
     Helper literals conservatively include formatting and data keys, so edits to
@@ -51,7 +51,7 @@ def instruction_manifest() -> dict[str, Any]:
     }
     return {
         "format": 1,
-        "system": prompts.SYSTEM_PROMPT,
+        "system": system_prompt or prompts.LEGACY_SYSTEM_PROMPT,
         "synthesis": prompts._SYNTHESIS_SYSTEM,
         "tools": schemas._tool_specs(),
         "templates": {name: PROMPT_TEMPLATES[name] for name in INSTRUCTION_TEMPLATES},
@@ -65,19 +65,19 @@ def instruction_manifest() -> dict[str, Any]:
     }
 
 
-def instruction_fingerprint() -> str:
-    return hashlib.sha256(json.dumps(instruction_manifest(), ensure_ascii=False, sort_keys=True,
+def instruction_fingerprint(system_prompt: str | None = None) -> str:
+    return hashlib.sha256(json.dumps(instruction_manifest(system_prompt), ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode()).hexdigest()
 
 
-def target_instruction_manifest() -> dict[str, Any]:
+def target_instruction_manifest(system_prompt: str | None = None) -> dict[str, Any]:
     """Cover the extracted v2.17 builders without changing v2.16's release identity.
 
     The v2.17 catalog pins this distinct manifest. Relocation changes the source
     manifest shape; execution-contract tests protect model-visible parity.
     """
     from app.agent import execution
-    manifest = instruction_manifest()
+    manifest = instruction_manifest(system_prompt)
     builders = {
         "prepare_question": execution.prepare_question,
         "select_model_turn": execution.select_model_turn,
@@ -95,6 +95,6 @@ def target_instruction_manifest() -> dict[str, Any]:
     return {**manifest, "format": 2, "messages": messages}
 
 
-def target_instruction_fingerprint() -> str:
-    return hashlib.sha256(json.dumps(target_instruction_manifest(), ensure_ascii=False, sort_keys=True,
+def target_instruction_fingerprint(system_prompt: str | None = None) -> str:
+    return hashlib.sha256(json.dumps(target_instruction_manifest(system_prompt), ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode()).hexdigest()

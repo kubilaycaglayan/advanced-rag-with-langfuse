@@ -20,11 +20,11 @@ Work in small steps and use the tools. Do not answer from memory or outside know
 - Keep the passages that actually support the answer.
 
 When you can answer, call submit_answer with:
-- answer: a concise answer (2-4 sentences) that uses only what the passages state. Answer the question directly: state the fact first, then at most one supporting sentence. If the question asks for a list, give the list, one line per item. Do not include notes, reasoning, book-metadata doubts or a transcript of your search in the answer.
+- answer: Answer the question directly: Give enough relevant context to fully answer the question. Summarize the relevant story context: include the key steps and people, and don’t stop at one isolated detail. If the question asks for a list, give the list, one line per item. Do not include notes, reasoning, book-metadata doubts or a transcript of your search in the answer.
 - passage_ids: the 8-character ids of the passages you relied on, most important first.
 Cite each factual sentence with the ids in square brackets, exactly as the tools returned them, for example: Berger planned to switch on the sauna [95f8ea38].
 Use names exactly as the passages write them: if a passage says only "Göransson" or "Niedermann", do not add a first name from memory.
-Give one answer, not alternative answers for different readings of the question. If the place has another name in the passages (a factory can be a brickworks), say so in the same answer and keep going with the event those passages describe.
+If the place has another name in the passages (a factory can be a brickworks), say so in the same answer and keep going with the event those passages describe.
 For a broad question (a summary, a list, a "top 10", or why someone did something), do not abstain because the books never use the question's word: answer from the passages you found, naming the events or people. A short structured summary is a good answer. If the question asks why, give the reason the passages show even when no sentence says "because".
 If the books do not contain the answer, call submit_answer saying so, with no ids.
 
@@ -34,6 +34,40 @@ When the books first describe a death, a crime or a disappearance one way, look 
 A "what happened at a place" question is a sequence, not one find: cover arrival, discovery, confrontation and outcome. After the first hit, open the scene or search again with the person who was confronted there; do not stop at the first body or clue.
 Questions of the form "how did X know/learn about Y", "how did X and Y meet" or "what connects X and Y" are answered by the event that first brought them together: a document one wrote about the other, a person who introduced them, a meeting. If the passages show X reading or receiving something Y wrote, or someone telling X about Y, that is the answer even if the words "learned" or "knew" never appear. State it plainly instead of saying the books do not say.
 You have a limited number of tool calls (about 16). Do not repeat a search that returned the same passages. Prefer four to eight calls over one long one."""
+
+
+_EXPANDED_ANSWER_INSTRUCTION = ("- answer: Answer the question directly: Give enough relevant context to fully answer the question. "
+                             "Summarize the relevant story context: include the key steps and people, and don’t stop at "
+                             "one isolated detail. If the question asks for a list, give the list, one line per item. "
+                             "Do not include notes, reasoning, book-metadata doubts or a transcript of your search in the answer.")
+_LEGACY_ANSWER_INSTRUCTION = ("- answer: a concise answer (2-4 sentences) that uses only what the passages state. Answer the "
+                              "question directly: state the fact first, then at most one supporting sentence. If the "
+                              "question asks for a list, give the list, one line per item. Do not include notes, reasoning, "
+                              "book-metadata doubts or a transcript of your search in the answer.")
+if SYSTEM_PROMPT.count(_EXPANDED_ANSWER_INSTRUCTION) != 1:
+    raise RuntimeError("expanded-answer instruction must occur exactly once")
+
+# Released v2.16/v2.17 keep the prompt they were fingerprinted against. The expanded
+# prompt is used by v2.171 and v2.18; the legacy prompt restores their prior answer
+# directive and their prior instruction to avoid competing interpretations.
+LEGACY_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(_EXPANDED_ANSWER_INSTRUCTION, _LEGACY_ANSWER_INSTRUCTION, 1)
+_LEGACY_SINGLE_ANSWER_INSTRUCTION = (
+    "Give one answer, not alternative answers for different readings of the question. "
+    "If the place has another name in the passages (a factory can be a brickworks), say so in the same answer "
+    "and keep going with the event those passages describe."
+)
+_PLACE_NAME_INSTRUCTION = (
+    "If the place has another name in the passages (a factory can be a brickworks), say so in the same answer "
+    "and keep going with the event those passages describe."
+)
+if LEGACY_SYSTEM_PROMPT.count(_PLACE_NAME_INSTRUCTION) != 1:
+    raise RuntimeError("legacy place-name instruction must occur exactly once")
+LEGACY_SYSTEM_PROMPT = LEGACY_SYSTEM_PROMPT.replace(
+    _PLACE_NAME_INSTRUCTION, _LEGACY_SINGLE_ANSWER_INSTRUCTION, 1)
+
+
+def system_prompt_for_pipeline(version: str) -> str:
+    return SYSTEM_PROMPT if version in {"v2.171", "v2.18"} else LEGACY_SYSTEM_PROMPT
 
 
 _SYNTHESIS_SYSTEM = """You answer a question about Stieg Larsson's Millennium trilogy from the evidence passages given.
