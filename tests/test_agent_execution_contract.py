@@ -92,7 +92,9 @@ class ExecutionHarness:
         self.stack.enter_context(patch.object(runner, '_normalize_question', side_effect=normalize))
         for module in (runner, submission):
             self.stack.enter_context(patch.object(module, 'observation', side_effect=lambda *a, **kw: nullcontext(None)))
-            self.stack.enter_context(patch.object(module, 'update_observation', side_effect=lambda *a, **kw: self.observation_updates.append(kw)))
+            update_name = '_update_observation' if module is runner else 'update_observation'
+            self.stack.enter_context(patch.object(module, update_name,
+                                                  side_effect=lambda *a, **kw: self.observation_updates.append(kw)))
             self.stack.enter_context(patch.object(module, '_tracked_agent_chat', side_effect=chat))
         self.stack.enter_context(patch.object(submission, 'passage_index', return_value=({}, [A, B, C])))
         self.stack.enter_context(patch.object(runner, '_run_tool', side_effect=dispatch))

@@ -28,7 +28,7 @@ from app.agent.tools.scenes import _initial_scene_message
 from app.agent.tools.scenes import _initial_scene_probe
 from app.models.agent import _tracked_agent_chat
 from app.observability import observation
-from app.observability import update as update_observation
+from app.observability import update as _update_observation
 from app.pipelines.config import ResolvedPipelineConfig
 from typing import Any
 from typing import Callable
@@ -37,6 +37,17 @@ import re
 import time
 
 from app.agent.state import ExecutionState, AgentRuntime
+
+
+def update_observation(observation: Any | None, **fields: Any) -> None:
+    """Keep recoverable tool rejections visible without marking them as failures."""
+    output = fields.get("output")
+    status = fields.get("status_message")
+    if fields.get("level") == "ERROR" and isinstance(output, dict) and output.get("error"):
+        error_type = status.split(":", 1)[0] if isinstance(status, str) else ""
+        if not error_type.endswith(("Error", "Exception")):
+            fields["level"] = "WARNING"
+    _update_observation(observation, **fields)
 
 
 def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
@@ -232,15 +243,12 @@ def process_reply_tools(state: ExecutionState, runtime: AgentRuntime) -> None:
         state.tool_calls += 1
         started = time.perf_counter()
         with observation(f"tool: {name}", as_type="tool", input=arguments) as tool_obs:
-            raised_error = False
             try:
                 payload, stop = _run_tool(state, name, arguments)
             except Exception as exc:  # a tool failure is an observation the agent can recover from
-                raised_error = True
                 payload, stop = {"error": f"{type(exc).__name__}: {exc}"}, False
             update_observation(tool_obs, output=payload,
-                               level=("ERROR" if raised_error else
-                                      "WARNING" if isinstance(payload, dict) and payload.get("error") else "DEFAULT"),
+                               level="ERROR" if isinstance(payload, dict) and payload.get("error") else "DEFAULT",
                                status_message=payload.get("error") if isinstance(payload, dict) else None)
         seconds = round(time.perf_counter() - started, 2)
         state.trace.append({"tool": name, "arguments": arguments, "seconds": seconds,
