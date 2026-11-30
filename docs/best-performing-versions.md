@@ -54,6 +54,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>2</th>
+      <td>v2.18-gpt-6-luna</td>
+      <td>0.90(35)</td>
+      <td>0.37(5)</td>
+      <td>0.25(1)</td>
+      <td>1.00(2)</td>
+      <td>—</td>
+      <td>0.14(5)</td>
+      <td>0.77(5)</td>
+      <td>0.94(31)</td>
+      <td>0.89(35)</td>
+      <td>23.96</td>
+      <td>0.002</td>
+      <td><a href="e7a4854a33235026">e7a4</a></td>
+      <td><a href="5bd718f0">5bd7</a></td>
+    </tr>
+    <tr>
+      <th>3</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.90(36)</td>
       <td>0.29(31)</td>
@@ -70,7 +87,7 @@ Values are means per group.
       <td><a href="2a7000ac">2a70</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.1-qwen3:8b</td>
       <td>0.88(36)</td>
       <td>0.18(30)</td>
@@ -87,7 +104,7 @@ Values are means per group.
       <td><a href="1693c551">1693</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.17-gpt-6-luna</td>
       <td>0.88(36)</td>
       <td>0.42(5)</td>
@@ -102,23 +119,6 @@ Values are means per group.
       <td>0.002</td>
       <td><a href="38f6b60b56e8db26">38f6</a></td>
       <td><a href="b2f16645">b2f1</a></td>
-    </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.2-qwen3:8b</td>
-      <td>0.87(36)</td>
-      <td>0.18(30)</td>
-      <td>0.16(5)</td>
-      <td>0.75(2)</td>
-      <td>0.50(1)</td>
-      <td>0.10(33)</td>
-      <td>0.49(30)</td>
-      <td>—</td>
-      <td>0.85(36)</td>
-      <td>30.87</td>
-      <td>—</td>
-      <td><a href="4ff5ebd1a66dbfb8">4ff5</a></td>
-      <td><a href="33c78788">33c7</a></td>
     </tr>
   </tbody>
 </table>
@@ -175,6 +175,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>2</th>
+      <td>v2.18-gpt-6-luna</td>
+      <td>0.88(15)</td>
+      <td>0.10(13)</td>
+      <td>0.00(1)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.04(13)</td>
+      <td>0.77(13)</td>
+      <td>0.95(15)</td>
+      <td>0.97(15)</td>
+      <td>31.36</td>
+      <td>0.004</td>
+      <td><a href="341887bb49c414d9">3418</a></td>
+      <td><a href="24a6e548">24a6</a></td>
+    </tr>
+    <tr>
+      <th>3</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.77(15)</td>
       <td>0.06(12)</td>
@@ -191,7 +208,7 @@ Values are means per group.
       <td><a href="77f54b4d">77f5</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.72(15)</td>
       <td>0.04(11)</td>
@@ -208,7 +225,7 @@ Values are means per group.
       <td><a href="436795ab">4367</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.3-gpt-6-luna</td>
       <td>0.72(15)</td>
       <td>0.05(13)</td>
@@ -223,23 +240,6 @@ Values are means per group.
       <td>0.002</td>
       <td><a href="ee483532e4d14912">ee48</a></td>
       <td><a href="a46dbdf5">a46d</a></td>
-    </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.2-qwen3:8b</td>
-      <td>0.68(15)</td>
-      <td>0.03(12)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.04(13)</td>
-      <td>0.46(13)</td>
-      <td>—</td>
-      <td>0.97(15)</td>
-      <td>37.08</td>
-      <td>—</td>
-      <td><a href="9dd9500d0dcb8588">9dd9</a></td>
-      <td><a href="9eb12349">9eb1</a></td>
     </tr>
   </tbody>
 </table>
@@ -294,6 +294,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>2</th>
+      <td>v2.18-gpt-6-luna</td>
+      <td>0.91(28)</td>
+      <td>0.10(23)</td>
+      <td>0.11(2)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.04(24)</td>
+      <td>0.59(23)</td>
+      <td>0.95(24)</td>
+      <td>0.98(28)</td>
+      <td>27.59</td>
+      <td>0.003</td>
+      <td><a href="0b734a45bf8af6c1">0b73</a></td>
+      <td><a href="75afee7d">75af</a></td>
+    </tr>
+    <tr>
+      <th>3</th>
       <td>v2.3-gpt-6-luna</td>
       <td>0.89(28)</td>
       <td>0.11(21)</td>
@@ -310,7 +327,7 @@ Values are means per group.
       <td><a href="7e6ac174">7e6a</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.88(28)</td>
       <td>0.10(22)</td>
@@ -327,7 +344,7 @@ Values are means per group.
       <td><a href="52b29974">52b2</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.12-qwen3.6:35b</td>
       <td>0.85(28)</td>
       <td>0.08(19)</td>
@@ -342,23 +359,6 @@ Values are means per group.
       <td>N/A</td>
       <td><a href="3ceb0071bf8d62a4">3ceb</a></td>
       <td><a href="c07f1c5b">c07f</a></td>
-    </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.12-qwen3.6:35b</td>
-      <td>0.84(28)</td>
-      <td>0.08(17)</td>
-      <td>0.05(6)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.03(24)</td>
-      <td>0.48(23)</td>
-      <td>0.78(18)</td>
-      <td>0.95(28)</td>
-      <td>38.10</td>
-      <td>N/A</td>
-      <td><a href="b247cd5d9ce9da1d">b247</a></td>
-      <td><a href="8b30a2d7">8b30</a></td>
     </tr>
   </tbody>
 </table>
