@@ -8,7 +8,7 @@ from langgraph.errors import GraphRecursionError
 from app.agent import execution, graph
 from app.agent.state import AgentRuntime, ExecutionState
 from app.pipelines.config import ResolvedPipelineConfig
-from app.settings_definitions import TargetAgentSettings
+from app.settings_definitions import AgentSettings
 import test_agent_execution_contract as contracts
 
 
@@ -40,7 +40,7 @@ class AgentGraph(unittest.TestCase):
                 h.finish.assert_called_once()
 
     def test_tool_budget_routes_directly_to_draft_then_final(self):
-        settings = TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0, max_tool_calls=1)
+        settings = AgentSettings(initial_scene_probe=False, min_tool_calls=0, max_tool_calls=1)
         result, visited, h = self.run_recorded([
             contracts.reply(calls=[contracts.call('semantic_search'), contracts.call('must_not_run')]),
             contracts.reply('Ada wrote it [aaaaaaaa].'),
@@ -52,7 +52,7 @@ class AgentGraph(unittest.TestCase):
         h.finish.assert_called_once()
 
     def test_timeout_routes_without_selecting_a_model_turn(self):
-        settings = TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0, timeout_seconds=0)
+        settings = AgentSettings(initial_scene_probe=False, min_tool_calls=0, timeout_seconds=0)
         result, visited, h = self.run_recorded([contracts.reply('Ada wrote it [aaaaaaaa].')], settings=settings, seed=[contracts.A])
         self.assertEqual(visited, ['prepare', 'decide', 'budget', 'final'])
         self.assertEqual(h.state.budget_reason, 'timeout')
@@ -63,7 +63,7 @@ class AgentGraph(unittest.TestCase):
     def test_framework_limit_allows_entire_application_turn_budget_and_final_handoff(self):
         for turns in (0, 1, 10, 50):
             with self.subTest(turns=turns):
-                settings = TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0, max_turns=turns)
+                settings = AgentSettings(initial_scene_probe=False, min_tool_calls=0, max_turns=turns)
                 replies = [contracts.reply('Keep investigating.') for _ in range(turns)]
                 replies.append(contracts.reply('Ada wrote it [aaaaaaaa].'))
                 result, visited, h = self.run_recorded(replies, settings=settings, seed=[contracts.A])
@@ -77,7 +77,7 @@ class AgentGraph(unittest.TestCase):
                 h.finish.assert_called_once()
 
     def test_rejected_calls_do_not_add_graph_steps_or_enforce_an_extra_tool_limit(self):
-        settings = TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0, max_tool_calls=1)
+        settings = AgentSettings(initial_scene_probe=False, min_tool_calls=0, max_tool_calls=1)
         result, visited, h = self.run_recorded([
             contracts.reply(calls=[contracts.submit() for _ in range(25)] + [contracts.submit('Bea read it [bbbbbbbb].', ('bbbbbbbb',))]),
             contracts.reply('{"supported":false,"reason":"wrong"}'), contracts.reply('{"supported":true}'),
@@ -113,7 +113,7 @@ class AgentGraph(unittest.TestCase):
         from app.pipelines.catalog import load_catalog
         source = render_reference()
         self.assertEqual(REFERENCE.read_text(), source)
-        self.assertIn('v2.18 released default', source)
+        self.assertIn('v2.19 released default', source)
         topology = graph.build_graph().get_graph()
         self.assertEqual(set(topology.nodes), {'__start__', '__end__', *graph.BOUNDARIES})
         for edge in topology.edges:

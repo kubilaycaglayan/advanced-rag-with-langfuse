@@ -1,4 +1,4 @@
-"""Executable v2.16 orchestration contracts for the v2.17 migration.
+"""Executable LangGraph orchestration contracts.
 
 Only retrieval/provider boundaries and telemetry are replaced. The runner, submission
 validation, verifier prompt construction, handoff, synthesis and final result execute
@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 os.environ['LANGFUSE_TRACING_ENABLED'] = 'false'
 
-from app.agent import runner, submission
+from app.agent import execution as runner, submission
 from app.agent.state import AgentSettings
 from app.agent.tools.submission import _tool_submit_answer
 from app.pipelines.config import ResolvedPipelineConfig
@@ -49,11 +49,6 @@ class ExecutionHarness:
         self.replies = iter(replies)
         self.seed = seed
         self.settings = settings or AgentSettings(initial_scene_probe=False, min_tool_calls=0)
-        if hasattr(runner, 'TargetAgentSettings'):
-            if getattr(self.settings, 'premise_early_stop', False):
-                raise ValueError('legacy early-stop settings cannot enter the target harness')
-            self.settings = runner.TargetAgentSettings(**{
-                key: value for key, value in self.settings.__dict__.items() if key != 'premise_early_stop'})
         self.question = question
         self.tool_handler = tools
         self.events = []
@@ -103,9 +98,8 @@ class ExecutionHarness:
         self.coverage = self.stack.enter_context(patch.object(runner, '_coverage_gap', return_value=None))
         self.stack.enter_context(patch('app.agent.tools.submission._coverage_gap', return_value=None))
         self.finish = Mock(wraps=submission.prepare_final_answer)
-        final_name = 'prepare_final_answer' if hasattr(runner, 'TargetAgentSettings') else '_finish'
+        final_name = 'prepare_final_answer'
         self.stack.enter_context(patch.object(runner, final_name, new=self.finish))
-        self.stack.enter_context(patch.object(submission, '_finish', new=self.finish))
         return self
 
     def run(self):

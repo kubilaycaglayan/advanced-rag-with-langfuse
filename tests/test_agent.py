@@ -40,7 +40,7 @@ from app.agent.tools.accounts import _true_scene_rank
 from app.agent.prechecks import _is_moment_question
 from app.agent.tools.scenes import _moment_core
 from app.agent.tools.coverage import _WHAT_HAPPENED
-from app.agent.runner import run_agent
+from app.agent.execution import run_agent
 from app.pipelines.config import ResolvedPipelineConfig
 
 
@@ -440,7 +440,7 @@ if __name__ == "__main__":
 
 class ForcedAnswerConversationHandoff(unittest.TestCase):
     def test_handoff_keeps_latest_tool_result(self):
-        from app.agent.submission import _forced_answer
+        from app.agent.submission import draft_budget_answer
         agent = state()
         agent.evidence = {"a1b2c3d4": {"id": "a1b2c3d4-0000-0000-0000-000000000000", "text": "Evidence"}}
         agent.order = ["a1b2c3d4"]
@@ -448,7 +448,7 @@ class ForcedAnswerConversationHandoff(unittest.TestCase):
                     {"role": "user", "content": "question"},
                     {"role": "tool", "tool_call_id": "call1", "content": "LATEST RESULT [a1b2c3d4]"}]
         with patch("app.agent.submission._tracked_agent_chat", return_value={"message": {"content": "Answer [a1b2c3d4]"}}) as chat:
-            _forced_answer(agent, messages)
+            draft_budget_answer(agent, messages)
         supplied = chat.call_args.args[1]
         self.assertTrue(any("LATEST RESULT" in (message.get("content") or "") for message in supplied))
         self.assertIsNone(chat.call_args.args[2])

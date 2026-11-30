@@ -1,14 +1,14 @@
-"""Apply captured execution contracts to the unregistered v2.17 graph and boundaries."""
+"""Apply captured execution contracts to the unregistered v2.19 graph and boundaries."""
 from dataclasses import asdict, fields
 import json
 import unittest
 from unittest.mock import patch
 
-from app.agent import execution, runner, submission
+from app.agent import execution, submission
 from app.agent.state import AgentRuntime, ExecutionState
 from app.pipelines.config import ResolvedPipelineConfig
 from app.pipelines.resolver import resolve
-from app.settings_definitions import AgentSettings, TargetAgentSettings
+from app.settings_definitions import AgentSettings
 import test_agent_execution_contract as contracts
 
 
@@ -24,19 +24,9 @@ class ExecutionBoundaries(unittest.TestCase):
     def state(self, **values):
         return ExecutionState(question='Who wrote the report?', asked='Who wrote the report?',
                               collection='fixture', config=ResolvedPipelineConfig(),
-                              settings=TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0),
+                              settings=AgentSettings(initial_scene_probe=False, min_tool_calls=0),
                               started=execution.time.perf_counter(), **values)
 
-    def test_target_configuration_removes_early_stop_without_rewriting_v2_16(self):
-        self.assertNotIn('premise_early_stop', asdict(TargetAgentSettings()))
-        with self.assertRaises(TypeError):
-            TargetAgentSettings(premise_early_stop=True)
-        self.assertIn('premise_early_stop', asdict(resolve('v2.16').agent_settings))
-        self.assertIs(type(resolve('v2.17').agent_settings), TargetAgentSettings)
-        with self.assertRaisesRegex(ValueError, 'TargetAgentSettings'):
-            execution.run_agent('Who?', 'fixture', settings=AgentSettings(premise_early_stop=True))
-        with self.assertRaises(ValueError):
-            execution.run_agent(' ', 'fixture')
 
     def test_state_has_explicit_progress_and_runtime_resources_are_separate(self):
         state = self.state()
@@ -110,7 +100,7 @@ class ExecutionBoundaries(unittest.TestCase):
                 contracts.reply('No one killed Harriet; she is alive [aaaaaaaa].'),
                 contracts.reply('{"supported":true}'),
         ], question='Who killed Harriet?',
-                settings=TargetAgentSettings(initial_scene_probe=False, min_tool_calls=0)) as h:
+                settings=AgentSettings(initial_scene_probe=False, min_tool_calls=0)) as h:
             with patch.object(execution, '_premise_probe', side_effect=_premise_probe), \
                  patch('app.agent.prechecks._semantic_rows', return_value=[alive]):
                 result = h.run()
@@ -154,45 +144,7 @@ class ExecutionBoundaries(unittest.TestCase):
         self.assertNotIn('_finish', identifiers)
         self.assertIn('invoke_graph', identifiers)
 
-    def test_full_transcripts_results_and_evidence_match_the_released_runner(self):
-        scenarios = [
-            ([contracts.reply(calls=[contracts.call('semantic_search'), contracts.call('keyword_search')]),
-              contracts.reply('Ada wrote it [aaaaaaaa].'), contracts.reply('{"supported":true}')], []),
-            ([contracts.reply(calls=[contracts.submit(), contracts.submit('Bea read it [bbbbbbbb].', ('bbbbbbbb',))]),
-              contracts.reply('{"supported":false,"reason":"wrong"}'), contracts.reply('{"supported":true}')],
-             [contracts.A, contracts.B]),
-            ([contracts.reply(calls=[contracts.submit('Ada wrote it.', ())]),
-              contracts.reply('Ada wrote it [aaaaaaaa].')], [contracts.A]),
-            ([contracts.reply(calls=[contracts.call('broken_tool'), contracts.call('semantic_search')]),
-              contracts.reply('Ada wrote it [aaaaaaaa].'), contracts.reply('{"supported":true}')], []),
-        ]
-        def run(module, replies, seed):
-            with patch.object(contracts, 'runner', module), contracts.ExecutionHarness(replies, seed=seed) as h:
-                with patch.object(module.time, 'perf_counter', side_effect=iter(range(200))):
-                    result = h.run()
-                return {'result': result, 'model_calls': h.calls, 'tools': h.tools, 'events': h.events,
-                        'evidence': h.state.evidence, 'order': h.state.order,
-                        'focus': h.state.focus, 'retrieval_queries': h.state.retrieval_queries}
-        for index, (replies, seed) in enumerate(scenarios):
-            with self.subTest(index=index):
-                self.assertEqual(run(execution, replies, seed), run(runner, replies, seed))
 
-    def test_registered_graph_preserves_model_messages_and_tool_schemas(self):
-        from app.agent import runner as legacy
-        import test_agent_execution_contract as contracts
-        scenarios = [
-            [contracts.reply('Ada wrote it [aaaaaaaa].'), contracts.reply('{"supported":true}')],
-            [contracts.reply(calls=[contracts.submit()]), contracts.reply('{"supported":true}')],
-            [contracts.reply(calls=[contracts.call('semantic_search')]),
-             contracts.reply('Ada wrote it [aaaaaaaa].'), contracts.reply('{"supported":true}')],
-        ]
-        for replies in scenarios:
-            captured = []
-            for backend in (legacy, execution):
-                with patch.object(contracts, 'runner', backend), contracts.ExecutionHarness(replies, seed=[contracts.A]) as h:
-                    result = h.run()
-                    captured.append((h.calls, result['answer'], result['citations'], result['stopped']))
-            self.assertEqual(captured[0], captured[1])
 
 
 if __name__ == '__main__':

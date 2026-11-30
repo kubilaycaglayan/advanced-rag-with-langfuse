@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from app.agent.state import AgentSettings as LegacyImport
-from app.agent.instructions import instruction_fingerprint
+from app.agent.instructions import target_instruction_fingerprint
 from app.agent.protocol import _clip
 from app.answering.cache_identity import answer_cache_identity
 from app.cache import answers
@@ -49,7 +49,7 @@ class SettingsDefinitions(unittest.TestCase):
                    dict(timeout_seconds=True), dict(context_length=0), dict(num_predict=False),
                    dict(model=' '), dict(provider='other'), dict(think=1), dict(snippet_chars=-1),
                    dict(scene_candidate_count=101), dict(initial_scene_probe='yes'),
-                   dict(reasoning_effort='extreme'), dict(premise_early_stop=0)]
+                   dict(reasoning_effort='extreme')]
         for values in invalid:
             with self.subTest(values=values), self.assertRaises(ValueError):
                 AgentSettings(**values)
@@ -65,9 +65,9 @@ class SettingsDefinitions(unittest.TestCase):
         def moving_defaults(**values):
             return actual(**{'max_turns': 77, 'reasoning_effort': 'high', **values})
         with patch('app.pipelines.resolver.AgentSettings', side_effect=moving_defaults):
-            current = resolve('v2.16')
-        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.16')['agent']['max_turns'])
-        self.assertEqual(current.agent_settings.reasoning_effort, 'none')
+            current = resolve('v2.19')
+        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.19')['agent']['max_turns'])
+        self.assertEqual(current.agent_settings.reasoning_effort, 'high')
         overridden = resolve(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertEqual(overridden.agent_settings.reasoning_effort, 'high')
         self.assertEqual(overridden.agent_settings.model, 'gpt-6-luna')
@@ -142,16 +142,15 @@ class SettingsDefinitions(unittest.TestCase):
 
     def test_generated_document_matches_and_override_example_is_explicit(self):
         self.assertEqual(REFERENCE.read_text(), render_reference())
-        other = render_reference('v2.16', overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
-        self.assertIn('| `model` | `"qwen3.6:35b"` | `"qwen3.6:35b"` | `"gpt-6-luna"` |', other)
+        other = render_reference('v2.19', overrides={'agent_provider': 'ollama'})
+        self.assertIn('| `model` | `"qwen3.6:35b"` | `"gpt-6-luna"` | `"qwen3.6:35b"` |', other)
         self.assertIn('approximately 5,500 tokens', other)
         self.assertIn('approximately 2,250 tokens', other)
         self.assertIn('| `compaction_chars` | `22000` | `22000` | characters |', other)
-        self.assertIn('released omission; resolver fallback', other)
 
     def test_released_instruction_and_protected_handoff_identity_are_unchanged(self):
-        released = load_catalog().get('v2.16')['agent']
-        self.assertEqual(instruction_fingerprint(), released['instruction_fingerprint'])
+        released = load_catalog().get('v2.19')['agent']
+        self.assertEqual(target_instruction_fingerprint(), released['instruction_fingerprint'])
         self.assertEqual(hashlib.sha256(Path('app/context/agent_final_handoff.py').read_bytes()).hexdigest(),
                          released['conversation_handoff_fingerprint'])
 

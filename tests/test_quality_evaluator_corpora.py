@@ -26,14 +26,14 @@ class QualityCorpusTests(unittest.TestCase):
             ids = {e['name']: e['name'] for e in evaluators}
             for rule in rule_definitions(ids):
                 filters = {f.get('key'): f['value'] for f in rule['filter']}
-                self.assertEqual(filters['pipeline_version'], 'v2.16')
+                self.assertEqual(filters['pipeline_version'], 'v2.19')
                 self.assertEqual(filters['agent_model'], 'gpt-6-luna')
                 self.assertEqual(filters['agent_reasoning_effort'], 'high')
 
     def test_millennium_retains_existing_configuration(self):
         with self.corpus('millennium'):
             config = configuration()
-            self.assertEqual(config.pipeline, 'v2.12')
+            self.assertEqual(config.pipeline, 'v2.19')
             self.assertEqual(config.project, 'millenium')
             self.assertEqual(config.observation_name, 'millennium quality measurement')
             self.assertIn('Mikael', str(definitions()))
@@ -43,14 +43,14 @@ class QualityCorpusTests(unittest.TestCase):
             metadata = observation_metadata({'retrieval_metrics_ready': False})
             self.assertEqual(metadata['retrieval_evaluation'], 'skip')
             self.assertEqual(metadata['question_type'], 'normal')
-            self.assertEqual(metadata['pipeline_version'], 'v2.16')
+            self.assertEqual(metadata['pipeline_version'], 'v2.19')
 
     def test_source_trace_must_match_configuration(self):
         with self.corpus('thealienist'):
             config = configuration()
             correct = {'pipeline_version': config.pipeline, **config.agent_settings}
             validate_source([SimpleNamespace(metadata=correct)], config)
-            for change in ({'pipeline_version': 'v2.12'}, {'agent_reasoning_effort': 'low'},
+            for change in ({'pipeline_version': 'v2.18'}, {'agent_reasoning_effort': 'low'},
                            {'corpus_id': 'millennium'}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     validate_source([SimpleNamespace(metadata={**correct, **change})], config)
