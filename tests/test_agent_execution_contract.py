@@ -215,7 +215,7 @@ class AgentExecutionContract(unittest.TestCase):
                                reply('Ada wrote it [aaaaaaaa].')], seed=[A], settings=settings) as h:
             result = h.run()
             self.assertEqual(len(h.tools), 1)
-            self.assertIn('investigate more', h.calls[-1]['messages'][-2]['content'])
+            self.assertIn('at least 4 tool calls', h.calls[-1]['messages'][-2]['content'])
             self.assert_result(h, result, stopped='budget', turns=1, tools=1, ids=['aaaaaaaa'])
 
     def test_recoverable_submission_rejection_is_warning_not_error(self):
@@ -225,7 +225,8 @@ class AgentExecutionContract(unittest.TestCase):
             h.run()
             tool_update = next(update for update in h.observation_updates if update.get('status_message'))
             self.assertEqual(tool_update['level'], 'WARNING')
-            self.assertIn('minimum is 4', tool_update['status_message'])
+            self.assertIn('at least 4 tool calls', tool_update['status_message'])
+            self.assertIn('you have made 1', tool_update['status_message'])
 
     def test_empty_id_submission_is_accepted_without_verification_and_can_synthesize(self):
         with ExecutionHarness([reply(calls=[submit('Ada wrote it.', ())]),
@@ -283,6 +284,13 @@ class AgentExecutionContract(unittest.TestCase):
             self.assertIn('ValueError: retrieval failed', h.calls[1]['messages'][3]['content'])
             self.assertEqual([t[2] for t in h.tools], [1, 2])
             self.assert_result(h, result, stopped='content', turns=2, tools=2, ids=['aaaaaaaa'])
+
+    def test_raised_tool_exception_remains_error(self):
+        with ExecutionHarness([reply(calls=[call('broken_tool'), call('semantic_search')]),
+                               reply('Ada wrote it [aaaaaaaa].'), reply('{"supported":true}')]) as h:
+            h.run()
+            tool_update = next(update for update in h.observation_updates if update.get('status_message'))
+            self.assertEqual(tool_update['level'], 'ERROR')
 
     def test_preparation_execution_and_message_order_are_distinct(self):
         settings = AgentSettings(initial_scene_probe=True, min_tool_calls=0)

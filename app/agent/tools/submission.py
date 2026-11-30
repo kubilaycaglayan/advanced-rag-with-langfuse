@@ -30,8 +30,8 @@ def _tool_submit_answer(state: AgentState, args: dict[str, Any]) -> tuple[dict[s
         return {"error": "no evidence yet: search the books before answering"}, False
     minimum = 1 if state.speech_hint else state.settings.min_tool_calls
     if state.tool_calls < minimum:
-        return {"error": f"investigate more before answering: at least {minimum} tool calls "
-                         f"(you made {state.tool_calls}); a passage that is only on topic is not evidence"}, False
+        return {"error": f"submission rejected: make at least {minimum} tool calls before answering "
+                         f"(you have made {state.tool_calls})"}, False
     if unknown:
         return {"error": f"unknown passage ids: {unknown}. Use the 8-character ids the tools returned."}, False
     gap = _coverage_gap(state, answer)
