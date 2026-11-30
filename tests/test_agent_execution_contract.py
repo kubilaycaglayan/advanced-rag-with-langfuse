@@ -53,6 +53,7 @@ class ExecutionHarness:
         self.tool_handler = tools
         self.events = []
         self.calls = []
+        self.observation_updates = []
         self.tools = []
         self.state = None
         self.stack = ExitStack()
@@ -91,7 +92,7 @@ class ExecutionHarness:
         self.stack.enter_context(patch.object(runner, '_normalize_question', side_effect=normalize))
         for module in (runner, submission):
             self.stack.enter_context(patch.object(module, 'observation', side_effect=lambda *a, **kw: nullcontext(None)))
-            self.stack.enter_context(patch.object(module, 'update_observation'))
+            self.stack.enter_context(patch.object(module, 'update_observation', side_effect=lambda *a, **kw: self.observation_updates.append(kw)))
             self.stack.enter_context(patch.object(module, '_tracked_agent_chat', side_effect=chat))
         self.stack.enter_context(patch.object(submission, 'passage_index', return_value=({}, [A, B, C])))
         self.stack.enter_context(patch.object(runner, '_run_tool', side_effect=dispatch))
@@ -216,6 +217,15 @@ class AgentExecutionContract(unittest.TestCase):
             self.assertEqual(len(h.tools), 1)
             self.assertIn('investigate more', h.calls[-1]['messages'][-2]['content'])
             self.assert_result(h, result, stopped='budget', turns=1, tools=1, ids=['aaaaaaaa'])
+
+    def test_recoverable_submission_rejection_is_warning_not_error(self):
+        settings = AgentSettings(initial_scene_probe=False, min_tool_calls=4, max_tool_calls=1)
+        with ExecutionHarness([reply(calls=[submit(), call('must_not_run')]),
+                               reply('Ada wrote it [aaaaaaaa].')], seed=[A], settings=settings) as h:
+            h.run()
+            tool_update = next(update for update in h.observation_updates if update.get('status_message'))
+            self.assertEqual(tool_update['level'], 'WARNING')
+            self.assertIn('minimum is 4', tool_update['status_message'])
 
     def test_empty_id_submission_is_accepted_without_verification_and_can_synthesize(self):
         with ExecutionHarness([reply(calls=[submit('Ada wrote it.', ())]),
