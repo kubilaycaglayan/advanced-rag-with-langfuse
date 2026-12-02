@@ -88,6 +88,8 @@ test('groups questions by IP and passes the stable browser ID as the user', asyn
   assert.equal(sent[1].session_id, 'ui-127-0-0-1')
   assert.match(sent[0].user_id, /^interactive-ui-[0-9a-f-]{36}$/)
   assert.equal(sent[0].user_id, sent[1].user_id)
+  assert.equal(sent[0].pipeline, 'v2.20')
+  assert.equal(sent[0].settings, undefined)
   assert.equal(sent[0].source, 'frontend')
   assert.equal(sent[0].client_ip, '127.0.0.1')
 })

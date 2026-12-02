@@ -21,7 +21,7 @@ PIPELINE_SETTINGS = {"retrieval_mode", "hyde", "expansion_count", "name_completi
                "generation", "parallel_transformations", "scene_thinking"}
 AGENT_KEYS = {"model", "tools", "max_turns", "max_tool_calls", "min_tool_calls", "timeout_seconds",
               "context_length", "num_predict", "think", "snippet_chars", "instruction_fingerprint"}
-AGENT_OPTIONAL_KEYS = {"scene_candidate_count", "initial_scene_probe", "provider", "conversation_handoff_fingerprint", "reasoning_effort"}
+AGENT_OPTIONAL_KEYS = {"scene_candidate_count", "initial_scene_probe", "provider", "conversation_handoff_fingerprint", "reasoning_effort", "straightforward_min_tool_calls"}
 
 
 def fingerprint(block: dict[str, Any]) -> str:

@@ -44,7 +44,7 @@ class ExecutionState(AgentState):
     the inherited state; the process-local start clock retains its current policy.
     """
     settings: AgentSettings
-    pipeline_version: str = "v2.19"
+    pipeline_version: str = "v2.20"
     messages: list[dict[str, Any]] = field(default_factory=list)
     pending_reply: dict[str, Any] | None = None
     pending_content: str = ""

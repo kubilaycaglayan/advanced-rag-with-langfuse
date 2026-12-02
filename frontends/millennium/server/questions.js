@@ -20,8 +20,7 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
       const streaming = (req.headers.accept || '').includes('application/x-ndjson')
       const upstream = await fetcher(`${ragUrl}/ask${streaming ? '/stream' : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question,
-          settings: { agent_provider: 'openai', agent_reasoning_effort: 'high' },
+        body: JSON.stringify({ question, pipeline: 'v2.20',
           session_id: ip === 'unknown' ? browserId : ipSession(ip), user_id: browserId,
           source: 'frontend', client_ip: ip === 'unknown' ? null : ip,
           production }),
