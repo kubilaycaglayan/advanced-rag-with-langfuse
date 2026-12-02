@@ -27,7 +27,12 @@ class SettingsDefinitions(unittest.TestCase):
         self.assertIs(LegacyImport, AgentSettings)
         fixture = json.loads((Path(__file__).parent / 'fixtures/v2_16_contract.json').read_text())
         current = AgentSettings()
-        self.assertEqual(asdict(current), {name: fixture['agent'][name] for name in asdict(current)})
+        current_manifest = asdict(current)
+        legacy_fields = current_manifest.keys() & fixture['agent'].keys()
+        self.assertEqual({name: current_manifest[name] for name in legacy_fields},
+                         {name: fixture['agent'][name] for name in legacy_fields})
+        self.assertEqual(current.straightforward_min_tool_calls, 4)
+        self.assertFalse(current.conditional_scene_search)
         for cls in (AgentSettings, RuntimeLimits):
             for item in fields(cls):
                 with self.subTest(cls=cls.__name__, name=item.name):
@@ -45,10 +50,12 @@ class SettingsDefinitions(unittest.TestCase):
 
     def test_validation_rejects_wrong_types_ranges_and_nonfinite_time(self):
         invalid = [dict(max_turns=True), dict(max_tool_calls=-1), dict(min_tool_calls=1.5),
+                   dict(straightforward_min_tool_calls=-1),
                    dict(timeout_seconds=float('inf')), dict(timeout_seconds=float('nan')),
                    dict(timeout_seconds=True), dict(context_length=0), dict(num_predict=False),
                    dict(model=' '), dict(provider='other'), dict(think=1), dict(snippet_chars=-1),
                    dict(scene_candidate_count=101), dict(initial_scene_probe='yes'),
+                   dict(conditional_scene_search='yes'),
                    dict(reasoning_effort='extreme')]
         for values in invalid:
             with self.subTest(values=values), self.assertRaises(ValueError):
@@ -71,6 +78,19 @@ class SettingsDefinitions(unittest.TestCase):
         overridden = resolve(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertEqual(overridden.agent_settings.reasoning_effort, 'high')
         self.assertEqual(overridden.agent_settings.model, 'gpt-6-luna')
+
+    def test_resolver_accepts_experiment_only_speed_overrides(self):
+        resolved = resolve('v2.19', {
+            'agent_max_turns': 5,
+            'agent_straightforward_min_tool_calls': 1,
+            'conditional_scene_search': True,
+            'agent_disable_provider_prompt_cache': True,
+        })
+        self.assertEqual(resolved.agent_settings.max_turns, 5)
+        self.assertEqual(resolved.agent_settings.straightforward_min_tool_calls, 1)
+        self.assertTrue(resolved.agent_settings.conditional_scene_search)
+        self.assertTrue(resolved.agent_settings.disable_provider_prompt_cache)
+        self.assertTrue(resolved.derived)
 
     def test_resolver_uses_shared_validation_without_new_override_surface(self):
         for values in ({'agent_context_length': True}, {'scene_candidate_count': 101},

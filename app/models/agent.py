@@ -71,6 +71,10 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
         payload: dict[str, Any] = {"model": settings.model, "input": response_input,
                                    "max_output_tokens": settings.num_predict,
                                    "reasoning": {"effort": settings.reasoning_effort}}
+        if settings.disable_provider_prompt_cache:
+            # Explicit-only mode with no prompt_cache_breakpoint disables both
+            # implicit provider-cache reads and writes on GPT-5.6+ APIs.
+            payload["prompt_cache_options"] = {"mode": "explicit"}
         if tools:
             payload["parallel_tool_calls"] = False
             payload["tools"] = [{"type": "function", **(tool.get("function") or {}), "strict": False}
@@ -119,6 +123,10 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
         # GPT-6 Luna supports Chat Completions tool calling with reasoning disabled.
         "reasoning_effort": "none",
     }
+    if settings.disable_provider_prompt_cache:
+        # Explicit-only mode with no prompt_cache_breakpoint disables both
+        # implicit provider-cache reads and writes on GPT-5.6+ APIs.
+        payload["prompt_cache_options"] = {"mode": "explicit"}
     for item in messages:
         copied = dict(item)
         if copied.get("role") == "assistant" and copied.get("tool_calls"):

@@ -18,6 +18,8 @@ from app.agent.schemas import _tool_specs
 from app.settings_definitions import runtime_limits
 from app.agent.state import AgentSettings
 from app.agent.submission import _answer_key
+from app.agent.straightforward import is_straightforward_question
+from app.agent.tools.submission import minimum_tool_calls
 from app.agent.submission import prepare_final_answer
 from app.agent.submission import draft_budget_answer
 from app.agent.submission import _search_progress_hint
@@ -60,7 +62,9 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
     state.messages = [{"role": "system", "content": state.system_prompt},
                                       {"role": "user", "content": normalized}]
     messages = state.messages
-    if state.settings.initial_scene_probe:
+    skip_scene_probe = (state.settings.conditional_scene_search
+                        and is_straightforward_question(state.question))
+    if state.settings.initial_scene_probe and not skip_scene_probe:
         started_probe = time.perf_counter()
         with observation("initial scene probe", input=state.question) as probe_observation:
             scene, probe_error = _initial_scene_probe(state)
@@ -158,12 +162,13 @@ def review_answer_text(state: ExecutionState, runtime: AgentRuntime) -> None:
             messages.append({"role": "user", "content": "That central answer was already rejected. Resolve the contradiction or give a different, supported answer."})
             update_observation(rejected, level="WARNING", output={"reason": "previously rejected"})
         return
-    if state.tool_calls < state.settings.min_tool_calls and state.nudges < runtime_limits().nudge_limit:
+    minimum = minimum_tool_calls(state)
+    if state.tool_calls < minimum and state.nudges < runtime_limits().nudge_limit:
         state.nudges += 1
         messages.append({"role": "assistant", "content": content})
         messages.append({"role": "user", "content": (
             f"You have made {state.tool_calls} tool calls; investigate more before answering (at least "
-            f"{state.settings.min_tool_calls}). Check each part of the question and search for the part the "
+            f"{minimum}). Check each part of the question and search for the part the "
             "passages do not yet state.")})
         with observation("minimum tool nudge", input={"turn": turn}):
             runtime.emit({"type": "nudge", "turn": turn})

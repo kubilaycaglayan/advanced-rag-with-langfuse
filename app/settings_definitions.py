@@ -56,6 +56,7 @@ class AgentSettings:
     max_turns: int = setting(10, 'turns', 'Maximum model-selection turns; verification and synthesis are separate calls.', 'app/agent/execution.py', minimum=0)
     max_tool_calls: int = setting(16, 'calls', 'Ordinary tool exit threshold; incremented before dispatch; rejection branches can skip checking.', 'app/agent/execution.py', minimum=0)
     min_tool_calls: int = setting(4, 'calls', 'Investigation minimum; speech-hint submission can use one call.', 'app/agent/tools/submission.py', minimum=0)
+    straightforward_min_tool_calls: int = setting(4, 'calls', 'Investigation minimum for short, single-part fact questions classified from wording alone.', 'app/agent/tools/submission.py', minimum=0)
     timeout_seconds: float = setting(900.0, 'seconds', 'Elapsed allowance checked before model turns; includes preparation and can be exceeded by in-flight work.', 'app/agent/execution.py', minimum=0)
     context_length: int = setting(16384, 'tokens', 'Ollama num_ctx; not sent as an OpenAI context override.', 'app/models/agent.py', minimum=1)
     num_predict: int = setting(1600, 'tokens', 'Requested output limit; mapped to the selected provider output-limit parameter.', 'app/models/agent.py', minimum=1)
@@ -63,7 +64,9 @@ class AgentSettings:
     snippet_chars: int = setting(300, 'characters', 'Displayed retrieval snippet length.', 'app/agent/tools/search.py', minimum=0)
     scene_candidate_count: int = setting(30, 'scenes', 'Scene candidate pool before scene selection.', 'app/agent/tools/search.py', minimum=1, maximum=100)
     initial_scene_probe: bool = setting(True, 'boolean', 'Gather an initial scene before model tool selection; override name is automatic_scene_search.', 'app/agent/execution.py')
+    conditional_scene_search: bool = setting(False, 'boolean', 'Skip the initial scene probe for short, single-part fact questions classified from wording alone.', 'app/agent/execution.py')
     reasoning_effort: str = setting('none', 'effort', 'OpenAI none uses Chat Completions; other efforts use Responses.', 'app/models/agent.py', choices=('none', 'low', 'medium', 'high', 'xhigh', 'max'))
+    disable_provider_prompt_cache: bool = setting(False, 'boolean', 'Use explicit-only provider prompt caching with no cache breakpoints, disabling provider prompt-cache reads and writes for controlled experiments.', 'app/models/agent.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

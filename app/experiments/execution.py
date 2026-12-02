@@ -159,6 +159,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         trace_metadata["agent_provider"] = resolved.agent_settings.provider
                         trace_metadata["agent_model"] = resolved.agent_settings.model
                         trace_metadata["agent_reasoning_effort"] = resolved.agent_settings.reasoning_effort
+                        trace_metadata["agent_disable_provider_prompt_cache"] = resolved.agent_settings.disable_provider_prompt_cache
                         trace_metadata["agent_think"] = resolved.agent_settings.think
                         trace_metadata["agent_context_length"] = resolved.agent_settings.context_length
                         trace_metadata["agent_automatic_scene_search"] = resolved.agent_settings.initial_scene_probe
@@ -202,6 +203,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
             experiment_metadata["agent_provider"] = resolved.agent_settings.provider
             experiment_metadata["agent_model"] = resolved.agent_settings.model
             experiment_metadata["agent_reasoning_effort"] = resolved.agent_settings.reasoning_effort
+            experiment_metadata["agent_disable_provider_prompt_cache"] = resolved.agent_settings.disable_provider_prompt_cache
             experiment_metadata["agent_think"] = resolved.agent_settings.think
             experiment_metadata["agent_context_length"] = resolved.agent_settings.context_length
             experiment_metadata["agent_automatic_scene_search"] = resolved.agent_settings.initial_scene_probe

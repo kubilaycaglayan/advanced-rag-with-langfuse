@@ -138,6 +138,33 @@ class CurrentContract(TestCase):
                     _agent_chat([{"role": "user", "content": "Question"}], None, settings)
                 local.assert_not_called()
 
+    def test_openai_prompt_cache_can_be_disabled_on_both_endpoints(self):
+        from unittest.mock import patch
+        from app.models.agent import _agent_chat
+        replies = [
+            {"choices": [{"message": {"content": "ok"}}],
+             "usage": {"prompt_tokens": 12, "completion_tokens": 1, "total_tokens": 13,
+                       "prompt_tokens_details": {"cached_tokens": 0}}},
+            {"output": [], "usage": {"input_tokens": 12, "output_tokens": 1, "total_tokens": 13,
+                                       "input_tokens_details": {"cached_tokens": 0}}},
+        ]
+        payloads = []
+        def post(_url, **kwargs):
+            payloads.append(kwargs['json'])
+            data = replies[len(payloads) - 1]
+            return type('Response', (), {'ok': True, 'json': lambda self: data})()
+        for effort in ('none', 'high'):
+            settings = resolve(overrides={
+                'agent_provider': 'openai', 'agent_reasoning_effort': effort,
+                'agent_disable_provider_prompt_cache': True,
+            }).agent_settings
+            with patch.dict('os.environ', {'OPENAI_API_KEY': 'test-only'}), \
+                 patch('app.models.agent.requests.post', side_effect=post):
+                _agent_chat([{'role': 'user', 'content': 'Question'}], None, settings)
+        self.assertEqual([p['prompt_cache_options'] for p in payloads],
+                         [{'mode': 'explicit'}, {'mode': 'explicit'}])
+        self.assertTrue(all('prompt_cache_breakpoint' not in json.dumps(p) for p in payloads))
+
 
     def test_submission_verification_fails_closed(self):
         from dataclasses import replace

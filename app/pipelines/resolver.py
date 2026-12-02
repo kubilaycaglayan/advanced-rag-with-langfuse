@@ -83,9 +83,14 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_think = overrides.get("agent_think")
     agent_context_length = overrides.get("agent_context_length")
     scene_candidate_count = overrides.get("scene_candidate_count")
+    agent_max_turns = overrides.get("agent_max_turns")
+    agent_straightforward_min_tool_calls = overrides.get("agent_straightforward_min_tool_calls")
+    agent_disable_provider_prompt_cache = overrides.get("agent_disable_provider_prompt_cache")
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
-                    "automatic_scene_search", "scene_candidate_count"})
+                    "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
+                    "agent_straightforward_min_tool_calls", "conditional_scene_search",
+                    "agent_disable_provider_prompt_cache"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -98,7 +103,9 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     if "generation" in overrides and isinstance(overrides["generation"], Mapping):
         overrides["generation"] = {**values["generation"], **overrides["generation"]}
     agent_override_keys = {"agent_provider", "agent_model", "agent_think", "agent_context_length",
-                           "automatic_scene_search", "agent_reasoning_effort", "scene_candidate_count"}
+                           "automatic_scene_search", "agent_reasoning_effort", "scene_candidate_count",
+                           "agent_max_turns", "agent_straightforward_min_tool_calls",
+                           "conditional_scene_search", "agent_disable_provider_prompt_cache"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -131,6 +138,21 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
             raise ValueError("agent_context_length can only be set for the ollama provider")
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "context_length": agent_context_length})
+    if agent_max_turns is not None:
+        validate_agent_value("max_turns", agent_max_turns)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__, "max_turns": agent_max_turns})
+    if agent_straightforward_min_tool_calls is not None:
+        validate_agent_value("straightforward_min_tool_calls", agent_straightforward_min_tool_calls)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "straightforward_min_tool_calls": agent_straightforward_min_tool_calls})
+    if "conditional_scene_search" in overrides:
+        validate_agent_value("conditional_scene_search", overrides["conditional_scene_search"])
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "conditional_scene_search": overrides["conditional_scene_search"]})
+    if agent_disable_provider_prompt_cache is not None:
+        validate_agent_value("disable_provider_prompt_cache", agent_disable_provider_prompt_cache)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "disable_provider_prompt_cache": agent_disable_provider_prompt_cache})
     if "automatic_scene_search" in overrides:
         validate_agent_value("initial_scene_probe", overrides["automatic_scene_search"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

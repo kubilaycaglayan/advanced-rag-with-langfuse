@@ -17,6 +17,7 @@ Effective example: pipeline `v2.19`, explicit overrides `{}`. This table describ
 | `max_turns` | `10` | `10` | `10` | turns | Maximum model-selection turns; verification and synthesis are separate calls. Validation: minimum 0. | [app/agent/execution.py](../app/agent/execution.py) |
 | `max_tool_calls` | `16` | `16` | `16` | calls | Ordinary tool exit threshold; incremented before dispatch; rejection branches can skip checking. Validation: minimum 0. | [app/agent/execution.py](../app/agent/execution.py) |
 | `min_tool_calls` | `4` | `4` | `4` | calls | Investigation minimum; speech-hint submission can use one call. Validation: minimum 0. | [app/agent/tools/submission.py](../app/agent/tools/submission.py) |
+| `straightforward_min_tool_calls` | `4` | `4` (not specified in the released catalog) | `4` | calls | Investigation minimum for short, single-part fact questions classified from wording alone. Validation: minimum 0. | [app/agent/tools/submission.py](../app/agent/tools/submission.py) |
 | `timeout_seconds` | `900.0` | `900.0` | `900.0` | seconds | Elapsed allowance checked before model turns; includes preparation and can be exceeded by in-flight work. Validation: minimum 0. | [app/agent/execution.py](../app/agent/execution.py) |
 | `context_length` | `16384` | `16384` | `16384` | tokens | Ollama num_ctx; not sent as an OpenAI context override. Validation: minimum 1. | [app/models/agent.py](../app/models/agent.py) |
 | `num_predict` | `1600` | `1600` | `1600` | tokens | Requested output limit; mapped to the selected provider output-limit parameter. Validation: minimum 1. | [app/models/agent.py](../app/models/agent.py) |
@@ -24,7 +25,9 @@ Effective example: pipeline `v2.19`, explicit overrides `{}`. This table describ
 | `snippet_chars` | `300` | `300` | `300` | characters | Displayed retrieval snippet length. Validation: minimum 0. | [app/agent/tools/search.py](../app/agent/tools/search.py) |
 | `scene_candidate_count` | `30` | `30` | `30` | scenes | Scene candidate pool before scene selection. Validation: minimum 1; maximum 100. | [app/agent/tools/search.py](../app/agent/tools/search.py) |
 | `initial_scene_probe` | `true` | `true` | `true` | boolean | Gather an initial scene before model tool selection; override name is automatic_scene_search. | [app/agent/execution.py](../app/agent/execution.py) |
+| `conditional_scene_search` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Skip the initial scene probe for short, single-part fact questions classified from wording alone. | [app/agent/execution.py](../app/agent/execution.py) |
 | `reasoning_effort` | `"none"` | `"high"` | `"high"` | effort | OpenAI none uses Chat Completions; other efforts use Responses. Validation: choices: none, low, medium, high, xhigh, max. | [app/models/agent.py](../app/models/agent.py) |
+| `disable_provider_prompt_cache` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Use explicit-only provider prompt caching with no cache breakpoints, disabling provider prompt-cache reads and writes for controlled experiments. | [app/models/agent.py](../app/models/agent.py) |
 
 ## Embedded runtime limits
 

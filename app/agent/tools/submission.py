@@ -3,8 +3,20 @@ from __future__ import annotations
 
 from app.agent.state import AgentState
 from app.agent.tools.coverage import _coverage_gap
+from app.agent.straightforward import is_straightforward_question
 from typing import Any
 import re
+
+
+def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> int:
+    """Effective investigation floor, with an optional wording-based simple path."""
+    minimum = state.settings.min_tool_calls
+    if (is_straightforward_question(state.question)
+            and state.settings.straightforward_min_tool_calls < minimum):
+        minimum = state.settings.straightforward_min_tool_calls
+    if for_submission and state.speech_hint:
+        minimum = min(minimum, 1)
+    return minimum
 
 
 def _tool_submit_answer(state: AgentState, args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -28,7 +40,7 @@ def _tool_submit_answer(state: AgentState, args: dict[str, Any]) -> tuple[dict[s
             unknown.append(text)
     if not state.evidence and not ids:
         return {"error": "no evidence yet: search the books before answering"}, False
-    minimum = 1 if state.speech_hint else state.settings.min_tool_calls
+    minimum = minimum_tool_calls(state, for_submission=True)
     if state.tool_calls < minimum:
         return {"error": f"submission rejected: make at least {minimum} tool calls before answering "
                          f"(you have made {state.tool_calls})"}, False
