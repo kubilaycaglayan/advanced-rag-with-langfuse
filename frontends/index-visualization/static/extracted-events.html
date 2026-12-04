@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extracted Events · Millennium</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/extracted-events.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Extracted Events</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page events-page">
+    <form id="event-filters" class="embedding-form">
+      <label>Statement contains
+        <input id="event-query" type="search" maxlength="300">
+      </label>
+      <div role="group" aria-labelledby="name-label" class="event-name-picker">
+        <label>Find a name or alias
+          <input id="name-query" type="search" autocomplete="off" aria-controls="event-name">
+        </label>
+        <label><span id="name-label">Name</span>
+          <select id="event-name" aria-describedby="name-matches"></select>
+        </label>
+      </div>
+      <label>Book
+        <select id="event-book"><option value="">All books</option></select>
+      </label>
+      <button>Apply filters</button>
+    </form>
+    <p id="name-matches" role="status"></p>
+    <p id="events-status" role="status">Loading events…</p>
+    <div class="events-layout" hidden>
+      <aside class="event-overview" aria-labelledby="reading-order">
+        <h2 id="reading-order">Reading order</h2>
+        <nav id="event-chapters" aria-label="Chapters with matching events"></nav>
+      </aside>
+      <div>
+        <div id="event-results"></div>
+        <nav id="event-pages" class="event-pages" aria-label="Event result pages"></nav>
+      </div>
+    </div>
+    <details id="event-source" hidden>
+      <summary>Data source</summary>
+      <p>Experimental entity-graph snapshot <code id="event-snapshot"></code></p>
+    </details>
+  </main>
+</body>
+</html>

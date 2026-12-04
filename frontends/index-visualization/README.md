@@ -55,3 +55,9 @@ Open [Contextual Passage Embeddings](http://127.0.0.1:8765/contextual-passage-em
 - **Cosine similarity** searches both collections with the same query vector.
 - **Cross-encoder** reranks each collection's top cosine candidates. The plain side scores passage text and the contextual side scores the stored scene context followed by passage text. The view retains the cosine rank and score for each result.
 - Shared passages show how far they moved between rankings. Expand **Stored scene context** on either side or follow the source link to the passage reader. The URL preserves the query, result limit, and ranking mode.
+
+### Extracted Events
+
+Open `/extracted-events` to browse experimental entity-graph statements in trilogy reading order, 20 per page. Filter by book, statement text, or a name or alias from the picker. The chapter overview counts events across all filtered pages and jumps to each chapter's first match. Events show the original extracted names and link to their full source passage windows.
+
+The default snapshot is `data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_events_a81e895eff71.json`. The explorer resolves its passage IDs against the active passage catalog and uses the entity cards to expand names. To pair a different event snapshot with a custom passage catalog, pass `--events PATH` when starting the server directly.

@@ -200,3 +200,51 @@ input, select {
 @media (max-width: 720px) {
   .contextual-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.events-page .embedding-form {
+  grid-template-columns: minmax(9rem, 1fr) minmax(18rem, 2fr) minmax(11rem, 1fr) auto;
+}
+.event-name-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+#name-matches, .event-book { color: var(--muted); font-size: .875rem; }
+#name-matches:empty { display: none; }
+.events-layout { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1.5rem; }
+.event-overview {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1rem;
+  background: #f1f4f0;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.event-overview ul { list-style: none; padding: 0; margin: 0 0 1rem; }
+.event-overview a {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .45rem;
+  font-size: .875rem;
+  border-radius: .3rem;
+}
+.event-overview a:hover, .event-overview a[aria-current] { background: var(--tint); }
+.event-chapter-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+.event-book { margin-bottom: .25rem; }
+#event-results section + section { margin-top: 1.5rem; }
+.event-record { padding: 1rem; margin-bottom: .65rem; background: white; border: 1px solid var(--line); border-radius: .5rem; }
+.event-record p + p, .event-record details { font-size: .875rem; color: var(--muted); }
+.event-record summary, #event-source summary { cursor: pointer; }
+.event-pages { display: flex; justify-content: center; gap: 1rem; margin: 1rem 0; }
+#event-source { margin-top: 1rem; overflow-wrap: anywhere; }
+@media (max-width: 57rem) {
+  .events-page .embedding-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .event-name-picker { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 45rem) {
+  .events-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .event-overview { position: static; max-height: 15rem; }
+}
+@media (max-width: 31rem) {
+  .events-page .embedding-form, .event-name-picker { grid-template-columns: minmax(0, 1fr); }
+}
