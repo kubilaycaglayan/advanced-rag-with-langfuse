@@ -47,3 +47,11 @@ Open [Keyword & Name Lookup](http://127.0.0.1:8765/keyword-name-lookup) with the
 - **Question normalization** previews the changes the agent's v2.20 name precheck makes to a full question, with counts for the original and suggested spellings.
 
 The URL preserves the active view, submitted queries, and result limit.
+
+## Contextual Passage Embeddings
+
+Open [Contextual Passage Embeddings](http://127.0.0.1:8765/contextual-passage-embeddings) with the app API running. The comparison uses the experimental Millennium `a7eb…` passage snapshot and its paired `_context2` collection. The Data source panel identifies both collections and the v2.20 retrieval models.
+
+- **Cosine similarity** searches both collections with the same query vector.
+- **Cross-encoder** reranks each collection's top cosine candidates. The plain side scores passage text and the contextual side scores the stored scene context followed by passage text. The view retains the cosine rank and score for each result.
+- Shared passages show how far they moved between rankings. Expand **Stored scene context** on either side or follow the source link to the passage reader. The URL preserves the query, result limit, and ranking mode.
