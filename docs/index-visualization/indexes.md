@@ -1,6 +1,4 @@
-> **Frontend note.** **Index Visualization** lives in `frontends/index-visualization`. This single frontend will contain all visualizations listed below, with separate pages or tabs where useful.
-
-Millennium v2.20 has two live vector indexes that can extend the frontend today. I’d start with a **Scenes** tab, then add a **Similar Passages** view to the passage reader. Both can link directly to the source passages the explorer already displays.
+**Index Visualization** lives in `frontends/index-visualization`. The home page links to each available index, and each visualization has its own page. Entity cards are available now. Passage embeddings are next.
 
 | Index or retrieval data | What Millennium has | What the frontend could show |
 |---|---|---|

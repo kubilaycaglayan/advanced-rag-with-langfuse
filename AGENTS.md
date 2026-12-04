@@ -20,3 +20,7 @@ Replace the command after `app` as needed. This runs in a separate container and
 ## Pipeline diagrams
 
 Include the represented pipeline version as a visible signature in every diagram that depicts a pipeline. Keep that signature aligned with the pipeline catalog (`pipelines.md`) when updating or recreating the diagram.
+
+## Index Visualization home page
+
+Show only navigation links to available visualizations on the home page. Omit headings, descriptions, and placeholders for future indexes.

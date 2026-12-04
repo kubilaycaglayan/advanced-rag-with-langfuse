@@ -133,3 +133,17 @@ input, select {
 @media (max-width: 420px) {
   .masthead h1 span { display: block; margin-left: 0; }
 }
+
+.index-navigation { margin-bottom: .35rem; font-size: .875rem; }
+.index-navigation a { color: #c2d9d3; }
+.index-home {
+  width: min(100%, 54rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+.index-list { list-style: none; margin: 0; padding: 0; }
+.index-list li {
+  border-bottom: 1px solid var(--line);
+  padding: .85rem 0;
+}
+.index-list a { font-weight: 600; }

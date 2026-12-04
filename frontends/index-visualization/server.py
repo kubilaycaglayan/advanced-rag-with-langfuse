@@ -153,8 +153,13 @@ def handler_for(catalog):
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            assets = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-                      "/app.js": ("app.js", "text/javascript")}
+            assets = {
+                "/": ("index.html", "text/html"),
+                "/entity-cards": ("entity-cards.html", "text/html"),
+                "/style.css": ("style.css", "text/css"),
+                "/home.js": ("home.js", "text/javascript"),
+                "/entity-cards.js": ("entity-cards.js", "text/javascript"),
+            }
             if path in assets:
                 name, content_type = assets[path]
                 asset = STATIC / name

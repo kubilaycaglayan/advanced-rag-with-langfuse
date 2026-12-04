@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entity cards · Millennium Index Visualization</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/entity-cards.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div>
+      <nav class="index-navigation" aria-label="Index navigation"><a href="/">All indexes</a></nav>
+      <h1>Entity cards</h1>
+    </div>
+    <details id="source"><summary>Data source</summary><div id="source-info"></div></details>
+  </header>
+  <nav class="mobile-nav" aria-label="Explorer panes">
+    <button type="button" data-pane="directory">Directory</button>
+    <button type="button" data-pane="card">Card</button>
+    <button type="button" data-pane="reader">Reader</button>
+  </nav>
+  <main class="workspace" data-pane="directory">
+    <aside id="directory" class="pane" aria-labelledby="directory-title">
+      <h2 id="directory-title">Entity directory</h2>
+      <label for="search">Name or alias</label>
+      <input id="search" type="search" placeholder="Search entities" autocomplete="off">
+      <div class="filters">
+        <label>Type<select id="type"><option value="">All types</option></select></label>
+        <label>Sort by<select id="sort"><option value="mentions">Mentions</option><option value="name">Name</option></select></label>
+      </div>
+      <p id="result-count" class="muted" role="status">Loading entities…</p>
+      <ul id="results" class="directory-list"></ul>
+      <button id="more" type="button" hidden>Show more</button>
+    </aside>
+    <section id="card" class="pane" aria-label="Entity card">
+      <p class="empty">Select an entity to explore its claims, relationships, and passages.</p>
+    </section>
+    <section id="reader" class="pane" aria-label="Passage reader">
+      <h2>Passage reader</h2>
+      <p class="empty">Select a passage to read the original text.</p>
+    </section>
+  </main>
+</body>
+</html>
