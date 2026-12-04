@@ -37,3 +37,13 @@ The default Qdrant address is `http://127.0.0.1:6334`. Use `--qdrant URL` if the
 - **Embedding Map** projects the stored scene vectors onto their first two principal components. Filter by book, click a point to select a scene, and see the current scene and search results highlighted. The map and neighbor view work directly with Qdrant.
 
 The default scene collection belongs to the v2.20 passage snapshot. For a different passage snapshot, set `--scenes COLLECTION` to its matching scene collection. A standalone installation needs NumPy for the map (`python -m pip install numpy`). Tab and scene selections are shareable by URL.
+
+## Keyword & Name Lookup
+
+Open [Keyword & Name Lookup](http://127.0.0.1:8765/keyword-name-lookup) with the app API running against the v2.20 passage snapshot.
+
+- **BM25 vs. Semantic Search** runs both rankings for the same query. BM25 shows normalized terms, passage frequencies, and matched terms. Semantic Search shows the cross-encoder scores and the original cosine ranks. Each result links to the source reader, and shared hits are marked in both columns.
+- **Name Lookup** shows the agent's fuzzy spelling suggestions, their most frequent two-word pairings, and their occurrence counts. These suggestions come from capitalized words in the passages.
+- **Question normalization** previews the changes the agent's v2.20 name precheck makes to a full question, with counts for the original and suggested spellings.
+
+The URL preserves the active view, submitted queries, and result limit.

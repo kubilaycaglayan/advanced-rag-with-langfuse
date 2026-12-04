@@ -123,8 +123,8 @@ async function render() {
   const names = params.get("tab") === "names";
   byId("search").hidden = names;
   byId("names").hidden = !names;
-  byId("search-tab").setAttribute("aria-current", names ? "false" : "page");
-  byId("names-tab").setAttribute("aria-current", names ? "page" : "false");
+  byId(names ? "names-tab" : "search-tab").setAttribute("aria-current", "page");
+  byId(names ? "search-tab" : "names-tab").removeAttribute("aria-current");
   for (const tab of ["search", "names"]) {
     params.set("tab", tab);
     byId(`${tab}-tab`).href = "#" + params;
