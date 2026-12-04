@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contextual Passage Embeddings · Millennium</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/contextual-passage-embeddings.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Contextual Passage Embeddings</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page">
+    <form id="search-form" class="embedding-form contextual-form">
+      <label class="query-field">Search query
+        <input id="query" type="search" maxlength="2000" required>
+      </label>
+      <label>Results
+        <input id="limit" type="number" min="1" max="10" value="5" required>
+      </label>
+      <label>Ranking
+        <select id="ranking">
+          <option value="cosine">Cosine similarity</option>
+          <option value="reranked">Cross-encoder</option>
+        </select>
+      </label>
+      <button>Compare</button>
+    </form>
+    <p id="comparison-status" role="status"></p>
+    <div class="ranking-columns" id="comparison-results" hidden>
+      <section>
+        <h2>Passage text</h2>
+        <ol id="plain-results" class="ranking"></ol>
+      </section>
+      <section>
+        <h2>Scene context + passage text</h2>
+        <ol id="contextual-results" class="ranking"></ol>
+      </section>
+    </div>
+    <details id="data-source" hidden>
+      <summary>Data source</summary>
+      <p id="model"></p>
+      <p id="plain-collection" class="collection-name"></p>
+      <p id="contextual-collection" class="collection-name"></p>
+    </details>
+  </main>
+</body>
+</html>

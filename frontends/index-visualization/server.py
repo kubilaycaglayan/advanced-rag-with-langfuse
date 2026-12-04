@@ -243,6 +243,7 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
             route = self.path.removeprefix("/api/")
             if self.path != f"/api/{route}" or route not in {
                 "semantic-search", "scene-search", "keyword-search", "name-lookup", "question-names",
+                "contextual-search",
             }:
                 self.send_json({"error": "Not found"}, 404)
                 return
@@ -265,17 +266,28 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                 return
             collection = catalog.scene_collection if scene_search else catalog.collection
             scope = "scene" if scene_search else "passage"
+            payload = {"query": body.get("query"), "k": body.get("k", 5)}
+            if route == "contextual-search":
+                payload["ranking"] = body.get("ranking", "cosine")
+            else:
+                payload["collection"] = collection
             request = Request(
                 f"{app_url.rstrip('/')}/retrieval/{route}",
-                json.dumps({"query": body.get("query"), "k": body.get("k", 5),
-                            "collection": collection}).encode(),
+                json.dumps(payload).encode(),
                 {"Content-Type": "application/json"},
             )
             try:
                 with urlopen(request, timeout=120) as response:
                     result = json.load(response)
             except HTTPError as exc:
-                if exc.code == 409:
+                if route == "contextual-search" and exc.code == 503:
+                    try:
+                        detail = json.load(exc).get("detail")
+                    except (ValueError, AttributeError):
+                        detail = None
+                    message = detail if isinstance(detail, str) else "Contextual passage comparison is unavailable."
+                    self.send_json({"error": message}, 503)
+                elif exc.code == 409:
                     self.send_json({"error": f"This request requires the v2.20 {scope} snapshot."}, 409)
                 elif exc.code == 422 or exc.code == 400:
                     self.send_json({"error": "Enter a query and request between 1 and 10 results."}, 400)
@@ -299,6 +311,8 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                 "/scene-summary-embeddings.js": ("scene-summary-embeddings.js", "text/javascript"),
                 "/keyword-name-lookup": ("keyword-name-lookup.html", "text/html"),
                 "/keyword-name-lookup.js": ("keyword-name-lookup.js", "text/javascript"),
+                "/contextual-passage-embeddings": ("contextual-passage-embeddings.html", "text/html"),
+                "/contextual-passage-embeddings.js": ("contextual-passage-embeddings.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
                 "/home.js": ("home.js", "text/javascript"),
                 "/entity-cards.js": ("entity-cards.js", "text/javascript"),
