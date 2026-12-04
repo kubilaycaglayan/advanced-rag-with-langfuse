@@ -4,12 +4,16 @@ from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 import re
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 STATIC = Path(__file__).resolve().parent / "static"
-DATA = STATIC.parents[2] / "data" / "millennium"
+ROOT = STATIC.parents[2]
+DATA = ROOT / "data" / "millennium"
+BOOKS = ROOT / "corpora" / "millennium" / "books"
 DEFAULT_CARDS = "millennium_books_6ceed065d4141e932cac_entities_068793a427c6.json"
 
 
@@ -27,20 +31,25 @@ def load_passages(qdrant, collection):
         body["offset"] = result["next_page_offset"]
 
 
-def position(passage):
-    return tuple(passage.get(field) or default for field, default in (
-        ("book", ""), ("section", ""), ("paragraph", 0), ("part", 0)
-    ))
+def section_order(epub):
+    """Read the same EPUB spine that passage extraction traverses."""
+    with ZipFile(epub) as archive:
+        container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+        package_path = container.find(".//{*}rootfile").attrib["full-path"]
+        package = ElementTree.fromstring(archive.read(package_path))
+    sections = {item.attrib["id"]: unquote(item.attrib["href"])
+                for item in package.findall("./{*}manifest/{*}item")}
+    return {sections[item.attrib["idref"]]: index
+            for index, item in enumerate(package.findall("./{*}spine/{*}itemref"))}
 
 
 class Catalog:
-    def __init__(self, cards_path, cache_path, qdrant):
+    def __init__(self, cards_path, cache_path, qdrant, books=BOOKS):
         self.collection = cards_path.name.partition("_entities_")[0]
         if not re.fullmatch(r"millennium_books_[a-f0-9]+_entities_[a-f0-9]+\.json", cards_path.name):
             raise ValueError("Expected a Millennium entity card filename")
         snapshot = json.loads(cards_path.read_text(encoding="utf-8"))
         self.cards = {card["key"]: card for card in snapshot["cards"]}
-        self.passages = {}
         self.card_links = defaultdict(set)
         self.relationships = defaultdict(list)
         self.sources = defaultdict(lambda: defaultdict(set))
@@ -71,7 +80,9 @@ class Catalog:
             raise ValueError(f"{len(missing)} card or relationship passages are missing from {self.collection}")
         self.neighbors = {}
         by_book = defaultdict(list)
-        for row in sorted(self.passages.values(), key=position):
+        self.spines = {name: section_order(books / name)
+                       for name in {row["book_file"] for row in self.passages.values()}}
+        for row in sorted(self.passages.values(), key=self.position):
             by_book[row.get("book_file") or row["book"]].append(row["id"])
         for ids in by_book.values():
             for index, member in enumerate(ids):
@@ -97,10 +108,14 @@ class Catalog:
                       "cards": list(self.directory.values()), "passageCount": len(self.card_links),
                       "relationshipCount": len(snapshot["edges"])}
 
+    def position(self, row):
+        return (row["book"], row["book_file"], self.spines[row["book_file"]][row["section"]],
+                row["paragraph"], row["part"])
+
     def references(self, members):
         fields = ("id", "book", "chapter", "section", "paragraph")
         return [{field: row.get(field) for field in fields}
-                for row in sorted((self.passages[member] for member in members), key=position)]
+                for row in sorted((self.passages[member] for member in members), key=self.position)]
 
     def card(self, key):
         card = self.cards[key]
@@ -169,14 +184,15 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--cards", type=Path, default=DATA / "entity-cards" / DEFAULT_CARDS)
     parser.add_argument("--cache", type=Path, default=DATA / "entities.jsonl")
+    parser.add_argument("--books", type=Path, default=BOOKS)
     parser.add_argument("--qdrant", default="http://127.0.0.1:6334")
     args = parser.parse_args()
     try:
-        catalog = Catalog(args.cards, args.cache, args.qdrant)
+        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog)) as server:
             print(f"Millennium Entity Explorer at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as exc:
         parser.exit(1, f"Could not start explorer: {exc}\n")
     except KeyboardInterrupt:
         pass
