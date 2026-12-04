@@ -21,13 +21,15 @@
         <label>Find a name or alias
           <input id="name-query" type="search" autocomplete="off" aria-controls="event-name">
         </label>
-        <label>Name
+        <div>
+          <label for="event-name">Name</label>
           <select id="event-name" aria-describedby="name-matches"></select>
-        </label>
+        </div>
       </div>
-      <label>Book
+      <div>
+        <label for="event-book">Book</label>
         <select id="event-book"><option value="">All books</option></select>
-      </label>
+      </div>
       <button>Apply filters</button>
     </form>
     <p id="name-matches" role="status"></p>
