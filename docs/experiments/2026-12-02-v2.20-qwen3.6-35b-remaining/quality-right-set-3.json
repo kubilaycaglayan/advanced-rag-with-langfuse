@@ -1,0 +1,437 @@
+{
+  "dataset": "right-set-3",
+  "execution_id": "2b18c9d7-ba8d-40b0-a377-d6028e8a8c60",
+  "items": {
+    "00e4a32f-7c35-513f-a71e-dda8ebe41233": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.8571,
+        "qm_precision_retrieval_at_10": 0.0,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "a6c82974a2d1830491c9d6087e52253c"
+    },
+    "0c118dcd-56c5-5a41-970f-1138fddfdd55": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.7778,
+        "qm_precision_retrieval_at_10": 0.0,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "97ef14f9a5f188671038ac18f874fe8f"
+    },
+    "10722a9f-1262-53ae-8f73-11ff27be91d2": {
+      "errors": [],
+      "faithfulness_reason": "Final answer may have been rewritten after the agent response",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.037,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "a22368a0c259e1e98d1695043b47cb82"
+    },
+    "16018f6b-e1ee-59c2-b564-fe3e07567c19": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.2,
+        "qm_precision_retrieval_set": 0.125,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d429abe348106ddb825f599cef39d0ae"
+    },
+    "4c4bec14-ae13-5bc8-a59d-974165fe1bd3": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.3,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "80feafc4c26537e01ba52859082fb8da"
+    },
+    "548b78a7-b772-527c-9f67-b76bfd7439bf": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.625,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "db6942ae0692ed6ad5d336d609db7d7a"
+    },
+    "566f5c84-953b-5b8b-b042-ce7b1519dc35": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.6,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "79763a4a3ddced33b5c5a535638524db"
+    },
+    "58f31047-d68c-5735-9bdc-26c7320f23a9": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0667,
+        "qm_precision_retrieval_set": 0.04,
+        "qm_recall_retrieval_context": 0.5,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "91a2d370ed43610e9669b55224a068e8"
+    },
+    "5d14b8f3-5885-5fb0-9fde-992ccdefb860": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.4286,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "3d8b27a38612cf479c7924103384e2a8"
+    },
+    "604151de-dce5-51ff-ae30-0b4fdc89adeb": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.8889,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.1,
+        "qm_precision_retrieval_set": 0.0182,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "754a1ae1ff9538d688f634fdba79721a"
+    },
+    "69df13bf-aadd-56b3-80d4-97522a6854ce": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0333,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "dc70339416403645f0db1bb4992a5528"
+    },
+    "74117b4c-998b-580d-8b3c-8be9f9558f89": {
+      "errors": [],
+      "faithfulness_reason": "Tool responses are missing or malformed",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 0.5
+      },
+      "relevancy_reason": null,
+      "trace_id": "c8cb05ec03d5426b33c3a7f10a5db76b"
+    },
+    "7bc41830-1eea-5f09-9aba-2846b7ebd465": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "713794903687845a6f39904498fd7df5"
+    },
+    "84c345fd-c701-580e-88d7-4ea0bbf4b1d9": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.7778,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "665dc9f99b054916d921db6397e6c938"
+    },
+    "87382e52-ad6e-5336-9aa1-1b0d29cfc8ed": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "f5b584d47bd842bb2be9f3713b29ac7e"
+    },
+    "8db24d50-f1d6-55b9-bee7-a3c7f99aa3a0": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "029bbdf9eac6def5d8684bda1225bf61"
+    },
+    "9f4dbacc-0496-5467-9277-baed795e4995": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.9091,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "c24334979ee20107dc368835250c0722"
+    },
+    "9fd61c41-644e-5e6d-ba59-04d60bef23f7": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.8667,
+        "qm_precision_retrieval_at_10": 0.14,
+        "qm_precision_retrieval_at_5": 0.16,
+        "qm_precision_retrieval_set": 0.0556,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "cb168bea915b99d72901f66d38ded23e"
+    },
+    "a328f662-d3a1-53af-a4a1-326ffe49e972": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.125,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d8f961bd5c544cfc30c4448085c55425"
+    },
+    "a385d39a-767a-514a-a858-573e337356ad": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "7a6ae0d619157ca208b1e8d64f704fc2"
+    },
+    "b2919027-a60a-5b43-935e-221b4d99df2a": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d695a297da8ad94f407e30e81ae7bbc7"
+    },
+    "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "0c2d95020dbb94c6fac0ae4886652d61"
+    },
+    "c8687e69-1da6-5f24-8ce6-92835741c8a4": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.3333,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d4d6cd7f54a03ed6c8f16e27df965d65"
+    },
+    "d26a8ea4-4665-5502-aa3b-7959c8a3e874": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.8,
+        "qm_precision_retrieval_at_10": 0.05,
+        "qm_precision_retrieval_at_5": 0.0667,
+        "qm_precision_retrieval_set": 0.0417,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "c5ca3c98024747d33b261ede6da85ba8"
+    },
+    "d56c8075-e9d0-549c-801c-64233d45b3ed": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0417,
+        "qm_recall_retrieval_context": 0.5,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "1914c06a5287cadaf78b070ecf672737"
+    },
+    "df0f4533-c695-59f0-8764-fca22d15cacc": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": 0.0,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": null,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "50f6864561e6a61cdb40c813808579a6"
+    },
+    "e66c3106-c81b-56b2-8732-7c2a52ce2843": {
+      "errors": [],
+      "faithfulness_reason": "Final answer may have been rewritten after the agent response",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.3,
+        "qm_precision_retrieval_set": 0.0952,
+        "qm_recall_retrieval_context": 0.6667,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "e2b45b234e15e987b163d00ebc267c74"
+    },
+    "f1256259-2eb3-5e89-9b74-eca672a8a0f5": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.5,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 0.5
+      },
+      "relevancy_reason": null,
+      "trace_id": "876067a2a3e582eef9cc15b8a949a073"
+    }
+  },
+  "judge_model": "qwen3.6:35b-judge-16k",
+  "summary": {
+    "qm_faithfulness_generation": {
+      "mean": 0.7836190476190477,
+      "valid_count": 21
+    },
+    "qm_precision_retrieval_at_10": {
+      "mean": 0.038000000000000006,
+      "valid_count": 5
+    },
+    "qm_precision_retrieval_at_5": {
+      "mean": 0.05956,
+      "valid_count": 15
+    },
+    "qm_precision_retrieval_set": {
+      "mean": 0.034208333333333334,
+      "valid_count": 24
+    },
+    "qm_recall_retrieval_context": {
+      "mean": 0.3768130434782609,
+      "valid_count": 23
+    },
+    "qm_relevancy_generation": {
+      "mean": 0.9642857142857143,
+      "valid_count": 28
+    }
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "dataset": "set3",
+  "execution_id": "e3d75cfb-30f4-44bf-a419-e0d787fb9c77",
+  "items": {
+    "15f283dc-73bd-559d-befe-a6b8b0ab485e": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": 0.1,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.1053,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d3ec4623adc335bc27cc91f765f08c75"
+    },
+    "229240f9-8db4-5030-a013-f045efbe5d41": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.5,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "146cf6082d4c7c0545b8a4d30b49fbe0"
+    },
+    "2df113f1-9330-53e8-b7dd-ddb4583a75c0": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.8889,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "d74a40d8881453b21278d4685b35f73b"
+    },
+    "3fc5cd25-8333-56d6-8c81-136571fc84fe": {
+      "errors": [],
+      "faithfulness_reason": "Tool responses are missing or malformed",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.2,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "c44ed11cfc665c4fe91d74325a71b11d"
+    },
+    "47774e8e-840f-5f02-bd06-14de38f2f8cb": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.4706,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "90ef01b982f753ad02079e77ca4b9af7"
+    },
+    "569eb7d3-b4c5-5f6e-8adb-96ca33f1ed63": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0303,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "68555dfd1e7c9e9b70621815a41ef335"
+    },
+    "63be7c48-978b-5327-b7b3-7961e60dfc22": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.6667,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0175,
+        "qm_recall_retrieval_context": 0.5,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "fb3fa645c3539f404f2a7788846273bf"
+    },
+    "6420cd1b-9adb-54ba-92ce-1c8a9d00435b": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0667,
+        "qm_precision_retrieval_set": 0.0476,
+        "qm_recall_retrieval_context": 0.5,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "a1faf52f16249bf07a9dfa483f4055ff"
+    },
+    "7e3cbf3d-3e08-52f2-a0c9-7ad276b0d9ae": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.6667,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0227,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "9ddd4201142c2dbae09bf06c40cb21e4"
+    },
+    "ce841aab-a26b-512b-8fa9-ba28cf3b0f20": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "0254aab19812643465db0d84434b0487"
+    },
+    "cf527045-31e2-56b5-a91d-1fb1f13fdd71": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0435,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "8ad31a9982dc688e95465fb3597c2e5a"
+    },
+    "db4076fd-3812-5196-ac8d-5d436388f286": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "2c7743f6b886b46f85d346dff25eab18"
+    },
+    "ed7d4adb-8663-5e81-916a-132374be26e5": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "27f8c7af380b288448aa9c86d6117d11"
+    },
+    "f469f451-9d95-5486-ae57-887054e9f03b": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.4,
+        "qm_precision_retrieval_set": 0.2,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "ef7ceb01f3184cfc4bda1547754f5f7b"
+    },
+    "f929c2a2-5d3b-57f1-a68a-710959e9049b": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": 0.0,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "84648d1312d7cf7343fb9312c0da374d"
+    }
+  },
+  "judge_model": "qwen3.6:35b-judge-16k",
+  "summary": {
+    "qm_faithfulness_generation": {
+      "mean": 0.8494083333333333,
+      "valid_count": 12
+    },
+    "qm_precision_retrieval_at_10": {
+      "mean": 0.05,
+      "valid_count": 2
+    },
+    "qm_precision_retrieval_at_5": {
+      "mean": 0.05185555555555556,
+      "valid_count": 9
+    },
+    "qm_precision_retrieval_set": {
+      "mean": 0.051300000000000005,
+      "valid_count": 13
+    },
+    "qm_recall_retrieval_context": {
+      "mean": 0.5384615384615384,
+      "valid_count": 13
+    },
+    "qm_relevancy_generation": {
+      "mean": 1.0,
+      "valid_count": 15
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "dataset": "Additional Questions",
+  "execution_id": "2c7daea6-cabb-4fa7-8b72-89eb0a3e1dd8",
+  "items": {
+    "1e785ac0-34a9-4b22-95c1-dd83cfff1764": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.6667,
+        "qm_precision_retrieval_at_10": 0.1,
+        "qm_precision_retrieval_at_5": 0.2,
+        "qm_precision_retrieval_set": 0.0667,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "c00e4a90aa441150e073e4e6aec59414"
+    },
+    "2dc486ee-9bb0-442e-b0a5-85f928955bc1": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "answer quality only; no retrieval qrels",
+      "metrics": {
+        "qm_faithfulness_generation": 0.6429,
+        "qm_relevancy_generation": 0.25
+      },
+      "relevancy_reason": null,
+      "trace_id": "017993a81e95cda6586f4c53897b4415"
+    },
+    "36c50723-3b65-49f6-9d9b-70574cc9471c": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "6cd1760d60a63299b753add0f417c1a9"
+    },
+    "45d561b9-ca5e-4c5d-83cb-04b610da13dc": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0435,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "390c34956626ca14eb50b10dab70a983"
+    },
+    "74355fed-d6cb-401c-9a41-ee80faaf18cd": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 0.25
+      },
+      "relevancy_reason": null,
+      "trace_id": "806df4dcd9dfcfab1bfa5ad8f8303225"
+    },
+    "832c526f-8c91-42df-8bd0-9a9a73ade474": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "answer quality only; no retrieval qrels",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "cc71851ef110eb6adbd14bf8fdc72224"
+    },
+    "8acd68c6-d285-42c3-b33b-ac2fb9833565": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "c2bd43e6f093cfcadfbbbfc189f87477"
+    },
+    "923590b4-884d-4c40-b39e-05a8569025ef": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 0.5,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.0556,
+        "qm_recall_retrieval_context": 0.5,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "7ae4dbbda9afe9172a26e8c1f49c9301"
+    },
+    "ba2fffee-c82e-4029-9b0c-1c7a52bed602": {
+      "errors": [],
+      "faithfulness_reason": "Tool responses are missing or malformed",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0,
+        "qm_recall_retrieval_context": 0.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "6b77ccf98fbf935414bcb14908c0d58b"
+    },
+    "dece0abd-3214-459e-ae0a-ff5c4c75f38a": {
+      "errors": [],
+      "faithfulness_reason": "Final answer used an unsupported synthesis or stopping path",
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": null,
+        "qm_precision_retrieval_at_10": 0.0,
+        "qm_precision_retrieval_at_5": 0.0,
+        "qm_precision_retrieval_set": 0.013,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "4cc351e279092a74e96b41420260210e"
+    },
+    "e43e2f16-b8e6-4735-8179-9ebd7cfbd42f": {
+      "errors": [],
+      "faithfulness_reason": null,
+      "method": "full quality metrics",
+      "metrics": {
+        "qm_faithfulness_generation": 1.0,
+        "qm_precision_retrieval_at_10": null,
+        "qm_precision_retrieval_at_5": null,
+        "qm_precision_retrieval_set": 0.0833,
+        "qm_recall_retrieval_context": 1.0,
+        "qm_relevancy_generation": 1.0
+      },
+      "relevancy_reason": null,
+      "trace_id": "cdf97612a674090f483778df4d392a00"
+    }
+  },
+  "judge_model": "qwen3.6:35b-judge-16k",
+  "summary": {
+    "qm_faithfulness_generation": {
+      "mean": 0.8299428571428571,
+      "valid_count": 7
+    },
+    "qm_precision_retrieval_at_10": {
+      "mean": 0.05,
+      "valid_count": 2
+    },
+    "qm_precision_retrieval_at_5": {
+      "mean": 0.05,
+      "valid_count": 4
+    },
+    "qm_precision_retrieval_set": {
+      "mean": 0.02912222222222222,
+      "valid_count": 9
+    },
+    "qm_recall_retrieval_context": {
+      "mean": 0.5,
+      "valid_count": 9
+    },
+    "qm_relevancy_generation": {
+      "mean": 0.8636363636363636,
+      "valid_count": 11
+    }
+  }
+}
