@@ -244,16 +244,17 @@ class EventCatalog:
         extracted = defaultdict(set)
         try:
             for record in raw:
+                fact = record["fact"]
                 members = record["members"]
                 people = record["people"]
-                if (not isinstance(members, list) or not members or not isinstance(people, list)
+                if (not isinstance(fact, str) or not isinstance(members, list) or not members or not isinstance(people, list)
                         or not all(isinstance(name, str) for name in people)):
                     raise ValueError("Invalid event source window or names")
                 passages = catalog.references(set(members))
                 first = catalog.passages[passages[0]["id"]]
                 book = first["book"]
                 chapter = first["chapter"] or first["section"]
-                row = {"fact": record["fact"], "people": people, "passages": passages,
+                row = {"fact": fact, "people": people, "passages": passages,
                        "book": book, "chapter": chapter}
                 order = (BOOK_ORDER.get(book, len(BOOK_ORDER)), *catalog.position(first))
                 self.rows.append((order, row))
@@ -287,10 +288,12 @@ class EventCatalog:
         for key, spellings in matched.items():
             card = directory[key]
             label = min(extracted.get(key.casefold(), (card["name"],)))
-            aliases = {name for name in (key, card["name"], *card["aliases"], *spellings)
-                       if name.casefold() != label.casefold()}
+            aliases = {}
+            for name in (key, card["name"], *card["aliases"], *sorted(spellings)):
+                if name.casefold() != label.casefold():
+                    aliases[name.casefold()] = name
             options["card:" + key] = {
-                "label": label, "aliases": sorted(aliases, key=str.casefold),
+                "label": label, "aliases": sorted(aliases.values(), key=str.casefold),
                 "matched": sorted(spellings), "choices": [],
             }
         return dict(sorted(options.items(), key=lambda item: (item[1]["label"].casefold(), item[0])))

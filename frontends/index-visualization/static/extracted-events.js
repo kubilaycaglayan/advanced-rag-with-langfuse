@@ -36,7 +36,7 @@ function pickerOptions(selected = namePicker.value) {
   const query = nameQuery.value.trim().toLowerCase();
   const options = [new Option("All names", "")];
   const ambiguous = new Set();
-  for (const [key, name] of Object.entries(catalog.names)) {
+  for (const name of Object.values(catalog.names)) {
     if (query && name.label.toLowerCase().includes(query)) {
       name.choices.forEach((choice) => ambiguous.add("card:" + choice));
     }
