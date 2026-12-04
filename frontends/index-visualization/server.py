@@ -17,6 +17,8 @@ ROOT = STATIC.parents[2]
 DATA = ROOT / "data" / "millennium"
 BOOKS = ROOT / "corpora" / "millennium" / "books"
 DEFAULT_CARDS = "millennium_books_6ceed065d4141e932cac_entities_068793a427c6.json"
+DEFAULT_EVENTS = "millennium_books_a7ebc5a988df037cd2ee_events_a81e895eff71.json"
+EVENT_PAGE_SIZE = 20
 DEFAULT_SCENES = "millennium_books_6ceed065d4141e932cac_scenes_d267667d8462"
 
 
@@ -59,9 +61,10 @@ def section_order(epub):
 
 
 class Catalog:
-    def __init__(self, cards_path, cache_path, qdrant, books=BOOKS, scene_collection=None):
+    def __init__(self, cards_path, cache_path, qdrant, books=BOOKS, scene_collection=None, events_path=None):
         self.qdrant = qdrant.rstrip("/")
         self.scene_collection = scene_collection
+        self.events_path = events_path
         self.collection = cards_path.name.partition("_entities_")[0]
         if not re.fullmatch(r"millennium_books_[a-f0-9]+_entities_[a-f0-9]+\.json", cards_path.name):
             raise ValueError("Expected a Millennium entity card filename")
@@ -219,10 +222,110 @@ class Catalog:
                      row["id"] for row in self.scenes[str(point["id"])]["passages"]))}
                 for point in points]
 
+    @cached_property
+    def events(self):
+        return EventCatalog(self, self.events_path)
+
     def passage(self, member):
         return self.passages[member] | self.neighbors[member] | {
             "cards": [self.directory[key] for key in sorted(self.card_links.get(member, ()))],
         }
+
+
+class EventCatalog:
+    def __init__(self, catalog, path):
+        if path is None:
+            raise ValueError("No event snapshot configured")
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, list):
+            raise ValueError("Expected a list of event records")
+        self.snapshot = path.name
+        self.rows = []
+        extracted = defaultdict(set)
+        try:
+            for record in raw:
+                members = record["members"]
+                people = record["people"]
+                if (not isinstance(members, list) or not members or not isinstance(people, list)
+                        or not all(isinstance(name, str) for name in people)):
+                    raise ValueError("Invalid event source window or names")
+                passages = catalog.references(set(members))
+                first = catalog.passages[passages[0]["id"]]
+                book = first["book"]
+                chapter = first["chapter"] or first["section"]
+                row = {"fact": record["fact"], "people": people, "passages": passages,
+                       "book": book, "chapter": chapter}
+                order = (BOOK_ORDER.get(book, len(BOOK_ORDER)), *catalog.position(first))
+                self.rows.append((order, row))
+                for name in people:
+                    extracted[name.casefold()].add(name)
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Event records do not match the passage catalog") from exc
+        self.rows = [row for _, row in sorted(self.rows, key=lambda pair: pair[0])]
+        self.books = list(dict.fromkeys(row["book"] for row in self.rows))
+        self.names = self.build_names(catalog.directory, extracted)
+
+    @staticmethod
+    def build_names(directory, extracted):
+        candidates = defaultdict(set)
+        for key, card in directory.items():
+            for name in (key, card["name"], *card["aliases"]):
+                candidates[name.casefold()].add(key)
+
+        matched = defaultdict(set)
+        options = {}
+        for name, spellings in extracted.items():
+            keys = candidates[name]
+            if len(keys) == 1:
+                matched[next(iter(keys))].update(spellings)
+            else:
+                options["name:" + name] = {
+                    "label": min(spellings), "aliases": [], "matched": sorted(spellings),
+                    "choices": sorted(keys),
+                }
+
+        for key, spellings in matched.items():
+            card = directory[key]
+            label = min(extracted.get(key.casefold(), (card["name"],)))
+            aliases = {name for name in (key, card["name"], *card["aliases"], *spellings)
+                       if name.casefold() != label.casefold()}
+            options["card:" + key] = {
+                "label": label, "aliases": sorted(aliases, key=str.casefold),
+                "matched": sorted(spellings), "choices": [],
+            }
+        return dict(sorted(options.items(), key=lambda item: (item[1]["label"].casefold(), item[0])))
+
+    def search(self, query):
+        def param(key):
+            return query.get(key, [""])[0]
+
+        name = self.names.get(param("name"))
+        matching_names = set(name["matched"]) if name else set()
+        term = param("q").strip().casefold()
+        book = param("book")
+        requested_page = param("page")
+        page = int(requested_page) if re.fullmatch(r"[0-9]{1,9}", requested_page) else 1
+
+        rows = []
+        chapters = {}
+        for row in self.rows:
+            if ((book and row["book"] != book)
+                    or (term and term not in row["fact"].casefold())
+                    or (name and matching_names.isdisjoint(row["people"]))):
+                continue
+            key = (row["book"], row["chapter"])
+            if key not in chapters:
+                chapters[key] = {"id": len(chapters) + 1, "book": key[0], "chapter": key[1],
+                                 "count": 0, "page": len(rows) // EVENT_PAGE_SIZE + 1}
+            chapter = chapters[key]
+            chapter["count"] += 1
+            rows.append(row | {"chapter_id": chapter["id"]})
+
+        page_count = max(1, (len(rows) + EVENT_PAGE_SIZE - 1) // EVENT_PAGE_SIZE)
+        page = min(max(1, page), page_count)
+        start = (page - 1) * EVENT_PAGE_SIZE
+        return {"page": page, "page_count": page_count, "total": len(rows), "start": start,
+                "events": rows[start:start + EVENT_PAGE_SIZE], "chapters": list(chapters.values())}
 
 
 def handler_for(catalog, app_url="http://127.0.0.1:8001"):
@@ -313,6 +416,8 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                 "/keyword-name-lookup.js": ("keyword-name-lookup.js", "text/javascript"),
                 "/contextual-passage-embeddings": ("contextual-passage-embeddings.html", "text/html"),
                 "/contextual-passage-embeddings.js": ("contextual-passage-embeddings.js", "text/javascript"),
+                "/extracted-events": ("extracted-events.html", "text/html"),
+                "/extracted-events.js": ("extracted-events.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
                 "/home.js": ("home.js", "text/javascript"),
                 "/entity-cards.js": ("entity-cards.js", "text/javascript"),
@@ -327,6 +432,11 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
             try:
                 if path == "/api/index":
                     result = catalog.index
+                elif path == "/api/events":
+                    result = catalog.events.search(parse_qs(route.query))
+                elif path == "/api/events/catalog":
+                    events = catalog.events
+                    result = {"snapshot": events.snapshot, "books": events.books, "names": events.names}
                 elif path == "/api/embeddings":
                     result = {"collection": catalog.collection,
                               "passages": catalog.references(catalog.passages)}
@@ -352,7 +462,8 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                 self.send(b'{"error":"Not found"}', "application/json", 404)
                 return
             except (OSError, ValueError, ImportError):
-                scope = "scene" if path.startswith("/api/scene") else "passage"
+                scope = {"events": "event", "scenes": "scene", "scene-map": "scene",
+                         "scene-neighbors": "scene"}.get(path.split("/")[2], "passage")
                 self.send_json({"error": f"Could not load the {scope} index data."}, 503)
                 return
             self.send_json(result)
@@ -369,10 +480,12 @@ def main():
     parser.add_argument("--qdrant", default="http://127.0.0.1:6334")
     parser.add_argument("--app-url", default="http://127.0.0.1:8001")
     parser.add_argument("--scenes", help="Scene collection paired with the passage snapshot")
+    parser.add_argument("--events", type=Path, help="Event snapshot to pair with the passage collection")
     args = parser.parse_args()
     try:
         scenes = args.scenes or (DEFAULT_SCENES if args.cards.name == DEFAULT_CARDS else None)
-        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books, scenes)
+        events = args.events or (DATA / "entity-cards" / DEFAULT_EVENTS if args.cards.name == DEFAULT_CARDS else None)
+        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books, scenes, events)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog, args.app_url)) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
