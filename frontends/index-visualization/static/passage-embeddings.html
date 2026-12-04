@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Passage Embeddings · Millennium</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/passage-embeddings.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Passage Embeddings</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page">
+    <nav class="tabs" aria-label="Passage embedding views">
+      <a id="semantic-tab" href="#tab=semantic">Semantic Search <span class="pipeline-badge">Used by v2.20</span></a>
+      <a id="neighbors-tab" href="#tab=neighbors">Passage Neighbors</a>
+    </nav>
+    <section id="semantic" aria-labelledby="semantic-tab">
+      <form id="query-form" class="embedding-form">
+        <label class="query-field">Search query
+          <input id="query" maxlength="2000" type="search" required>
+        </label>
+        <label>Final results
+          <input id="limit" type="number" min="1" max="10" value="5" required>
+        </label>
+        <button>Search</button>
+      </form>
+      <p id="semantic-status" role="status"></p>
+      <div class="ranking-columns" id="rankings" hidden>
+        <section>
+          <h2>Cross-encoder results</h2>
+          <ol id="reranked" class="ranking"></ol>
+        </section>
+        <section>
+          <h2>Qdrant candidates</h2>
+          <ol id="candidates" class="ranking"></ol>
+        </section>
+      </div>
+    </section>
+    <section id="neighbors" aria-labelledby="neighbors-tab" hidden>
+      <form id="neighbors-form" class="embedding-form neighbor-form" hidden>
+        <div><label for="source-book">Source book</label><select id="source-book"></select></div>
+        <div><label for="chapter">Chapter</label><select id="chapter"></select></div>
+        <div><label for="seed">Passage</label><select id="seed"></select></div>
+        <div><label for="filter">Search in</label><select id="filter"></select></div>
+      </form>
+      <p id="neighbors-status" role="status"></p>
+      <div id="seed-preview"></div>
+      <ol id="neighbors-results" class="ranking"></ol>
+    </section>
+    <p id="embedding-source" class="muted"></p>
+  </main>
+</body>
+</html>

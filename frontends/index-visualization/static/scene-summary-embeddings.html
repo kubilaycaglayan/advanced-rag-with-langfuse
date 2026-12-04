@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scene Summary Embeddings · Millennium</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/scene-summary-embeddings.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Scene Summary Embeddings</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page">
+    <p id="scene-status" role="status">Loading scenes…</p>
+    <div id="scene-explorer" hidden>
+      <nav class="tabs" aria-label="Scene embedding views">
+        <a data-view="browse" href="#view=browse">Browse &amp; Neighbors</a>
+        <a data-view="search" href="#view=search">Semantic Search</a>
+        <a data-view="map" href="#view=map">Embedding Map</a>
+      </nav>
+      <div class="embedding-form neighbor-form">
+        <div><label for="scene-book">Book</label><select id="scene-book"></select></div>
+        <div><label for="scene-section">Chapter</label><select id="scene-section"></select></div>
+        <div><label for="scene-select">Scene</label><select id="scene-select"></select></div>
+      </div>
+      <article id="selected-scene" class="scene-preview" aria-label="Selected scene"></article>
+
+      <section id="scene-browse">
+        <h2>Similar scenes</h2>
+        <label class="scene-toggle"><input id="hide-overlaps" type="checkbox"> Hide overlapping scenes</label>
+        <p id="scene-neighbor-status" role="status"></p>
+        <ol id="scene-neighbors" class="ranking"></ol>
+      </section>
+
+      <section id="scene-search" hidden>
+        <form id="scene-query-form" class="embedding-form">
+          <label class="query-field">Search query
+            <input id="scene-query" type="search" maxlength="2000" required>
+          </label>
+          <button>Search</button>
+        </form>
+        <p id="scene-search-status" role="status"></p>
+        <ol id="scene-search-results" class="ranking"></ol>
+      </section>
+
+      <section id="scene-map" hidden>
+        <div class="embedding-form">
+          <div><label for="map-book">Show on map</label><select id="map-book"></select></div>
+        </div>
+        <p id="scene-map-status" role="status"></p>
+        <canvas id="scene-plot" aria-label="Scene embeddings map" aria-describedby="scene-map-notes" hidden></canvas>
+        <ul id="scene-map-legend" aria-label="Book colors"></ul>
+        <p id="scene-map-notes" class="muted">PCA projection of the scene vectors. Select a point or use the scene selectors above. Rings mark the selected scene and search results.</p>
+      </section>
+      <p id="scene-source" class="muted"></p>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,13 +1,15 @@
 """Read-only, loopback-only Millennium Index Visualization frontend."""
 import argparse
 from collections import defaultdict
+from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 import re
-from urllib.parse import quote, unquote, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -15,20 +17,33 @@ ROOT = STATIC.parents[2]
 DATA = ROOT / "data" / "millennium"
 BOOKS = ROOT / "corpora" / "millennium" / "books"
 DEFAULT_CARDS = "millennium_books_6ceed065d4141e932cac_entities_068793a427c6.json"
+DEFAULT_SCENES = "millennium_books_6ceed065d4141e932cac_scenes_d267667d8462"
 
 
-def load_passages(qdrant, collection):
+BOOK_ORDER = {
+    "The Girl with the Dragon Tattoo": 0,
+    "The Girl Who Played with Fire": 1,
+    "The Girl Who Kicked the Hornet's Nest": 2,
+}
+
+
+def scroll_points(qdrant, collection, *, vectors=False):
     url = f"{qdrant.rstrip('/')}/collections/{quote(collection, safe='')}/points/scroll"
-    body = {"limit": 256, "with_payload": True, "with_vector": False}
+    body = {"limit": 256, "with_payload": True, "with_vector": vectors}
     while True:
         request = Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urlopen(request, timeout=15) as response:
             result = json.load(response)["result"]
         for point in result["points"]:
-            yield point["payload"] | {"id": str(point["id"])}
+            yield point
         if result["next_page_offset"] is None:
             break
         body["offset"] = result["next_page_offset"]
+
+
+def load_passages(qdrant, collection):
+    for point in scroll_points(qdrant, collection):
+        yield point["payload"] | {"id": str(point["id"])}
 
 
 def section_order(epub):
@@ -44,7 +59,9 @@ def section_order(epub):
 
 
 class Catalog:
-    def __init__(self, cards_path, cache_path, qdrant, books=BOOKS):
+    def __init__(self, cards_path, cache_path, qdrant, books=BOOKS, scene_collection=None):
+        self.qdrant = qdrant.rstrip("/")
+        self.scene_collection = scene_collection
         self.collection = cards_path.name.partition("_entities_")[0]
         if not re.fullmatch(r"millennium_books_[a-f0-9]+_entities_[a-f0-9]+\.json", cards_path.name):
             raise ValueError("Expected a Millennium entity card filename")
@@ -134,13 +151,81 @@ class Catalog:
             ],
         }
 
+    def similar_passages(self, member, book):
+        seed = self.passages[member]
+        exclude = {"has_id": [member]}
+        filters = {"must_not": [exclude]}
+        if book:
+            filters["must"] = [{"key": "book", "match": {"value": book}}]
+        endpoint = f"{self.qdrant}/collections/{quote(self.collection, safe='')}/points/query"
+        body = {"query": member, "filter": filters, "limit": 12}
+        request = Request(endpoint, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urlopen(request, timeout=15) as response:
+            points = json.load(response)["result"]["points"]
+        return {"seed": seed, "hits": [
+            self.passages[str(point["id"])] | {"cosine_similarity": point["score"]} for point in points
+        ]}
+
+    @cached_property
+    def scenes(self):
+        if not self.scene_collection:
+            raise OSError("No scene collection configured for this passage snapshot")
+        if not self.scene_collection.startswith(f"{self.collection}_scenes_"):
+            raise OSError("Scene collection does not match the passage snapshot")
+        rows = []
+        for point in scroll_points(self.qdrant, self.scene_collection):
+            payload = point["payload"]
+            passages = self.references(payload["members"])
+            first = self.passages[passages[0]["id"]]
+            rows.append(((BOOK_ORDER.get(first["book"], len(BOOK_ORDER)), *self.position(first)), {
+                "id": str(point["id"]), "book": first["book"], "chapter": first["chapter"] or first["section"],
+                "section": first["section"], "summary": payload["summary"], "passages": passages,
+            }))
+        rows.sort(key=lambda item: (item[0], item[1]["id"]))
+        return {row["id"]: row for _, row in rows}
+
+    @cached_property
+    def scene_map(self):
+        import numpy as np
+
+        points = {str(point["id"]): point["vector"]
+                  for point in scroll_points(self.qdrant, self.scene_collection, vectors=True)}
+        ids = list(self.scenes)
+        if points.keys() != self.scenes.keys():
+            raise ValueError("Scene vectors do not match the summary catalog")
+        matrix = np.array([points[scene] for scene in ids], dtype=float)
+        matrix -= matrix.mean(axis=0)
+        _, axes = np.linalg.eigh(matrix.T @ matrix)
+        axes = axes[:, -2:][:, ::-1]
+        for axis in axes.T:
+            if axis[np.abs(axis).argmax()] < 0:
+                axis *= -1
+        return [{"id": scene, "x": float(x), "y": float(y)}
+                for scene, (x, y) in zip(ids, matrix @ axes)]
+
+    def similar_scenes(self, scene, hide_overlaps):
+        seed = self.scenes[scene]
+        members = {row["id"] for row in seed["passages"]}
+        excluded = [{"has_id": [scene]}]
+        if hide_overlaps:
+            excluded.append({"key": "members", "match": {"any": sorted(members)}})
+        endpoint = f"{self.qdrant}/collections/{quote(self.scene_collection, safe='')}/points/query"
+        body = {"query": scene, "filter": {"must_not": excluded}, "limit": 12}
+        request = Request(endpoint, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urlopen(request, timeout=15) as response:
+            points = json.load(response)["result"]["points"]
+        return [{"id": str(point["id"]), "cosine_similarity": point["score"],
+                 "shared_passages": len(members.intersection(
+                     row["id"] for row in self.scenes[str(point["id"])]["passages"]))}
+                for point in points]
+
     def passage(self, member):
         return self.passages[member] | self.neighbors[member] | {
             "cards": [self.directory[key] for key in sorted(self.card_links.get(member, ()))],
         }
 
 
-def handler_for(catalog):
+def handler_for(catalog, app_url="http://127.0.0.1:8001"):
     class Handler(BaseHTTPRequestHandler):
         def send(self, content, content_type, status=200):
             self.send_response(status)
@@ -151,11 +236,65 @@ def handler_for(catalog):
             self.end_headers()
             self.wfile.write(content)
 
+        def send_json(self, result, status=200):
+            self.send(json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
+
+        def do_POST(self):
+            scene_search = self.path == "/api/scene-search"
+            if not scene_search and self.path != "/api/semantic-search":
+                self.send_json({"error": "Not found"}, 404)
+                return
+            if self.headers.get_content_type() != "application/json":
+                self.send_json({"error": "Send a JSON search request."}, 415)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 16384:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict):
+                    raise ValueError
+            except (ValueError, UnicodeError):
+                self.send_json({"error": "Invalid search request."}, 400)
+                return
+            if scene_search and not catalog.scene_collection:
+                self.send_json({"error": "No scene index is configured for this snapshot."}, 503)
+                return
+            route = "scene-search" if scene_search else "semantic-search"
+            collection = catalog.scene_collection if scene_search else catalog.collection
+            scope = "scene" if scene_search else "passage"
+            request = Request(
+                f"{app_url.rstrip('/')}/retrieval/{route}",
+                json.dumps({"query": body.get("query"), "k": body.get("k", 5),
+                            "collection": collection}).encode(),
+                {"Content-Type": "application/json"},
+            )
+            try:
+                with urlopen(request, timeout=120) as response:
+                    result = json.load(response)
+            except HTTPError as exc:
+                if exc.code == 409:
+                    self.send_json({"error": f"Semantic search requires the v2.20 {scope} snapshot."}, 409)
+                elif exc.code == 422 or exc.code == 400:
+                    self.send_json({"error": "Enter a query and request between 1 and 10 results."}, 400)
+                else:
+                    self.send_json({"error": "v2.20 semantic search is unavailable."}, 503)
+                return
+            except (OSError, ValueError):
+                self.send_json({"error": "Could not reach the v2.20 retrieval service."}, 503)
+                return
+            self.send_json(result)
+
         def do_GET(self):
-            path = urlsplit(self.path).path
+            route = urlsplit(self.path)
+            path = route.path
             assets = {
                 "/": ("index.html", "text/html"),
                 "/entity-cards": ("entity-cards.html", "text/html"),
+                "/passage-embeddings": ("passage-embeddings.html", "text/html"),
+                "/passage-embeddings.js": ("passage-embeddings.js", "text/javascript"),
+                "/scene-summary-embeddings": ("scene-summary-embeddings.html", "text/html"),
+                "/scene-summary-embeddings.js": ("scene-summary-embeddings.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
                 "/home.js": ("home.js", "text/javascript"),
                 "/entity-cards.js": ("entity-cards.js", "text/javascript"),
@@ -170,6 +309,21 @@ def handler_for(catalog):
             try:
                 if path == "/api/index":
                     result = catalog.index
+                elif path == "/api/embeddings":
+                    result = {"collection": catalog.collection,
+                              "passages": catalog.references(catalog.passages)}
+                elif path.startswith("/api/neighbors/"):
+                    member = unquote(path.removeprefix("/api/neighbors/"))
+                    book = parse_qs(route.query).get("book", [""])[0]
+                    result = catalog.similar_passages(member, book)
+                elif path == "/api/scenes":
+                    result = {"collection": catalog.scene_collection, "scenes": list(catalog.scenes.values())}
+                elif path == "/api/scene-map":
+                    result = catalog.scene_map if catalog.scenes else []
+                elif path.startswith("/api/scene-neighbors/"):
+                    scene = unquote(path.removeprefix("/api/scene-neighbors/"))
+                    hide_overlaps = parse_qs(route.query).get("hide_overlaps") == ["1"]
+                    result = catalog.similar_scenes(scene, hide_overlaps)
                 elif path.startswith("/api/card/"):
                     result = catalog.card(unquote(path.removeprefix("/api/card/")))
                 elif path.startswith("/api/passage/"):
@@ -179,7 +333,11 @@ def handler_for(catalog):
             except KeyError:
                 self.send(b'{"error":"Not found"}', "application/json", 404)
                 return
-            self.send(json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            except (OSError, ValueError, ImportError):
+                scope = "scene" if path.startswith("/api/scene") else "passage"
+                self.send_json({"error": f"Could not load the {scope} index data."}, 503)
+                return
+            self.send_json(result)
 
     return Handler
 
@@ -191,10 +349,13 @@ def main():
     parser.add_argument("--cache", type=Path, default=DATA / "entities.jsonl")
     parser.add_argument("--books", type=Path, default=BOOKS)
     parser.add_argument("--qdrant", default="http://127.0.0.1:6334")
+    parser.add_argument("--app-url", default="http://127.0.0.1:8001")
+    parser.add_argument("--scenes", help="Scene collection paired with the passage snapshot")
     args = parser.parse_args()
     try:
-        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books)
-        with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog)) as server:
+        scenes = args.scenes or (DEFAULT_SCENES if args.cards.name == DEFAULT_CARDS else None)
+        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books, scenes)
+        with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog, args.app_url)) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as exc:

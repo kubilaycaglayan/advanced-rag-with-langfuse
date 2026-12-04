@@ -241,6 +241,9 @@ async function renderReader(route) {
     const article = el("article", undefined, "original");
     article.append(el("h3", row.book), el("p", locationLabel(row), "muted"),
       passageNavigation(row, route.evidence), el("p", row.text, "passage-text"));
+    const embeddings = el("a", "Find passage neighbors");
+    embeddings.href = "/passage-embeddings#" + new URLSearchParams({ tab: "neighbors", passage: row.id });
+    article.append(embeddings);
     const backlinks = el("section", undefined, "backlinks");
     backlinks.append(el("h3", "Cards linked to this passage"));
     const list = el("ul");

@@ -3,7 +3,7 @@
 Start the Compose service from the repository root with the local Millennium data files and source EPUBs available.
 
 ```sh
-docker compose up -d --build index-visualization
+docker compose up -d --build app index-visualization
 ```
 
 Compose starts Qdrant as a dependency. The visualization uses the host network to reach Qdrant on port 6334 and binds to IPv4 loopback on port 8765. After the first start, Docker restarts the service if it exits or Docker restarts, unless the service was explicitly stopped. View startup and request logs with `docker compose logs index-visualization`.
@@ -14,7 +14,7 @@ For a standalone run with Qdrant already running, use Python 3.9 or newer.
 python frontends/index-visualization/server.py
 ```
 
-Open [Index Visualization](http://127.0.0.1:8765). The home page links to the [Entity cards explorer](http://127.0.0.1:8765/entity-cards). The explorer uses the card file and Qdrant collection verified against Millennium v2.20. It loads the catalog at startup and reads from Qdrant without changing the index. It needs neither the question-answering backend nor the Millennium frontend.
+Open [Index Visualization](http://127.0.0.1:8765). The home page links to [Entity cards](http://127.0.0.1:8765/entity-cards) [Passage Embeddings](http://127.0.0.1:8765/passage-embeddings), and [Scene Summary Embeddings](http://127.0.0.1:8765/scene-summary-embeddings). The entity-card explorer uses the card file and Qdrant collection verified against Millennium v2.20. It loads the catalog at startup and reads from Qdrant without changing the index. It needs neither the question-answering backend nor the Millennium frontend.
 
 - Search by name or alias and filter by entity type.
 - Open a card to see extracted claims, relationship evidence, and passages grouped by book.
@@ -23,3 +23,17 @@ Open [Index Visualization](http://127.0.0.1:8765). The home page links to the [E
 - Bookmark card and passage URLs. Existing bookmarks on the home URL open in the Entity cards explorer. Use the Data source panel to see the exact snapshot and collection.
 
 The default Qdrant address is `http://127.0.0.1:6334`. Use `--qdrant URL` if the address differs and `--port PORT` if 8765 is occupied. To switch snapshots, pass `--cards PATH` and, if needed, the matching extraction cache with `--cache PATH`. Use `--books DIRECTORY` if the source EPUBs are stored outside the corpus directory. The server derives the collection from the card filename and checks that all referenced passages exist. Source windows are shown when the extraction cache provides matching evidence.
+
+## Passage Embeddings
+
+- **Semantic Search** runs the v2.20 agent's passage retrieval for one query. It shows Qdrant's cosine-ranked candidates and the cross-encoder's top results with their scores. A running app API with the v2.20 passage snapshot is required. The app URL defaults to `http://127.0.0.1:8001` and can be overridden with `--app-url`.
+- **Passage Neighbors** uses the selected passage's stored vector. Choose a passage by book and chapter, or open the tab from the source reader. Search all books or filter to one book. This tab talks directly to Qdrant and is available in a standalone run.
+- Copy the current URL to share the active tab and its query or selected passage.
+
+## Scene Summary Embeddings
+
+- **Browse & Neighbors** lists scene windows in EPUB reading order. Open their source passages in the reader and compare cosine-ranked neighbors. Shared passage counts identify overlapping windows, which are included by default.
+- **Semantic Search** embeds the query with the v2.20 encoder and ranks the scene summaries by cosine similarity. It requires the app API.
+- **Embedding Map** projects the stored scene vectors onto their first two principal components. Filter by book, click a point to select a scene, and see the current scene and search results highlighted. The map and neighbor view work directly with Qdrant.
+
+The default scene collection belongs to the v2.20 passage snapshot. For a different passage snapshot, set `--scenes COLLECTION` to its matching scene collection. A standalone installation needs NumPy for the map (`python -m pip install numpy`). Tab and scene selections are shareable by URL.

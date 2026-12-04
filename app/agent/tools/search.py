@@ -7,6 +7,7 @@ from app.context.citations import _passage
 from app.indexing.scenes import scene_collection
 from app.retrieval.entities import name_hints
 from app.models.retrieval import encode_query
+from app.pipelines.config import ResolvedPipelineConfig
 from app.retrieval.search import keyword_search
 from app.retrieval.search import query_points_cached
 from app.models.retrieval import reranker
@@ -15,20 +16,27 @@ from app.retrieval.search import qdrant_client
 from typing import Any
 
 
-def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, Any]]:
-    """Dense search plus cross-encoder rerank; rows carry the full passage id."""
-    config = state.config
+def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
+                      k: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return dense candidates in Qdrant order and the top cross-encoder hits."""
     vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
-    points = query_points_cached(qdrant_client(), state.collection, vector,
-                                  max(30, k * 5), query)
-    rows = [dict(point.payload or {}) | {"id": str(point.id)} for point in points]
-    if not rows:
-        return []
+    points = query_points_cached(qdrant_client(), collection, vector, max(30, k * 5), query)
+    candidates = [dict(point.payload or {}) | {
+        "id": str(point.id), "cosine_similarity": point.score,
+    } for point in points]
+    if not candidates:
+        return [], []
     scores = reranker(config.reranker_model.name, config.reranker_model.revision).predict(
-        [(query, row["text"]) for row in rows], show_progress_bar=False)
-    for row, score in zip(rows, scores):
+        [(query, row["text"]) for row in candidates], show_progress_bar=False)
+    for row, score in zip(candidates, scores):
         row["score"] = float(score)
-    return sorted(rows, key=lambda row: row["score"], reverse=True)[:k]
+    hits = sorted(candidates, key=lambda row: row["score"], reverse=True)[:k]
+    return candidates, hits
+
+
+def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, Any]]:
+    _, hits = semantic_rankings(state.config, state.collection, query, k)
+    return [{key: value for key, value in row.items() if key != "cosine_similarity"} for row in hits]
 
 
 def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[Any, float]], str]:
