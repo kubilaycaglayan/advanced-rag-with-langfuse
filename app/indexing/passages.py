@@ -104,6 +104,7 @@ def _extract(path: Path, limit: int) -> list[dict[str, Any]]:
     counts: dict[str, int] = {}
     current_page: str | None = None
     started = False
+    chapter: str | None = None
     for idref, _linear in book.spine:
         document = book.get_item_with_id(idref)
         if document is None or document.get_type() != ITEM_DOCUMENT:
@@ -111,7 +112,13 @@ def _extract(path: Path, limit: int) -> list[dict[str, Any]]:
         soup = BeautifulSoup(document.get_content(), "html.parser")
         headings = [re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip() for node in soup.find_all(["h1", "h2", "h3", "p"])]
         explicit = next((heading for heading in headings if re.match(r"^(PROLOGUE|EPILOGUE|CHAPTER\s+\d+|PART\s+\d+)\b", heading, re.I)), None)
-        chapter = explicit or toc.get(document.file_name) or toc.get(Path(document.file_name).name)
+        boundary = explicit or toc.get(document.file_name) or toc.get(Path(document.file_name).name)
+        if not boundary:
+            boundary = next((heading for heading in headings[:1] if re.match(
+                r"^(A NOTE ABOUT THE AUTHOR|ABOUT THE AUTHOR|ACKNOWLEDGMENTS|COPYRIGHT|"
+                r"THIS IS A BORZOI BOOK PUBLISHED BY ALFRED A\. KNOPF)\b", heading, re.I)), None)
+        if boundary:
+            chapter = boundary
         if not started:
             if explicit and re.match(r"^(PROLOGUE|CHAPTER\s+1)\b", explicit, re.I):
                 started = True
