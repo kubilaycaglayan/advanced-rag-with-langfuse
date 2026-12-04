@@ -30,16 +30,25 @@ _CONNECTION_CUE = re.compile(r"\b(know|knew|known|learn|learned|learnt|meet|met|
 
 def _normalize_question(state: AgentState) -> tuple[str, list[dict[str, str]]]:
     """Replace a name the books do not use with the closest book name (Mikhail -> Mikael Blomkvist)."""
-    pairs, words = name_pairs(state.collection)
-    normalized, notes = state.question, []
-    for token in dict.fromkeys(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", state.question)):
+    normalized, evidence = inspect_question_names(state.question, state.collection)
+    return normalized, [{"from": row["from"], "to": row["to"]} for row in evidence]
+
+
+def inspect_question_names(question: str, collection: str) -> tuple[str, list[dict[str, Any]]]:
+    pairs, words = name_pairs(collection)
+    normalized, notes = question, []
+    for token in dict.fromkeys(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", question)):
         if words.get(token, 0) >= 20:
             continue
         close = difflib.get_close_matches(token, list(words), n=1, cutoff=0.6)
         if close and words[close[0]] >= 20:
             full = pairs.get(close[0], (close[0], 0, 0))[0]
             normalized = re.sub(rf"\b{token}\b", full, normalized, count=1)
-            notes.append({"from": token, "to": full})
+            notes.append({
+                "from": token, "to": full, "original_mentions": words[token],
+                "book_spelling": close[0], "mentions": words[close[0]],
+                "as_full_name": pairs.get(close[0], (full, 0, 0))[1],
+            })
     return normalized, notes
 
 

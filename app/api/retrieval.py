@@ -5,11 +5,13 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.agent.prechecks import inspect_question_names
+from app.agent.tools.entities import find_names
 from app.agent.tools.search import semantic_rankings
 from app.indexing.scenes import scene_collection
 from app.models.retrieval import encode_query
 from app.pipelines.resolver import resolve
-from app.retrieval.search import qdrant_client
+from app.retrieval.search import keyword_index, keyword_search, keywords, name_pairs, qdrant_client
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -74,4 +76,56 @@ def scene_search(request: SemanticSearchRequest):
         "pipeline": resolved.version,
         "collection": collection,
         "hits": [{"id": str(hit.id), "cosine_similarity": hit.score} for hit in hits],
+    }
+
+
+def passage_query(request: SemanticSearchRequest) -> tuple[str, str]:
+    query = request.query.strip()
+    if not query:
+        raise HTTPException(400, "Enter a query.")
+    collection = pipeline().index["collection"]
+    if request.collection != collection:
+        raise HTTPException(409, "This lookup requires the v2.20 passage snapshot.")
+    return query, collection
+
+
+@router.post("/retrieval/keyword-search")
+def inspect_keywords(request: SemanticSearchRequest):
+    query, collection = passage_query(request)
+    terms = list(dict.fromkeys(keywords(query)))
+    _, _, _, frequencies = keyword_index(collection)
+    hits = []
+    for row in keyword_search(query, collection, request.k):
+        passage_terms = set(keywords(row["text"]))
+        hit = {field: row[field] for field in ("id", "book", "chapter", "text", "keyword_score")}
+        hit["matched_terms"] = [term for term in terms if term in passage_terms]
+        hits.append(hit)
+    return {
+        "pipeline": pipeline().version,
+        "collection": collection,
+        "terms": [{"term": term, "passages": frequencies[term]} for term in terms],
+        "hits": hits,
+    }
+
+
+@router.post("/retrieval/name-lookup")
+def inspect_name_lookup(request: SemanticSearchRequest):
+    query, collection = passage_query(request)
+    lookup = find_names(query, collection)
+    pairs, _ = name_pairs(collection)
+    for match in lookup["matches"]:
+        match["pair_occurrences"] = pairs.get(match["book_spelling"], ("", 0, 0))[2]
+    return {"pipeline": pipeline().version, "collection": collection, **lookup}
+
+
+@router.post("/retrieval/question-names")
+def inspect_question(request: SemanticSearchRequest):
+    question, collection = passage_query(request)
+    normalized, replacements = inspect_question_names(question, collection)
+    return {
+        "pipeline": pipeline().version,
+        "collection": collection,
+        "question": question,
+        "normalized": normalized,
+        "replacements": replacements,
     }

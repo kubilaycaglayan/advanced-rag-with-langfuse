@@ -84,7 +84,11 @@ def _tool_find_names(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     name = str(args.get("name") or "").strip()
     if not name:
         return {"error": "name is required"}
-    pairs, words = name_pairs(state.collection)
+    return find_names(name, state.collection)
+
+
+def find_names(name: str, collection: str) -> dict[str, Any]:
+    pairs, words = name_pairs(collection)
     close = difflib.get_close_matches(name, list(words), n=6, cutoff=0.55)
     matches = []
     for word in close:
