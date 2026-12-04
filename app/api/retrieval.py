@@ -1,6 +1,7 @@
 """Inspect passage and scene retrieval using the released pipeline configuration."""
 from functools import lru_cache
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -9,18 +10,27 @@ from app.agent.prechecks import inspect_question_names
 from app.agent.tools.entities import find_names
 from app.agent.tools.search import semantic_rankings
 from app.indexing.scenes import scene_collection
-from app.models.retrieval import encode_query
+from app.models.retrieval import encode_query, reranker
 from app.pipelines.resolver import resolve
 from app.retrieval.search import keyword_index, keyword_search, keywords, name_pairs, qdrant_client
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+CONTEXTUAL_BASELINE = "millennium_books_a7ebc5a988df037cd2ee"
+CONTEXTUAL_COLLECTION = f"{CONTEXTUAL_BASELINE}_scenes_3c3187c02de5_context2"
 
 
-class SemanticSearchRequest(BaseModel):
+class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     k: int = Field(default=5, ge=1, le=10)
+
+
+class SemanticSearchRequest(SearchRequest):
     collection: str
+
+
+class ContextualSearchRequest(SearchRequest):
+    ranking: Literal["cosine", "reranked"] = "cosine"
 
 
 @lru_cache(maxsize=1)
@@ -128,4 +138,68 @@ def inspect_question(request: SemanticSearchRequest):
         "question": question,
         "normalized": normalized,
         "replacements": replacements,
+    }
+
+
+@router.post("/retrieval/contextual-search")
+def contextual_search(request: ContextualSearchRequest):
+    query = request.query.strip()
+    if not query:
+        raise HTTPException(400, "Enter a search query.")
+    try:
+        client = qdrant_client()
+        collections = (CONTEXTUAL_BASELINE, CONTEXTUAL_COLLECTION)
+        for collection in collections:
+            if not client.collection_exists(collection):
+                raise HTTPException(503, f"Comparison collection is unavailable: {collection}")
+
+        resolved = pipeline()
+        config = resolved.config
+        vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
+        use_reranker = request.ranking == "reranked"
+        limit = max(30, request.k * 5) if use_reranker else request.k
+        results = []
+        for collection in collections:
+            points = client.query_points(
+                collection_name=collection, query=vector, limit=limit,
+                with_payload=["book", "chapter", "text", "context"],
+            ).points
+            rows = [
+                {**point.payload, "id": str(point.id), "cosine_similarity": point.score, "cosine_rank": rank}
+                for rank, point in enumerate(points, start=1)
+            ]
+            if use_reranker and rows:
+                pairs = [
+                    (query, f"{row['context']}\n{row['text']}" if row.get("context") else row["text"])
+                    for row in rows
+                ]
+                scores = reranker(config.reranker_model.name, config.reranker_model.revision).predict(
+                    pairs, show_progress_bar=False,
+                )
+                for row, score in zip(rows, scores):
+                    row["rerank_score"] = float(score)
+                rows.sort(key=lambda row: row["rerank_score"], reverse=True)
+            results.append(rows[:request.k])
+
+        plain, contextual = results
+        contexts = {row["id"]: row.get("context") for row in contextual}
+        missing = [row["id"] for row in plain if row["id"] not in contexts]
+        if missing:
+            records = client.retrieve(collection_name=CONTEXTUAL_COLLECTION, ids=missing, with_payload=["context"])
+            contexts.update((str(record.id), (record.payload or {}).get("context")) for record in records)
+        for row in plain:
+            row["context"] = contexts.get(row["id"])
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Contextual passage comparison failed")
+        raise HTTPException(503, "Contextual passage comparison is unavailable.") from exc
+    return {
+        "model_pipeline": resolved.version,
+        "ranking": request.ranking,
+        "candidate_limit": limit,
+        "plain_collection": CONTEXTUAL_BASELINE,
+        "contextual_collection": CONTEXTUAL_COLLECTION,
+        "plain": plain,
+        "contextual": contextual,
     }
