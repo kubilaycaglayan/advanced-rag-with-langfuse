@@ -28,7 +28,7 @@ function movement(plainRank, contextualRank, k) {
   return `Plain #${plainRank} → Contextual #${contextualRank} · ${change}`;
 }
 
-function resultCard(row, plainRank, contextualRank, k) {
+function resultCard(row, rank, plainRank, contextualRank, k) {
   const item = element("li", "");
   if (plainRank !== undefined && contextualRank !== undefined) item.classList.add("shared-hit");
 
@@ -37,7 +37,7 @@ function resultCard(row, plainRank, contextualRank, k) {
   const cosine = `Cosine ${number.format(row.cosine_similarity)} · Cosine rank #${row.cosine_rank}`;
   const scores = row.rerank_score === undefined
     ? cosine
-    : `Cross-encoder ${number.format(row.rerank_score)} · ${cosine}`;
+    : `Cross-encoder rank #${rank} · Score ${number.format(row.rerank_score)} · ${cosine}`;
   const context = document.createElement("details");
   context.append(
     element("summary", "Stored scene context"),
@@ -85,8 +85,8 @@ async function render() {
     const contextual = ranks(data.contextual);
     const overlap = data.plain.filter((row) => contextual.has(row.id)).length;
     for (const side of ["plain", "contextual"]) {
-      byId(`${side}-results`).replaceChildren(...data[side].map((row) =>
-        resultCard(row, plain.get(row.id), contextual.get(row.id), k)));
+      byId(`${side}-results`).replaceChildren(...data[side].map((row, index) =>
+        resultCard(row, index + 1, plain.get(row.id), contextual.get(row.id), k)));
     }
     status.textContent = data.ranking === "reranked"
       ? `Shared results: ${overlap}. Cross-encoder ranks up to ${data.candidate_limit} cosine candidates per collection.`
