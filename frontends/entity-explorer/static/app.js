@@ -1,0 +1,320 @@
+const $ = (selector) => document.querySelector(selector);
+const workspace = $(".workspace");
+const directory = $("#directory");
+const cardPane = $("#card");
+const reader = $("#reader");
+const search = $("#search");
+const type = $("#type");
+const sort = $("#sort");
+const more = $("#more");
+const pageSize = 60;
+const tabs = ["Claims", "Relationships", "Passages", "Graph"];
+const number = new Intl.NumberFormat();
+const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+
+let catalog;
+let resultLimit = pageSize;
+let shownCard;
+let shownReader;
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function state() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  return {
+    card: params.get("card") || "",
+    passage: params.get("passage") || "",
+    evidence: params.get("evidence") || "",
+    tab: tabs.find((tab) => tab === params.get("tab")) || tabs[0],
+    pane: params.get("pane") || (params.has("passage") ? "reader" : params.has("card") ? "card" : "directory"),
+  };
+}
+
+function href(next) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(next)) {
+    if (value && !(key === "tab" && value === tabs[0])) params.set(key, value);
+  }
+  return "#" + params.toString();
+}
+
+function link(text, changes, className) {
+  const node = el("a", text, className);
+  node.href = href({ ...state(), ...changes });
+  node.dataset.route = JSON.stringify(changes);
+  return node;
+}
+
+function entityLink(entity, className) {
+  return link(entity.name, { card: entity.key, tab: tabs[0], pane: "card" }, className);
+}
+
+async function get(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(response.status === 404 ? "This item could not be found." : "The explorer server returned an error.");
+  return response.json();
+}
+
+function renderDirectory() {
+  if (!catalog) return;
+  const terms = search.value.toLocaleLowerCase().trim().split(/\s+/);
+  const selected = state().card;
+  const matches = catalog.cards.filter((card) =>
+    (!type.value || card.types.includes(type.value)) &&
+    terms.every((term) => [card.name, card.key, ...card.aliases].some((name) => name.toLocaleLowerCase().includes(term)))
+  );
+  matches.sort((a, b) => {
+    const nameOrder = collator.compare(a.name, b.name);
+    return sort.value === "name" ? nameOrder : b.mentions - a.mentions || nameOrder;
+  });
+  $("#result-count").textContent = matches.length ? `${number.format(matches.length)} entities` : "No matching entities.";
+  const items = matches.slice(0, resultLimit).map((card) => {
+    const item = el("li");
+    const anchor = entityLink(card);
+    if (card.key === selected) anchor.setAttribute("aria-current", "true");
+    anchor.append(el("small", card.types.join(", ")), el("span", number.format(card.mentions), "mentions"));
+    anchor.lastChild.title = "Mentions";
+    item.append(anchor);
+    return item;
+  });
+  $("#results").replaceChildren(...items);
+  more.hidden = resultLimit >= matches.length;
+}
+
+function locationLabel(passage) {
+  const chapter = passage.chapter || passage.section;
+  return [chapter, passage.paragraph == null ? "" : `Paragraph ${passage.paragraph}`].filter(Boolean).join(" · ");
+}
+
+function passageLink(passage, evidence = "") {
+  return link(locationLabel(passage) || passage.id, { passage: passage.id, evidence, pane: "reader" });
+}
+
+function passageGroups(passages) {
+  const groups = el("div", undefined, "passage-groups");
+  let book, list;
+  for (const passage of passages) {
+    if (!list || book !== passage.book) {
+      book = passage.book;
+      list = el("ul", undefined, "passage-list");
+      groups.append(el("h4", book), list);
+    }
+    const item = el("li");
+    item.append(passageLink(passage));
+    list.append(item);
+  }
+  if (!list) groups.append(el("p", "No passages are attached.", "muted"));
+  return groups;
+}
+
+function evidenceLinks(passages) {
+  const evidence = passages.map((passage) => passage.id).join(",");
+  const list = el("ul", undefined, "evidence-list");
+  for (const passage of passages) {
+    const item = el("li");
+    item.append(passageLink(passage, evidence));
+    list.append(item);
+  }
+  return list;
+}
+
+function claimsView(card) {
+  const list = el("ol", undefined, "entries");
+  for (const claim of card.claims) {
+    const item = el("li");
+    item.append(el("p", claim.text));
+    if (!claim.windows.length) {
+      item.append(el("small", "Source window unavailable"));
+    } else {
+      const details = el("details");
+      details.append(el("summary", claim.windows.length === 1 ? "Source window" : `${claim.windows.length} source windows`));
+      for (const window of claim.windows) {
+        details.append(el("h4", window[0].book), evidenceLinks(window));
+      }
+      item.append(details);
+    }
+    list.append(item);
+  }
+  return list.childElementCount ? list : el("p", "No extracted claims.", "muted");
+}
+
+function relationshipEndpoint(card, relationship) {
+  const contents = document.createDocumentFragment();
+  if (relationship.from === card.key) contents.append(el("span", relationship.label, "relation"));
+  contents.append(relationship.hasCard ? entityLink(relationship.other) : el("span", relationship.other.name, "plain-node"));
+  if (relationship.to === card.key) contents.append(el("span", relationship.label + " " + card.name, "relation"));
+  return contents;
+}
+
+function relationshipsView(card, graph = false) {
+  const list = el("ul", undefined, graph ? "graph-branches" : "entries");
+  for (const relationship of card.relationships) {
+    const item = el("li");
+    item.append(relationshipEndpoint(card, relationship));
+    if (relationship.passages.length) {
+      const details = el("details");
+      const count = relationship.passages.length;
+      details.append(el("summary", `${count} evidence ${count === 1 ? "passage" : "passages"}`),
+        passageGroups(relationship.passages));
+      item.append(details);
+    }
+    list.append(item);
+  }
+  if (!list.childElementCount) return el("p", "No recorded relationships.", "muted");
+  if (!graph) return list;
+  const network = el("div", undefined, "graph");
+  network.append(el("strong", card.name, "graph-root"), list);
+  return network;
+}
+
+async function renderCard(route) {
+  const key = JSON.stringify([route.card, route.tab]);
+  if (shownCard === key) return;
+  shownCard = key;
+  if (!route.card) {
+    cardPane.replaceChildren(el("p", "Select an entity to explore its claims, relationships, and passages.", "empty"));
+    return;
+  }
+  cardPane.scrollTop = 0;
+  cardPane.replaceChildren(el("p", "Loading entity…", "muted"));
+  try {
+    const card = await get("/api/card/" + encodeURIComponent(route.card));
+    if (shownCard !== key) return;
+    const header = el("header", undefined, "entity-header");
+    header.append(el("p", card.types.join(" · "), "eyebrow"), el("h2", card.name),
+      el("p", `${number.format(card.mentions)} mentions`, "muted"));
+    if (card.aliases.length) header.append(el("p", "Aliases: " + card.aliases.join(", "), "aliases"));
+    const nav = el("nav", undefined, "tabs");
+    nav.setAttribute("aria-label", "Entity views");
+    const counts = [card.claims.length, card.relationships.length, card.passages.length];
+    for (const [index, tab] of tabs.entries()) {
+      const label = counts[index] === undefined ? tab : `${tab} ${number.format(counts[index])}`;
+      const anchor = link(label, { tab, pane: "card" });
+      if (tab === route.tab) anchor.setAttribute("aria-current", "page");
+      nav.append(anchor);
+    }
+    const views = {
+      Claims: () => claimsView(card),
+      Relationships: () => relationshipsView(card),
+      Passages: () => passageGroups(card.passages),
+      Graph: () => relationshipsView(card, true),
+    };
+    cardPane.replaceChildren(header, nav, views[route.tab]());
+  } catch (error) {
+    if (shownCard === key) cardPane.replaceChildren(el("p", error.message, "error"));
+  }
+}
+
+function passageNavigation(row, evidence) {
+  const nav = el("nav", undefined, "reading-nav");
+  nav.setAttribute("aria-label", "Reading order");
+  for (const [id, label] of [[row.previous, "Previous"], [row.next, "Next"]]) {
+    if (id) nav.append(link(label, { passage: id, evidence, pane: "reader" }, "button"));
+    else {
+      const button = el("button", label);
+      button.disabled = true;
+      nav.append(button);
+    }
+  }
+  return nav;
+}
+
+async function renderReader(route) {
+  const key = JSON.stringify([route.passage, route.evidence, route.card, route.tab]);
+  if (shownReader === key) return;
+  shownReader = key;
+  const title = el("h2", "Passage reader");
+  if (!route.passage) {
+    reader.replaceChildren(title, el("p", "Select a passage to read the original text.", "empty"));
+    return;
+  }
+  reader.scrollTop = 0;
+  reader.replaceChildren(title, el("p", "Loading passage…", "muted"));
+  try {
+    const row = await get("/api/passage/" + encodeURIComponent(route.passage));
+    if (shownReader !== key) return;
+    const article = el("article", undefined, "original");
+    article.append(el("h3", row.book), el("p", locationLabel(row), "muted"),
+      passageNavigation(row, route.evidence), el("p", row.text, "passage-text"));
+    const backlinks = el("section", undefined, "backlinks");
+    backlinks.append(el("h3", "Cards linked to this passage"));
+    const list = el("ul");
+    for (const entity of row.cards) {
+      const item = el("li");
+      item.append(entityLink(entity));
+      list.append(item);
+    }
+    backlinks.append(row.cards.length ? list : el("p", "No cards reference this passage.", "muted"));
+    reader.replaceChildren(title, article, backlinks);
+    if (route.evidence) {
+      const ids = route.evidence.split(",").slice(0, 6);
+      const window = el("nav", undefined, "window");
+      window.setAttribute("aria-label", "Source window passages");
+      window.append(el("strong", "Source window"));
+      for (const [index, id] of ids.entries()) {
+        const anchor = link(`Passage ${index + 1}`, { passage: id, pane: "reader" });
+        if (id === route.passage) anchor.setAttribute("aria-current", "page");
+        window.append(anchor);
+      }
+      article.before(window);
+    }
+  } catch (error) {
+    if (shownReader === key) reader.replaceChildren(title, el("p", error.message, "error"));
+  }
+}
+
+function render() {
+  const route = state();
+  workspace.dataset.pane = ["directory", "card", "reader"].includes(route.pane) ? route.pane : "directory";
+  for (const button of document.querySelectorAll(".mobile-nav button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.pane === workspace.dataset.pane));
+  }
+  renderDirectory();
+  renderCard(route);
+  renderReader(route);
+}
+
+// Rebase navigation on the current view so visible links from older panes retain the other pane's selection.
+document.addEventListener("click", (event) => {
+  const anchor = event.target.closest("a[data-route]");
+  if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  location.hash = href({ ...state(), ...JSON.parse(anchor.dataset.route) });
+});
+
+$(".mobile-nav").addEventListener("click", (event) => {
+  const pane = event.target.closest("button")?.dataset.pane;
+  if (pane) location.hash = href({ ...state(), pane });
+});
+for (const [control, event] of [[search, "input"], [type, "change"], [sort, "change"]]) {
+  control.addEventListener(event, () => {
+    resultLimit = pageSize;
+    directory.scrollTop = 0;
+    renderDirectory();
+  });
+}
+more.addEventListener("click", () => {
+  resultLimit += pageSize;
+  renderDirectory();
+});
+window.addEventListener("hashchange", render);
+render();
+
+try {
+  catalog = await get("/api/index");
+  const types = [...new Set(catalog.cards.flatMap((card) => card.types))].sort(collator.compare);
+  for (const name of types) type.add(new Option(name, name));
+  $("#source-info").append(
+    el("p", `${number.format(catalog.cards.length)} cards · ${number.format(catalog.relationshipCount)} relationships · ${number.format(catalog.passageCount)} linked passages`),
+    el("h2", "Card file"), el("code", catalog.snapshot),
+    el("h2", "Passage collection"), el("code", catalog.collection)
+  );
+  renderDirectory();
+} catch (error) {
+  $("#result-count").textContent = error.message;
+}
