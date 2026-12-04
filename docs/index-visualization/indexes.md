@@ -1,8 +1,10 @@
-Millennium v2.20 has two live vector indexes that can extend Entity Explorer today. I’d start with a **Scenes** tab, then add a **Similar Passages** view to the passage reader. Both can link directly to the source passages the explorer already displays.
+> **Frontend note.** **Index Visualization** lives in `frontends/index-visualization`. This single frontend will contain all visualizations listed below, with separate pages or tabs where useful.
+
+Millennium v2.20 has two live vector indexes that can extend the frontend today. I’d start with a **Scenes** tab, then add a **Similar Passages** view to the passage reader. Both can link directly to the source passages the explorer already displays.
 
 | Index or retrieval data | What Millennium has | What the frontend could show |
 |---|---|---|
-| **Entity cards** | 4,043 entity cards and 3,255 relationships in the Millennium v2.20 snapshot. | Already visualized in Entity Explorer, with name and alias search, entity type filters, extracted claims, relationship graphs, and source passage links. [Entity Explorer](../../frontends/entity-explorer/README.md) |
+| **Entity cards** | 4,043 entity cards and 3,255 relationships in the Millennium v2.20 snapshot. | Already visualized in Index Visualization, with name and alias search, entity type filters, extracted claims, relationship graphs, and source passage links. [Index Visualization](../../frontends/index-visualization/README.md) |
 | **Passage embeddings** | 5,522 passages across the three books. Qdrant stores 384-dimensional cosine vectors produced by `sentence-transformers/multi-qa-MiniLM-L6-cos-v1`. | Show the nearest passages from any open passage, with similarity scores and links to the source. A 2D map colored by book is also possible with a projection of the stored vectors. [Pipeline catalog](/home/ubuntu/dev/millenium/pipelines.md:629) |
 | **Scene summary embeddings** | 1,786 summaries with their own vectors and links to the passages in each window. I verified every linked passage resolves in the current explorer snapshot. | Browse summaries in book and chapter order, open their source windows, and jump to semantically similar scenes. [Scene index](/home/ubuntu/dev/millenium/app/indexing/scenes.py:183) |
 | **BM25 keyword index and name lookup** | Both are built in memory from the same passage payloads. | Compare keyword hits with semantic hits for a query, show which terms matched, or surface name variants and their frequencies. [Retrieval code](/home/ubuntu/dev/millenium/app/retrieval/search.py:35) |

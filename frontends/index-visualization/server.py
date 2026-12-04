@@ -1,4 +1,4 @@
-"""Read-only, loopback-only Millennium entity explorer."""
+"""Read-only, loopback-only Millennium Index Visualization frontend."""
 import argparse
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -190,10 +190,10 @@ def main():
     try:
         catalog = Catalog(args.cards, args.cache, args.qdrant, args.books)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog)) as server:
-            print(f"Millennium Entity Explorer at http://127.0.0.1:{server.server_port}", flush=True)
+            print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as exc:
-        parser.exit(1, f"Could not start explorer: {exc}\n")
+        parser.exit(1, f"Could not start Index Visualization: {exc}\n")
     except KeyboardInterrupt:
         pass
 

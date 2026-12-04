@@ -71,6 +71,17 @@ services:
       LANGFUSE_UI_URL: http://127.0.0.1:28420
       LANGFUSE_PROJECT_ID: millenium
 
+  index-visualization:
+    build:
+      context: ./frontends/index-visualization
+    depends_on:
+      - qdrant
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./data/millennium:/workspace/data/millennium:ro
+      - ./corpora/millennium/books:/workspace/corpora/millennium/books:ro
+
   cloudflared:
     image: cloudflare/cloudflared:latest
     profiles: [cloudflare]
