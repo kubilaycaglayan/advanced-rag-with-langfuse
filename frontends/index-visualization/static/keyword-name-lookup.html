@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyword &amp; Name Lookup · Millennium</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/keyword-name-lookup.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Keyword &amp; Name Lookup</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page">
+    <nav class="tabs" aria-label="Retrieval views">
+      <a id="search-tab" href="#tab=search">BM25 vs. Semantic Search</a>
+      <a id="names-tab" href="#tab=names">Name Lookup</a>
+    </nav>
+    <section id="search" aria-labelledby="search-tab">
+      <form id="search-form" class="embedding-form">
+        <label class="query-field">Search query
+          <input id="query" type="search" maxlength="2000" required>
+        </label>
+        <label>Results per ranking
+          <input id="limit" type="number" min="1" max="10" value="5" required>
+        </label>
+        <button>Compare</button>
+      </form>
+      <div class="ranking-columns">
+        <section>
+          <h2>BM25</h2>
+          <p id="keyword-status" role="status"></p>
+          <ol id="keyword-results" class="ranking"></ol>
+        </section>
+        <section>
+          <h2>Semantic Search</h2>
+          <p id="semantic-status" role="status"></p>
+          <ol id="semantic-results" class="ranking"></ol>
+        </section>
+      </div>
+    </section>
+    <section id="names" aria-labelledby="names-tab" hidden>
+      <div class="ranking-columns">
+        <section>
+          <h2>Spelling lookup</h2>
+          <form id="lookup-form" class="embedding-form">
+            <label class="query-field">Name
+              <input id="name" type="search" maxlength="2000" required>
+            </label>
+            <button>Find names</button>
+          </form>
+          <p id="lookup-status" role="status"></p>
+          <ol id="lookup-results" class="ranking"></ol>
+        </section>
+        <section>
+          <h2>Question normalization</h2>
+          <form id="question-form" class="embedding-form">
+            <label class="query-field">Full question
+              <input id="question" type="text" maxlength="2000" required>
+            </label>
+            <button>Preview rewrites</button>
+          </form>
+          <p id="question-status" role="status"></p>
+          <div id="question-preview"></div>
+          <ul id="question-results" class="ranking"></ul>
+        </section>
+      </div>
+    </section>
+    <p id="retrieval-source" class="muted">Pipeline v2.20</p>
+  </main>
+</body>
+</html>

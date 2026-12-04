@@ -240,8 +240,10 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
             self.send(json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
 
         def do_POST(self):
-            scene_search = self.path == "/api/scene-search"
-            if not scene_search and self.path != "/api/semantic-search":
+            route = self.path.removeprefix("/api/")
+            if self.path != f"/api/{route}" or route not in {
+                "semantic-search", "scene-search", "keyword-search", "name-lookup", "question-names",
+            }:
                 self.send_json({"error": "Not found"}, 404)
                 return
             if self.headers.get_content_type() != "application/json":
@@ -257,10 +259,10 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
             except (ValueError, UnicodeError):
                 self.send_json({"error": "Invalid search request."}, 400)
                 return
+            scene_search = route == "scene-search"
             if scene_search and not catalog.scene_collection:
                 self.send_json({"error": "No scene index is configured for this snapshot."}, 503)
                 return
-            route = "scene-search" if scene_search else "semantic-search"
             collection = catalog.scene_collection if scene_search else catalog.collection
             scope = "scene" if scene_search else "passage"
             request = Request(
@@ -274,11 +276,11 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                     result = json.load(response)
             except HTTPError as exc:
                 if exc.code == 409:
-                    self.send_json({"error": f"Semantic search requires the v2.20 {scope} snapshot."}, 409)
+                    self.send_json({"error": f"This request requires the v2.20 {scope} snapshot."}, 409)
                 elif exc.code == 422 or exc.code == 400:
                     self.send_json({"error": "Enter a query and request between 1 and 10 results."}, 400)
                 else:
-                    self.send_json({"error": "v2.20 semantic search is unavailable."}, 503)
+                    self.send_json({"error": "The v2.20 retrieval request failed."}, 503)
                 return
             except (OSError, ValueError):
                 self.send_json({"error": "Could not reach the v2.20 retrieval service."}, 503)
@@ -295,6 +297,8 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                 "/passage-embeddings.js": ("passage-embeddings.js", "text/javascript"),
                 "/scene-summary-embeddings": ("scene-summary-embeddings.html", "text/html"),
                 "/scene-summary-embeddings.js": ("scene-summary-embeddings.js", "text/javascript"),
+                "/keyword-name-lookup": ("keyword-name-lookup.html", "text/html"),
+                "/keyword-name-lookup.js": ("keyword-name-lookup.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
                 "/home.js": ("home.js", "text/javascript"),
                 "/entity-cards.js": ("entity-cards.js", "text/javascript"),

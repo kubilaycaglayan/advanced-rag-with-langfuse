@@ -191,3 +191,6 @@ input, select {
   #scene-explorer .neighbor-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #scene-explorer .neighbor-form > :last-child { grid-column: 1 / -1; }
 }
+
+.ranking .shared-hit { border-inline-start: 3px solid currentColor; }
+.shared-hit-label { display: block; font-size: .8rem; font-weight: 600; }
