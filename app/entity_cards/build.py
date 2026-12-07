@@ -13,7 +13,7 @@ from app.entity_cards.contract import GENERATION, SCHEMA_VERSION, VIEW_VERSION, 
 from app.entity_cards.identity import candidates
 from app.entity_cards.merge import merge_windows
 from app.entity_cards.provider import ProviderConfigurationError, extraction_request
-from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory, validate_window
+from app.entity_cards.validation import ENTITY_ID_IN_VALUE, IncompleteWindow, parse_response, source_inventory, validate_window
 from app.identity import canonical_json
 
 
@@ -126,6 +126,7 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                 # A crashed attempt consumes budget, but the retry must still hear its failure.
                 last_error = resume_feedback(directory, wid) if start > 1 else None
                 for attempt in range(start, 4):
+                    payload, response = None, None
                     reserved = request_reservation(window, model['name'], known, last_error)
                     remaining = limits.seconds - ledger['seconds'] - (time.monotonic()-started)
                     storage = sum(p.stat().st_size for p in directory.iterdir() if p.is_file())
@@ -158,6 +159,16 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                         raise
                     except (ValueError, requests.RequestException) as exc:
                         last_error = str(exc)
+                        if attempt == 3 and last_error == ENTITY_ID_IN_VALUE and payload is not None:
+                            # The window is otherwise usable: reject the mis-typed claim, keep the rest.
+                            try:
+                                result = validate_window(payload, window, wid, known, strict=False)
+                            except ValueError:
+                                result = None
+                            if result is not None:
+                                result['usage'] = {'input': response.get('prompt_eval_count'), 'output': response.get('eval_count')}
+                                append(directory/'windows.jsonl', {'window_id': wid, 'status': 'success', 'records': result})
+                                break
                         append(directory/'windows.jsonl', {'window_id': wid, 'status': 'failed', 'attempt': attempt, 'error': str(exc)})
                         if attempt < 3:
                             time.sleep(min(2**(attempt-1), max(0, remaining)))

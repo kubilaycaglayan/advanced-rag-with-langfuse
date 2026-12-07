@@ -38,7 +38,12 @@ def source_inventory(passages):
     return result
 
 
-def validate_window(payload, sources, window_id, known=None):
+ENTITY_ID_IN_VALUE = 'entity ID in value; use relation and object for entity connections'
+
+
+def validate_window(payload, sources, window_id, known=None, strict=True):
+    """Source integrity only. A mis-typed connection claim is window-fatal in strict mode,
+    or rejected claim-locally when strict is false."""
     errors = list(Draft202012Validator(schema()).iter_errors(payload))
     if errors:
         raise IncompleteWindow('schema: ' + errors[0].message)
@@ -115,8 +120,11 @@ def validate_window(payload, sources, window_id, known=None):
             raise IncompleteWindow('relationships need relation and object together')
         if type(item['value']) in (int, float) and not math.isfinite(item['value']):
             raise IncompleteWindow('non-finite claim value')
-        if isinstance(item['value'], str) and re.fullmatch(r'e[1-9][0-9]*', item['value']):
-            raise IncompleteWindow('entity ID in value; use relation and object for entity connections')
+        entity_valued = isinstance(item['value'], str) and bool(re.fullmatch(r'e[1-9][0-9]*', item['value']))
+        if entity_valued:
+            if strict:
+                raise IncompleteWindow(ENTITY_ID_IN_VALUE)
+            invalid.append({'window_id': window_id, 'owner': f'claim-{index+1}', 'claim': item, 'error': ENTITY_ID_IN_VALUE})
         context = item.get('context', [])
         if any(key not in labels for key in context):
             raise IncompleteWindow('unknown context passage')
@@ -136,7 +144,7 @@ def validate_window(payload, sources, window_id, known=None):
                        'modality': item.get('modality', 'asserted'), 'negated': item.get('negated', False),
                        'attribution': attribution, 'support_assessment': {'status': item['assessment'], 'reason': item.get('reason', '')},
                        'support': support, 'validation': 'source_valid' if source_valid else 'unverified',
-                       'accepted': source_valid and item['assessment'] != 'unsupported', 'manual_review': 'unreviewed',
+                       'accepted': source_valid and item['assessment'] != 'unsupported' and not entity_valued, 'manual_review': 'unreviewed',
                        'context_passage_ids': [labels[key]['id'] for key in context], 'extraction_context': list(sources),
                        'provenance': [{'window_id': window_id, 'claim_index': index}]})
     return {'window_id': window_id, 'entities': entities, 'references': references, 'claims': claims,

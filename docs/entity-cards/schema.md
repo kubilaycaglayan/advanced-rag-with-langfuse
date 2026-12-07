@@ -58,7 +58,10 @@ support: the claim remains rejected for inspection. `complete=true` means every 
 malformed, truncated, duplicate-key or dangling-ID output fails the window and receives bounded retries.
 A retry includes a bounded validation error and re-extracts the whole window in the same extraction
 call path; it does not repair records in code or invoke a separate verifier. Feedback is included
-in request budgeting and retained in the raw dispatch log.
+in request budgeting and retained in the raw dispatch log, and a resumed build replays the retained
+failure to the retry it interrupted. A connection written with an entity ID as a literal value is
+retried; if the final allowed attempt still mis-types it, that claim alone is rejected and recorded
+while the window's other claims are accepted.
 
 ## Cross-window identity
 
