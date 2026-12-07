@@ -282,6 +282,20 @@ def test_successful_checkpoint_resume_without_another_call(scenario,tmp_path):
     assert build(**args)['state']=='complete' and args['provider'].calls==1
 
 
+def test_request_grammar_limits_identity_matches_to_supplied_candidates(scenario):
+    """The observed qwen failure: match="k2" invented when only k1 was supplied."""
+    empty=extraction_request('gemma4:26b',scenario[0],known={})
+    branches=empty['format']['properties']['entities']['items']['anyOf']
+    assert branches and all('match' not in b['properties'] for b in branches)
+    known={'k1':{'name':'Erika Berger','type':'person','context':['quote'],'details':[]}}
+    request=extraction_request('gemma4:26b',scenario[0],known=known)
+    branches=request['format']['properties']['entities']['items']['anyOf']
+    match_branch=[b for b in branches if 'match' in b['properties']][0]
+    assert match_branch['properties']['match']['enum']==['k1']
+    body=json.loads(request['messages'][1]['content'])
+    assert 'k1' in body['known_entities']
+
+
 def test_retry_instruction_forbids_repeated_claims(scenario):
     """Observed Gemma loop: one claim repeated dozens of times until the output cap."""
     request=extraction_request('gemma4:26b',scenario[0],retry_error='incomplete/truncated provider output')
