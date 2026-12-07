@@ -1,6 +1,7 @@
 """Validate source integrity, not meaning. Durable IDs and offsets belong to code."""
 import json
 import math
+import re
 from jsonschema import Draft202012Validator
 from app.entity_cards.contract import digest, schema, stable_id
 
@@ -114,6 +115,8 @@ def validate_window(payload, sources, window_id, known=None):
             raise IncompleteWindow('relationships need relation and object together')
         if type(item['value']) in (int, float) and not math.isfinite(item['value']):
             raise IncompleteWindow('non-finite claim value')
+        if isinstance(item['value'], str) and re.fullmatch(r'e[1-9][0-9]*', item['value']):
+            raise IncompleteWindow('entity ID in value; use relation and object for entity connections')
         context = item.get('context', [])
         if any(key not in labels for key in context):
             raise IncompleteWindow('unknown context passage')
