@@ -261,7 +261,327 @@
           "object": [
             "relation"
           ]
-        }
+        },
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "pattern": "^e[1-9][0-9]*$"
+              },
+              "property": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "time": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uncertain": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "modality": {
+                "enum": [
+                  "asserted",
+                  "possible",
+                  "probable",
+                  "conditional",
+                  "unknown"
+                ]
+              },
+              "negated": {
+                "type": "boolean"
+              },
+              "attribution": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "narration",
+                      "dialogue",
+                      "belief",
+                      "allegation",
+                      "document",
+                      "unknown"
+                    ]
+                  },
+                  "speaker": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "apparent_author": {
+                    "type": "string",
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "author": {
+                    "type": "string",
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "forgery": {
+                    "enum": [
+                      "unknown",
+                      "suspected",
+                      "established"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "additionalProperties": false
+              },
+              "assessment": {
+                "enum": [
+                  "supported",
+                  "uncertain",
+                  "unsupported"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "passage": {
+                      "enum": [
+                        "p1",
+                        "p2",
+                        "p3",
+                        "p4",
+                        "p5",
+                        "p6"
+                      ]
+                    },
+                    "quote": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "passage",
+                    "quote"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "context": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "p1",
+                    "p2",
+                    "p3",
+                    "p4",
+                    "p5",
+                    "p6"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "subject",
+              "property",
+              "value",
+              "attribution",
+              "assessment",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "pattern": "^e[1-9][0-9]*$"
+              },
+              "relation": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "object": {
+                "type": "string",
+                "pattern": "^e[1-9][0-9]*$"
+              },
+              "property": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "time": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uncertain": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "modality": {
+                "enum": [
+                  "asserted",
+                  "possible",
+                  "probable",
+                  "conditional",
+                  "unknown"
+                ]
+              },
+              "negated": {
+                "type": "boolean"
+              },
+              "attribution": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "narration",
+                      "dialogue",
+                      "belief",
+                      "allegation",
+                      "document",
+                      "unknown"
+                    ]
+                  },
+                  "speaker": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "apparent_author": {
+                    "type": "string",
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "author": {
+                    "type": "string",
+                    "pattern": "^e[1-9][0-9]*$"
+                  },
+                  "forgery": {
+                    "enum": [
+                      "unknown",
+                      "suspected",
+                      "established"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "additionalProperties": false
+              },
+              "assessment": {
+                "enum": [
+                  "supported",
+                  "uncertain",
+                  "unsupported"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "passage": {
+                      "enum": [
+                        "p1",
+                        "p2",
+                        "p3",
+                        "p4",
+                        "p5",
+                        "p6"
+                      ]
+                    },
+                    "quote": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "passage",
+                    "quote"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "context": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "p1",
+                    "p2",
+                    "p3",
+                    "p4",
+                    "p5",
+                    "p6"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "subject",
+              "property",
+              "value",
+              "attribution",
+              "assessment",
+              "evidence",
+              "relation",
+              "object"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     }
   },
