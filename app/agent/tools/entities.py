@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.agent.state import AgentState
 from app.indexing.entities import _cache_path as entity_cache_path
 from app.indexing.entities import entity_cards_path
+from app.entity_cards.readers import selected_cards
 from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
 from app.retrieval.entities import rank_facts
@@ -21,10 +22,12 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
     second_name = str(args.get("person_b") or "").strip()
     if not first_name or not second_name:
         return {"error": "person_a and person_b are required"}
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return {"error": "entity cards are not built for this collection"}
-    data = entity_cards(str(path))
+    if data.get("format") == "entity-claims-v1":
+        from app.entity_cards.readers import tool_connections
+        return tool_connections(state, args, data)
     first, second = resolve_entity(data, first_name), resolve_entity(data, second_name)
     if first is None or second is None:
         missing = first_name if first is None else second_name
@@ -50,10 +53,12 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
     name = str(args.get("name") or "").strip()
     if not name:
         return {"error": "name is required"}
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return {"error": "entity cards are not built for this collection"}
-    data = entity_cards(str(path))
+    if data.get("format") == "entity-claims-v1":
+        from app.entity_cards.readers import tool_card
+        return tool_card(state, args, data)
     key = resolve_entity(data, name)
     if key is None:
         close = difflib.get_close_matches(name.casefold(), [card["key"] for card in data["cards"]], n=4, cutoff=0.6)
@@ -77,7 +82,7 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
                                  link["relation"] or ""))
     return {"name": key, "mentions": card.get("mentions"), "facts": rank_facts(card.get("facts", []), about),
             "links": links[:10], "passage_ids": [str(row["id"])[:8] for row in rows[:6]],
-            "note": "passage_ids are the passages the card was extracted from"}
+            "note": "passage_ids are legacy extraction context, not claim-specific evidence"}
 
 
 def _tool_find_names(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:

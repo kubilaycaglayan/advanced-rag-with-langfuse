@@ -10,6 +10,7 @@ from app.agent.tools.scenes import _tool_scene_moment
 from app.agent.tools.search import _semantic_rows
 from app.indexing.entities import _cache_path as entity_cache_path
 from app.indexing.entities import entity_cards_path
+from app.entity_cards.readers import selected_cards
 from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
 from app.retrieval.passages import passage_index
@@ -56,15 +57,17 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     """For a question that links two people, put the entity cards' connection facts in front of the model."""
     if not _CONNECTION_CUE.search(state.question):
         return None
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return None
-    data = entity_cards(str(path))
     anchors = entity_anchors(state.question, data)
     if len(anchors) < 2:
         return None
     mentions = {card["key"]: card.get("mentions", 0) for card in data["cards"]}
     first, second = sorted(anchors, key=lambda key: mentions.get(key, 0), reverse=True)[:2]
+    if data.get("format") == "entity-claims-v1":
+        from app.entity_cards.readers import tool_connections
+        return tool_connections(state, {"person_a": first, "person_b": second}, data)
     facts, edges = connection_pairs(data, first, second)
     if not facts:
         return None
@@ -99,10 +102,9 @@ def _true_account_precheck(state: AgentState) -> dict[str, Any] | None:
     """
     if not _DEATH_QUESTION.search(state.question):
         return None
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return None
-    data = entity_cards(str(path))
     anchors = entity_anchors(state.question, data)
     if not anchors:
         return None
@@ -187,9 +189,9 @@ def _moment_precheck(state: AgentState) -> dict[str, Any] | None:
     scenes = payload.get("scenes") or []
     if _SPEECH_CUES.search(state.question):
         anchors = set()
-        path = entity_cards_path(state.collection, state.config)
-        if path.exists():
-            anchors = entity_anchors(state.question, entity_cards(str(path)))
+        data = selected_cards(state.collection, state.config)
+        if data is not None:
+            anchors = entity_anchors(state.question, data)
         scored = []
         for scene in scenes:
             summary = scene.get("summary") or ""

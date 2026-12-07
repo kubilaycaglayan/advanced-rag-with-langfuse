@@ -25,7 +25,7 @@ _EXPERIMENT_PROPAGATED_METADATA = frozenset({
     "execution_id", "pipeline_id", "pipeline_version", "pipeline_derived", "evaluator_id", "execution_backend",
     "dataset_version", "variant_label", "snapshot_sha256", "correctness_evaluator",
     "answer_cache_mode", "agent_provider", "agent_model", "agent_reasoning_effort",
-    "agent_think", "agent_context_length",
+    "agent_think", "agent_context_length", "entity_index", "entity_index_checksum", "entity_contract",
 })
 
 

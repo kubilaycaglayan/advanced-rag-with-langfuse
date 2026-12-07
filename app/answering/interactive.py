@@ -49,6 +49,7 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
     trace_metadata.update({key: prepared["resolved"].version_fields[key]
                            for key in ("corpus_id", "corpus_checksum", "profile_id", "profile_identity", "prompt_identity")
                            if key in prepared["resolved"].version_fields})
+    trace_metadata.update({k: v for k, v in prepared["resolved"].version_fields.items() if k.startswith("entity_")})
     agent_settings = prepared["resolved"].agent_settings
     if agent_settings:
         trace_metadata.update({"agent_provider": agent_settings.provider,

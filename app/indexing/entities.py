@@ -78,38 +78,13 @@ def _read_cache() -> dict[str, dict[str, Any]]:
 
 
 def build_entity_cards(collection: str, config: ResolvedPipelineConfig, qdrant: QdrantClient) -> dict[str, Any]:
-    """Extract every window's entities (reusing cached ones) and write the merged cards. Slow on first build: one
-    index-time model call per window, about 2.8 hours with gemma4:26b for the three books on this machine."""
+    """Retain legacy selection without permitting new builds under the obsolete contract."""
+    if config.entity_index:
+        raise RuntimeError("selected entity artifact is immutable; use the explicit entity-only build command")
     path = entity_cards_path(collection, config)
     if path.exists():
         return {"path": str(path), "already_indexed": True}
-    windows = scene_windows(passages_in_order(qdrant, collection), ENTITY_WINDOW, ENTITY_WINDOW)
-    cache = _read_cache()
-    called = False
-    extracted = []
-    _cache_path().parent.mkdir(parents=True, exist_ok=True)
-    with _cache_path().open("a", encoding="utf-8") as out:
-        for points in windows:
-            members = [str(point.id) for point in points]
-            key = _window_key(members, config)
-            if key not in cache:
-                entities, raw = _extract(points, config)
-                called = True
-                cache[key] = {"key": key, "members": members, "book": points[0].payload["book"], "entities": entities,
-                              "raw": None if entities is not None else raw}
-                out.write(json.dumps(cache[key]) + "\n")
-                out.flush()
-            extracted.append(cache[key])
-    if called and summary_model(config) != config.generation_model.name:
-        requests.post(os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/") + "/api/generate",
-                      json={"model": summary_model(config), "keep_alive": 0}, timeout=(10, 60))
-    cards = merge_entities(extracted)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(cards), encoding="utf-8")
-    temporary.replace(path)
-    return {"path": str(path), "windows": len(windows), "entities": len(cards["cards"]), "edges": len(cards["edges"]),
-            "already_indexed": False}
+    raise RuntimeError("legacy entity snapshots are read-only; prepare a versioned build with python -m app.entity_cards")
 
 
 def _norm(name: str) -> str:

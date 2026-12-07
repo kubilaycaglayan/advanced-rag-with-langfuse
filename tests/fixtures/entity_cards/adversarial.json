@@ -1,0 +1,745 @@
+{
+  "fixture_kind": "synthetic; not corpus extraction and not human-reviewed model output",
+  "sources": [
+    {
+      "id": "p1",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 125,
+      "paragraph_end": 127,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger worked at SMP in 2008. Erika Berger worked at Millennium in 2007. X knew Erika Berger.",
+      "text_checksum": "aa84df92b59f5114ad71dbfec63c386d2c69b56f30eed73c4d525ff994590e7c",
+      "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73"
+    },
+    {
+      "id": "p2",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 128,
+      "paragraph_end": 130,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger was 42. Berger said, \u201cCall me Erika.\u201d Lisbeth Salander used the alias Irene Nesser.",
+      "text_checksum": "755ac22a2ae53db42f2e6c187b42ba1518d9a7215c169358432fd630fd1b7398",
+      "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7"
+    },
+    {
+      "id": "p3",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 131,
+      "paragraph_end": 133,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger spoke French fluently. Someone called Alex was waiting; which Alex was not clear.",
+      "text_checksum": "1ee9b41965d2fcabe4378b298083dc91d0615a4dcb4d7af04eeb3fcc69943f48",
+      "source_id": "source_ae409af596603d8bfcaa1f4541b23593ed8786a6c9e362b65cd680f378cfdfd4"
+    },
+    {
+      "id": "p4",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 134,
+      "paragraph_end": 136,
+      "part": 1,
+      "part_end": 1,
+      "text": "The emails were signed Erika. The emails were forged. Erika Berger said the sender address could be forged. The actual author was unknown.",
+      "text_checksum": "6143149a55549a5aad3eb81af4db6fb50c35bff4a8b409932e7c7e2e744f3f94",
+      "source_id": "source_03425b662a5e9d9d802b0fb89a597703ff1b675212077038ccd39e66fc938a38"
+    },
+    {
+      "id": "p5",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 137,
+      "paragraph_end": 139,
+      "part": 1,
+      "part_end": 1,
+      "text": "X alleged that Erika Berger owned 30 percent of Millennium. An unknown person alleged that Erika Berger owned 25 percent of Millennium.",
+      "text_checksum": "a8e5f6bcbc908f1e9ffdc483e8133a3138634a82db92ba97a16ed476b7f6ddd6",
+      "source_id": "source_91513dd86ee5cc7fb05d65f9cda70b5bc5e4108c1ff0c462923be95766aa81af"
+    },
+    {
+      "id": "p6",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 140,
+      "paragraph_end": 142,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger owned 30 percent of Millennium in 2007. Erika Berger owned 25 percent of Millennium in 2006.",
+      "text_checksum": "8dfe0d76337517e3a870f395c90620f3c16105adc8e6b0264bf8ab6123389284",
+      "source_id": "source_4d25ad6c05baca4101f1f56f2a710bce894e8d6f5c9c9eb784796c93516b9b68"
+    }
+  ],
+  "response": {
+    "schema_version": "entity-claims-v1",
+    "complete": true,
+    "entities": [
+      {
+        "id": "e1",
+        "label": "Erika Berger",
+        "class": "person",
+        "mentions": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "Erika Berger",
+            "start": 0,
+            "end": 12
+          }
+        ]
+      },
+      {
+        "id": "e2",
+        "label": "Millennium",
+        "class": "organization",
+        "mentions": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "Millennium",
+            "start": 59,
+            "end": 69
+          }
+        ]
+      },
+      {
+        "id": "e3",
+        "label": "SMP",
+        "class": "organization",
+        "mentions": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "SMP",
+            "start": 23,
+            "end": 26
+          }
+        ]
+      },
+      {
+        "id": "e4",
+        "label": "X",
+        "class": "person",
+        "mentions": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "X",
+            "start": 79,
+            "end": 80
+          }
+        ]
+      },
+      {
+        "id": "e5",
+        "label": "the emails",
+        "class": "object",
+        "mentions": [
+          {
+            "passage_id": "p4",
+            "source_id": "source_03425b662a5e9d9d802b0fb89a597703ff1b675212077038ccd39e66fc938a38",
+            "quote": "The emails",
+            "start": 0,
+            "end": 10
+          }
+        ]
+      },
+      {
+        "id": "e6",
+        "label": "Lisbeth Salander",
+        "class": "person",
+        "mentions": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Lisbeth Salander",
+            "start": 51,
+            "end": 67
+          }
+        ]
+      }
+    ],
+    "references": [
+      {
+        "id": "r1",
+        "surface": "Erika Berger",
+        "entity": "e1",
+        "reason": null
+      },
+      {
+        "id": "r2",
+        "surface": "Millennium",
+        "entity": "e2",
+        "reason": null
+      },
+      {
+        "id": "r3",
+        "surface": "SMP",
+        "entity": "e3",
+        "reason": null
+      },
+      {
+        "id": "r4",
+        "surface": "X",
+        "entity": "e4",
+        "reason": null
+      },
+      {
+        "id": "r5",
+        "surface": "the emails",
+        "entity": "e5",
+        "reason": null
+      },
+      {
+        "id": "r6",
+        "surface": "Lisbeth Salander",
+        "entity": "e6",
+        "reason": null
+      },
+      {
+        "id": "r7",
+        "surface": "the actual author",
+        "entity": null,
+        "reason": "source explicitly leaves author unknown"
+      },
+      {
+        "id": "r8",
+        "surface": "Alex",
+        "entity": null,
+        "reason": "ambiguous names; no context distinguishes referent"
+      }
+    ],
+    "names": [
+      {
+        "reference": "r1",
+        "text": "Erika",
+        "usage": "given_name",
+        "support": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Call me Erika",
+            "start": 35,
+            "end": 48
+          }
+        ],
+        "claim_id": null
+      },
+      {
+        "reference": "r6",
+        "text": "Irene Nesser",
+        "usage": "alias",
+        "support": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Lisbeth Salander used the alias Irene Nesser.",
+            "start": 51,
+            "end": 96
+          }
+        ],
+        "claim_id": "c12"
+      }
+    ],
+    "claims": [
+      {
+        "id": "c1",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "shareholder_of",
+        "object": "r2",
+        "property": "ownership_share",
+        "value": 30,
+        "unit": "percent",
+        "time": {
+          "text": "2007",
+          "start": "2007",
+          "end": null,
+          "certainty": "explicit"
+        },
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p6",
+            "source_id": "source_4d25ad6c05baca4101f1f56f2a710bce894e8d6f5c9c9eb784796c93516b9b68",
+            "quote": "Erika Berger owned 30 percent of Millennium in 2007.",
+            "start": 0,
+            "end": 52
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c2",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "shareholder_of",
+        "object": "r2",
+        "property": "ownership_share",
+        "value": 25,
+        "unit": "percent",
+        "time": {
+          "text": "2006",
+          "start": "2006",
+          "end": null,
+          "certainty": "explicit"
+        },
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p6",
+            "source_id": "source_4d25ad6c05baca4101f1f56f2a710bce894e8d6f5c9c9eb784796c93516b9b68",
+            "quote": "Erika Berger owned 25 percent of Millennium in 2006.",
+            "start": 53,
+            "end": 105
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c3",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "shareholder_of",
+        "object": "r2",
+        "property": "ownership_share",
+        "value": 30,
+        "unit": "percent",
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "allegation",
+          "asserted_by": "r4",
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p5",
+            "source_id": "source_91513dd86ee5cc7fb05d65f9cda70b5bc5e4108c1ff0c462923be95766aa81af",
+            "quote": "X alleged that Erika Berger owned 30 percent of Millennium.",
+            "start": 0,
+            "end": 59
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c4",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "shareholder_of",
+        "object": "r2",
+        "property": "ownership_share",
+        "value": 25,
+        "unit": "percent",
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "allegation",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p5",
+            "source_id": "source_91513dd86ee5cc7fb05d65f9cda70b5bc5e4108c1ff0c462923be95766aa81af",
+            "quote": "An unknown person alleged that Erika Berger owned 25 percent of Millennium.",
+            "start": 60,
+            "end": 135
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c5",
+        "kind": "property",
+        "subject": "r1",
+        "predicate": "has_property",
+        "object": null,
+        "property": "age",
+        "value": 42,
+        "unit": "years",
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Erika Berger was 42.",
+            "start": 0,
+            "end": 20
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Identity"
+        ]
+      },
+      {
+        "id": "c6",
+        "kind": "property",
+        "subject": "r1",
+        "predicate": "has_property",
+        "object": null,
+        "property": "language",
+        "value": "French",
+        "unit": null,
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p3",
+            "source_id": "source_ae409af596603d8bfcaa1f4541b23593ed8786a6c9e362b65cd680f378cfdfd4",
+            "quote": "Erika Berger spoke French fluently.",
+            "start": 0,
+            "end": 35
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Skills"
+        ]
+      },
+      {
+        "id": "c7",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "employment",
+        "object": "r3",
+        "property": "role",
+        "value": "employee",
+        "unit": null,
+        "time": {
+          "text": "2008",
+          "start": "2008",
+          "end": null,
+          "certainty": "explicit"
+        },
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "Erika Berger worked at SMP in 2008.",
+            "start": 0,
+            "end": 35
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c8",
+        "kind": "relationship",
+        "subject": "r1",
+        "predicate": "employment",
+        "object": "r2",
+        "property": "role",
+        "value": "employee",
+        "unit": null,
+        "time": {
+          "text": "2007",
+          "start": "2007",
+          "end": null,
+          "certainty": "explicit"
+        },
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p1",
+            "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+            "quote": "Erika Berger worked at Millennium in 2007.",
+            "start": 36,
+            "end": 78
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Work"
+        ]
+      },
+      {
+        "id": "c9",
+        "kind": "relationship",
+        "subject": "r7",
+        "predicate": "impersonates",
+        "object": "r1",
+        "property": "identity_use",
+        "value": "Erika",
+        "unit": null,
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "document",
+          "asserted_by": null,
+          "apparent_author": "r1",
+          "established_author": null,
+          "forgery": "established"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p4",
+            "source_id": "source_03425b662a5e9d9d802b0fb89a597703ff1b675212077038ccd39e66fc938a38",
+            "quote": "The emails were signed Erika. The emails were forged.",
+            "start": 0,
+            "end": 53
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Identity"
+        ]
+      },
+      {
+        "id": "c10",
+        "kind": "property",
+        "subject": "r8",
+        "predicate": "has_property",
+        "object": null,
+        "property": "waiting",
+        "value": true,
+        "unit": null,
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "uncertain",
+          "reason": "The waiting mention is explicit but identity is unresolved."
+        },
+        "support": [
+          {
+            "passage_id": "p3",
+            "source_id": "source_ae409af596603d8bfcaa1f4541b23593ed8786a6c9e362b65cd680f378cfdfd4",
+            "quote": "Someone called Alex was waiting; which Alex was not clear.",
+            "start": 36,
+            "end": 94
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Other"
+        ]
+      },
+      {
+        "id": "c11",
+        "kind": "property",
+        "subject": "r1",
+        "predicate": "has_property",
+        "object": null,
+        "property": "preferred_form_of_address",
+        "value": "Erika",
+        "unit": null,
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "dialogue",
+          "asserted_by": "r1",
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Berger said, \u201cCall me Erika.\u201d",
+            "start": 21,
+            "end": 50
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Other"
+        ]
+      },
+      {
+        "id": "c12",
+        "kind": "property",
+        "subject": "r6",
+        "predicate": "has_property",
+        "object": null,
+        "property": "adopted_alias",
+        "value": "Irene Nesser",
+        "unit": null,
+        "time": null,
+        "modality": "asserted",
+        "negated": false,
+        "attribution": {
+          "mode": "narration",
+          "asserted_by": null,
+          "apparent_author": null,
+          "established_author": null,
+          "forgery": "not_applicable"
+        },
+        "support_assessment": {
+          "status": "supported",
+          "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+        },
+        "support": [
+          {
+            "passage_id": "p2",
+            "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+            "quote": "Lisbeth Salander used the alias Irene Nesser.",
+            "start": 51,
+            "end": 96
+          }
+        ],
+        "context_passage_ids": [],
+        "topics": [
+          "Identity"
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ownership_support": [
+      "p6"
+    ],
+    "context": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+    ],
+    "person_class": [
+      "person"
+    ],
+    "parents_never_infer_from_employment": "shareholder_of",
+    "unknown_author": true
+  }
+}

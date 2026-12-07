@@ -62,10 +62,16 @@ class ResolvedPipelineConfig:
     scene_search_hits: int = 10
     scene_summary_model: ModelIdentity | None = ModelIdentity("gemma4:26b")
     scene_thinking: bool = False
+    entity_index: str | None = None
+    entity_index_checksum: str | None = None
     corpus_checksum: str = ""
     prompt_hashes: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
+        for field_name in ("entity_index", "entity_index_checksum"):
+            value = getattr(self, field_name)
+            if value is not None and (not isinstance(value, str) or not value):
+                raise ValueError(f"{field_name} must be a non-empty string or null")
         for name in ("embedding_model", "reranker_model", "generation_model"):
             if not isinstance(getattr(self, name), ModelIdentity):
                 raise ValueError(f"{name} must be a model identity")
@@ -100,6 +106,9 @@ class ResolvedPipelineConfig:
 
     def manifest(self) -> dict[str, Any]:
         value = asdict(self)
+        if self.entity_index is None:
+            value.pop("entity_index")
+            value.pop("entity_index_checksum")
         value["generation"]["output_budgets"] = list(self.generation.output_budgets)
         value["prompt_hashes"] = dict(self.prompt_hashes or {})
         return value

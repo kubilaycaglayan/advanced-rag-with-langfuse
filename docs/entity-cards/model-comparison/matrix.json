@@ -1,7 +1,7 @@
 {
   "format_version": 2,
   "experiment": "entity-card-model-comparison-v1",
-  "status": "prepared_not_started",
+  "status": "phase_1_prepared_review_pending",
   "corpus": "millennium",
   "pipeline": "v2.19",
   "execution_order": [
@@ -102,17 +102,17 @@
     "window": 6,
     "stride": 6,
     "temperature": 0,
-    "context_length": null,
-    "output_tokens": null,
+    "context_length": 65536,
+    "output_tokens": 12288,
     "thinking": false,
-    "budget_status": "finalize common limits in Phase 1 review; validate coverage in Phase 2 samples"
+    "budget_status": "shared provisional limits prepared for review; provider constraints and coverage still require Phase 2 samples"
   },
   "execution_enabled": false,
   "phases": [
     {
       "id": 1,
       "name": "prepare_pipeline",
-      "status": "not_started",
+      "status": "prepared_for_review",
       "allowed": [
         "code_changes",
         "prompt_and_schema_preparation",
@@ -136,7 +136,7 @@
     {
       "id": 2,
       "name": "reindex_and_compare",
-      "status": "awaiting_phase_1_and_user_review",
+      "status": "awaiting_user_review_and_explicit_authorization",
       "requires": "explicit user authorization after prompt and code review",
       "steps": [
         "provider_checks",
@@ -226,5 +226,18 @@
     ],
     "semantic_assessment": "extraction response; quality evaluated against manually reviewed frozen sample",
     "statuses": "separate deterministic validation, extraction-assessed support and manual review"
+  },
+  "phase_1_review": {
+    "status": "pending",
+    "prompt": "docs/entity-cards/review/effective-prompt.txt",
+    "schema": "app/entity_cards/schema.json",
+    "examples": "docs/entity-cards/review/schema-examples.json",
+    "handoff": "docs/entity-cards/phase-1-review.md",
+    "budget": "docs/entity-cards/review/budget-sheet.json",
+    "dry_run": "docs/entity-cards/review/dry-run-estimate.json",
+    "tests": "tests/test_entity_cards_v1.py",
+    "inference_performed": false,
+    "sample_accepted": false,
+    "full_index_ready": false
   }
 }

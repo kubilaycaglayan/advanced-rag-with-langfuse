@@ -8,6 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 import re
+import sys
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import Request, urlopen
@@ -133,7 +134,7 @@ class Catalog:
                 row["paragraph"], row["part"])
 
     def references(self, members):
-        fields = ("id", "book", "chapter", "section", "paragraph")
+        fields = ("id", "book", "chapter", "section", "paragraph", "paragraph_end", "part", "part_end")
         return [{field: row.get(field) for field in fields}
                 for row in sorted((self.passages[member] for member in members), key=self.position)]
 
@@ -230,6 +231,65 @@ class Catalog:
         return self.passages[member] | self.neighbors[member] | {
             "cards": [self.directory[key] for key in sorted(self.card_links.get(member, ()))],
         }
+
+
+
+class ArtifactCatalog(Catalog):
+    """The redesigned UI uses the same validated artifact loader as answering tools."""
+    def __init__(self, artifact_id, qdrant, books=BOOKS, scene_collection=None):
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from app.entity_cards.artifacts import load_artifact, verify_sources
+        from app.entity_cards.contract import digest
+        from app.entity_cards.readers import project
+        from app.entity_cards.validation import source_inventory
+        corpus_hash = digest([{"path": p.name, "sha256": __import__("hashlib").sha256(p.read_bytes()).hexdigest()}
+                              for p in sorted(books.glob("*.epub"))])
+        manifest, data = load_artifact(artifact_id, corpus_checksum=corpus_hash)
+        self.projected = project(manifest, data)
+        self.qdrant = qdrant.rstrip("/")
+        self.collection = manifest["collection"]
+        self.scene_collection = scene_collection
+        self.events_path = None
+        self.passages = source_inventory(load_passages(qdrant, self.collection))
+        verify_sources(data, self.passages)
+        self.cards = {card["key"]: card for card in self.projected["cards"]}
+        self.directory = {key: {"key": key, "name": c["name"], "types": c["types"], "mentions": c["mentions"], "aliases": c["aliases"], "search_names": c["search_names"]}
+                          for key, c in self.cards.items()}
+        self.card_links = defaultdict(set)
+        for card in self.cards.values():
+            for pid in card["members"]:
+                self.card_links[pid].add(card["key"])
+        self.spines = {name: section_order(books / name) for name in {row["book_file"] for row in self.passages.values()}}
+        self.neighbors = {}
+        by_book = defaultdict(list)
+        for row in sorted(self.passages.values(), key=self.position):
+            by_book[row["book_file"]].append(row["id"])
+        for ids in by_book.values():
+            for i, pid in enumerate(ids):
+                self.neighbors[pid] = {"previous": ids[i-1] if i else None, "next": ids[i+1] if i+1 < len(ids) else None}
+        self.index = {"snapshot": artifact_id, "artifact_id": artifact_id, "manifest_checksum": manifest["manifest_checksum"],
+                      "collection": self.collection, "cards": list(self.directory.values()), "passageCount": len(self.card_links),
+                      "relationshipCount": len(data["relationships"])}
+
+    def card(self, key):
+        from app.entity_cards.readers import card_payload
+        payload = card_payload(self.projected, key)
+        payload["format"] = "entity-claims-v1"
+        for claim in payload["claims"]:
+            claim["support_references"] = self.references(claim["support_passage_ids"])
+            claim["context_references"] = self.references(claim["extraction_context_ids"])
+        for name in payload["name_records"]:
+            name["support_references"] = self.references([self.projected["evidence"][eid]["passage_id"] for eid in name["support"]])
+        payload["passages"] = self.references(payload["members"])
+        for relation in payload["relationships"]:
+            other = relation["object"] if relation["subject"] == key else relation["subject"]
+            relation.update({"from": relation["subject"], "to": relation["object"], "other": self.directory[other],
+                             "hasCard": True, "label": relation["label"] + " — " + relation["qualification"],
+                             "passages": self.references(list(dict.fromkeys(
+                                self.projected["evidence"][eid]["passage_id"] for cid in relation["claims"]
+                                for eid in self.projected["claims"][cid]["support"])))})
+        return payload
 
 
 class EventCatalog:
@@ -477,6 +537,7 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--entity-index", help="Immutable registered entity artifact ID; never builds")
     parser.add_argument("--cards", type=Path, default=DATA / "entity-cards" / DEFAULT_CARDS)
     parser.add_argument("--cache", type=Path, default=DATA / "entities.jsonl")
     parser.add_argument("--books", type=Path, default=BOOKS)
@@ -488,7 +549,8 @@ def main():
     try:
         scenes = args.scenes or (DEFAULT_SCENES if args.cards.name == DEFAULT_CARDS else None)
         events = args.events or (DATA / "entity-cards" / DEFAULT_EVENTS if args.cards.name == DEFAULT_CARDS else None)
-        catalog = Catalog(args.cards, args.cache, args.qdrant, args.books, scenes, events)
+        catalog = (ArtifactCatalog(args.entity_index, args.qdrant, args.books, args.scenes) if args.entity_index
+                   else Catalog(args.cards, args.cache, args.qdrant, args.books, scenes, events))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog, args.app_url)) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()

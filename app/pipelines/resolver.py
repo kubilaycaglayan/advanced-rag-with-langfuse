@@ -43,7 +43,8 @@ class ResolvedRun:
 
     @property
     def version_fields(self) -> dict[str, Any]:
-        return {"pipeline_id": self.pipeline_id, "pipeline_version": self.version,
+        entity_fields = {k: self.index[k] for k in ("entity_index", "entity_index_checksum", "entity_contract") if k in self.index}
+        return {**entity_fields, "pipeline_id": self.pipeline_id, "pipeline_version": self.version,
                 "pipeline_derived": self.derived, "pipeline_status": self.status,
                 "corpus_id": self.corpus_id, "corpus_checksum": self.corpus_checksum,
                 "profile_id": self.profile_id, "profile_identity": self.profile_identity,
@@ -90,7 +91,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_straightforward_min_tool_calls", "conditional_scene_search",
-                    "agent_disable_provider_prompt_cache"})
+                    "agent_disable_provider_prompt_cache", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -174,13 +175,21 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     expected_collection = index_identity(config)[0]
     if collection is not None and collection != expected_collection:
         raise ValueError(f"{version}: collection must be {expected_collection!r}, got {collection!r}")
+    entity_identity = {}
+    if config.entity_index:
+        from dataclasses import replace
+        from app.entity_cards.artifacts import resolve_artifact
+        artifact = resolve_artifact(config.entity_index, collection=expected_collection, corpus_checksum=source_checksum)
+        config = replace(config, entity_index_checksum=artifact["manifest_checksum"])
+        entity_identity = {"entity_index": config.entity_index, "entity_index_checksum": config.entity_index_checksum,
+                           "entity_contract": "entity-card-view-v1"}
     released_fingerprint = catalog.releases[version]
     digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": released_fingerprint,
-                                            "overrides": overrides}).encode()).hexdigest()[:8]
+                                            "overrides": overrides, **entity_identity}).encode()).hexdigest()[:8]
     prefix = "derived" if overrides else "pipeline"
     selected_corpus = corpus_config()
     return ResolvedRun(version, block["status"], block["engine"], config, agent_settings,
-                       dict(block["prompts"]), {**block["index"], "collection": expected_collection},
+                       dict(block["prompts"]), {**block["index"], "collection": expected_collection, **entity_identity},
                        f"{prefix}-{version}-{digest}", bool(overrides), overrides, released_fingerprint,
                        corpus_id(), source_checksum, selected_corpus.profile_id,
                        profile_identity(), prompt_identity())

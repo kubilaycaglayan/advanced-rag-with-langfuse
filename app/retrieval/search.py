@@ -99,6 +99,13 @@ def entity_cards(path: str) -> dict[str, Any]:
 
 def entity_anchors(question: str, data: dict[str, Any]) -> set[str]:
     """Entities the question names: a full name, or one word of the most-mentioned entity that contains it."""
+    if data.get("format") == "entity-claims-v1":
+        found = set()
+        low = question.casefold()
+        for name, candidates in data["names_index"].items():
+            if len(candidates) == 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", low):
+                found.add(candidates[0])
+        return found
     found = set()
     for name in re.findall(r"[A-ZÅÄÖ][\wåäöé]+(?:\s[A-ZÅÄÖ][\wåäöé]+)*", question):
         # A capitalised question word is not part of the name after it ("How Gottfried died?", "Did Salander ...").

@@ -1,5 +1,7 @@
 # Entity card hierarchy and branches
 
+Implementation status: Phase 1 code/prompt preparation is submitted for review in [phase-1-review.md](phase-1-review.md). Real inference, sample acceptance and full indexing remain unstarted and require explicit Phase 2 authorization.
+
 Entities represent what exists in the story; topics organize information; relationships connect entities; claims describe them.
 
 | Level | Purpose | Example |
@@ -76,18 +78,191 @@ Have the index model extract structured relationships and details, then let code
 
 Example output:
 
+The final model-local relationship example below uses `entity-claims-v1`. Exact source text for `p6` and the other complete examples are in [`review/schema-examples.json`](review/schema-examples.json); field rules and persisted IDs are in [`schema.md`](schema.md).
+
 ```json
 {
-  "subject": "Erika Berger",
-  "relationship": "shareholder_of",
-  "object": "Millennium",
+  "schema_version": "entity-claims-v1",
+  "complete": true,
+  "entities": [
+    {
+      "id": "e1",
+      "label": "Erika Berger",
+      "class": "person",
+      "mentions": [
+        {
+          "passage_id": "p1",
+          "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+          "quote": "Erika Berger",
+          "start": 0,
+          "end": 12
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "label": "Millennium",
+      "class": "organization",
+      "mentions": [
+        {
+          "passage_id": "p1",
+          "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+          "quote": "Millennium",
+          "start": 59,
+          "end": 69
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "label": "SMP",
+      "class": "organization",
+      "mentions": [
+        {
+          "passage_id": "p1",
+          "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+          "quote": "SMP",
+          "start": 23,
+          "end": 26
+        }
+      ]
+    },
+    {
+      "id": "e4",
+      "label": "X",
+      "class": "person",
+      "mentions": [
+        {
+          "passage_id": "p1",
+          "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73",
+          "quote": "X",
+          "start": 79,
+          "end": 80
+        }
+      ]
+    },
+    {
+      "id": "e5",
+      "label": "the emails",
+      "class": "object",
+      "mentions": [
+        {
+          "passage_id": "p4",
+          "source_id": "source_03425b662a5e9d9d802b0fb89a597703ff1b675212077038ccd39e66fc938a38",
+          "quote": "The emails",
+          "start": 0,
+          "end": 10
+        }
+      ]
+    },
+    {
+      "id": "e6",
+      "label": "Lisbeth Salander",
+      "class": "person",
+      "mentions": [
+        {
+          "passage_id": "p2",
+          "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7",
+          "quote": "Lisbeth Salander",
+          "start": 51,
+          "end": 67
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "id": "r1",
+      "surface": "Erika Berger",
+      "entity": "e1",
+      "reason": null
+    },
+    {
+      "id": "r2",
+      "surface": "Millennium",
+      "entity": "e2",
+      "reason": null
+    },
+    {
+      "id": "r3",
+      "surface": "SMP",
+      "entity": "e3",
+      "reason": null
+    },
+    {
+      "id": "r4",
+      "surface": "X",
+      "entity": "e4",
+      "reason": null
+    },
+    {
+      "id": "r5",
+      "surface": "the emails",
+      "entity": "e5",
+      "reason": null
+    },
+    {
+      "id": "r6",
+      "surface": "Lisbeth Salander",
+      "entity": "e6",
+      "reason": null
+    },
+    {
+      "id": "r7",
+      "surface": "the actual author",
+      "entity": null,
+      "reason": "source explicitly leaves author unknown"
+    },
+    {
+      "id": "r8",
+      "surface": "Alex",
+      "entity": null,
+      "reason": "ambiguous names; no context distinguishes referent"
+    }
+  ],
+  "names": [],
   "claims": [
     {
+      "id": "c1",
+      "kind": "relationship",
+      "subject": "r1",
+      "predicate": "shareholder_of",
+      "object": "r2",
       "property": "ownership_share",
       "value": 30,
       "unit": "percent",
-      "time": null,
-      "evidence": ["passage-A"]
+      "time": {
+        "text": "2007",
+        "start": "2007",
+        "end": null,
+        "certainty": "explicit"
+      },
+      "modality": "asserted",
+      "negated": false,
+      "attribution": {
+        "mode": "narration",
+        "asserted_by": null,
+        "apparent_author": null,
+        "established_author": null,
+        "forgery": "not_applicable"
+      },
+      "support_assessment": {
+        "status": "supported",
+        "reason": "The exact passage establishes the complete atomic assertion with this attribution."
+      },
+      "support": [
+        {
+          "passage_id": "p6",
+          "source_id": "source_4d25ad6c05baca4101f1f56f2a710bce894e8d6f5c9c9eb784796c93516b9b68",
+          "quote": "Erika Berger owned 30 percent of Millennium in 2007.",
+          "start": 0,
+          "end": 52
+        }
+      ],
+      "context_passage_ids": [],
+      "topics": [
+        "Work"
+      ]
     }
   ]
 }

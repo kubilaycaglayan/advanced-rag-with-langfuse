@@ -73,14 +73,15 @@ services:
 
   index-visualization:
     build:
-      context: ./frontends/index-visualization
+      context: .
+      dockerfile: frontends/index-visualization/Dockerfile
     depends_on:
       - qdrant
     restart: unless-stopped
     network_mode: host
     volumes:
       - ./data/millennium:/workspace/data/millennium:ro
-      - ./corpora/millennium/books:/workspace/corpora/millennium/books:ro
+      - ./corpora/millennium:/workspace/corpora/millennium:ro
 
   cloudflared:
     image: cloudflare/cloudflared:latest

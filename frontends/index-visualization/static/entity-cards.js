@@ -66,7 +66,7 @@ function renderDirectory() {
   const selected = state().card;
   const matches = catalog.cards.filter((card) =>
     (!type.value || card.types.includes(type.value)) &&
-    terms.every((term) => [card.name, card.key, ...card.aliases].some((name) => name.toLocaleLowerCase().includes(term)))
+    terms.every((term) => [card.name, card.key, ...card.aliases, ...(card.search_names || [])].some((name) => name.toLocaleLowerCase().includes(term)))
   );
   matches.sort((a, b) => {
     const nameOrder = collator.compare(a.name, b.name);
@@ -88,7 +88,11 @@ function renderDirectory() {
 
 function locationLabel(passage) {
   const chapter = passage.chapter || passage.section;
-  return [chapter, passage.paragraph == null ? "" : `Paragraph ${passage.paragraph}`].filter(Boolean).join(" · ");
+  const start = passage.paragraph;
+  const end = passage.paragraph_end ?? start;
+  const range = start == null ? "" : end !== start ? `Paragraphs ${start}–${end}` : `Paragraph ${start}`;
+  const parts = passage.part == null ? "" : `parts ${passage.part}–${passage.part_end ?? passage.part}`;
+  return [chapter, range, parts].filter(Boolean).join(" · ");
 }
 
 function passageLink(passage, evidence = "") {
@@ -123,7 +127,66 @@ function evidenceLinks(passages) {
   return list;
 }
 
+function structuredClaim(claim) {
+  const item = el("li");
+  item.append(el("p", claim.text));
+  item.append(el("small", `${claim.validation} (source integrity only) · extraction: ${claim.support_assessment.status} · manual review: ${claim.manual_review}`));
+  item.append(el("p", claim.support_assessment.reason, "muted"));
+  if (claim.support_references.length) {
+    const first = claim.support_references[0];
+    item.append(passageLink(first, claim.support_references.map(p => p.id).join(",")));
+    const support = el("details");
+    support.append(el("summary", "Supporting evidence"), evidenceLinks(claim.support_references));
+    for (const span of claim.evidence) support.append(el("blockquote", span.quote));
+    item.append(support);
+  }
+  const context = el("details");
+  context.append(el("summary", "Extraction context (not all evidence)"), evidenceLinks(claim.context_references));
+  item.append(context);
+  return item;
+}
+
+function topicClaimsView(card) {
+  const root = el("div");
+  const claims = new Map(card.claims.map(c => [c.id, c]));
+  const relations = new Map(card.relationships.map(r => [r.id, r]));
+  const names = new Map(card.name_records.map(n => [n.id, n]));
+  for (const topic of card.topics) {
+    const section = el("section");
+    section.append(el("h3", topic.name));
+    const direct = el("ul", undefined, "entries");
+    for (const id of topic.names || []) {
+      const name = names.get(id);
+      if (name && !name.claim_id) {
+        const entry = el("li");
+        entry.append(el("p", `${name.usage.replaceAll("_", " ")}: ${name.text}`), evidenceLinks(name.support_references));
+        direct.append(entry);
+      }
+    }
+    for (const id of topic.claims) if (claims.has(id)) direct.append(structuredClaim(claims.get(id)));
+    section.append(direct);
+    for (const id of topic.relationships) {
+      const relation = relations.get(id);
+      if (!relation) continue;
+      const group = el("details");
+      const summary = el("summary");
+      const subject = relation.from === card.key ? card.name : relation.other.name;
+      const object = relation.to === card.key ? card.name : relation.other.name;
+      summary.append(el("strong", `${subject} ${relation.predicate.replaceAll("_", " ")} ${object}`),
+        el("span", ` · ${relation.qualification}`));
+      group.append(summary);
+      const children = el("ul", undefined, "entries");
+      for (const cid of relation.claims) if (claims.has(cid)) children.append(structuredClaim(claims.get(cid)));
+      group.append(children);
+      section.append(group);
+    }
+    root.append(section);
+  }
+  return root.childElementCount ? root : el("p", "No supported topic information.", "muted");
+}
+
 function claimsView(card) {
+  if (card.format === "entity-claims-v1") return topicClaimsView(card);
   const list = el("ol", undefined, "entries");
   for (const claim of card.claims) {
     const item = el("li");
@@ -132,7 +195,7 @@ function claimsView(card) {
       item.append(el("small", "Source window unavailable"));
     } else {
       const details = el("details");
-      details.append(el("summary", claim.windows.length === 1 ? "Source window" : `${claim.windows.length} source windows`));
+      details.append(el("summary", claim.windows.length === 1 ? "Extraction context (not claim-specific evidence)" : `${claim.windows.length} extraction-context windows`));
       for (const window of claim.windows) {
         details.append(el("h4", window[0].book), evidenceLinks(window));
       }
@@ -159,7 +222,7 @@ function relationshipsView(card, graph = false) {
     if (relationship.passages.length) {
       const details = el("details");
       const count = relationship.passages.length;
-      details.append(el("summary", `${count} evidence ${count === 1 ? "passage" : "passages"}`),
+      details.append(el("summary", `${count} ${card.format === "entity-claims-v1" ? "supporting" : "extraction-context"} ${count === 1 ? "passage" : "passages"}`),
         passageGroups(relationship.passages));
       item.append(details);
     }
@@ -255,10 +318,10 @@ async function renderReader(route) {
     backlinks.append(row.cards.length ? list : el("p", "No cards reference this passage.", "muted"));
     reader.replaceChildren(title, article, backlinks);
     if (route.evidence) {
-      const ids = route.evidence.split(",").slice(0, 6);
+      const ids = route.evidence.split(",");
       const window = el("nav", undefined, "window");
-      window.setAttribute("aria-label", "Source window passages");
-      window.append(el("strong", "Source window"));
+      window.setAttribute("aria-label", "Selected source passages");
+      window.append(el("strong", "Selected source passages"));
       for (const [index, id] of ids.entries()) {
         const anchor = link(`Passage ${index + 1}`, { passage: id, pane: "reader" });
         if (id === route.passage) anchor.setAttribute("aria-current", "page");

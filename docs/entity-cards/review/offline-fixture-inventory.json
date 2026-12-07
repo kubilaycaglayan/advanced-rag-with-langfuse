@@ -1,0 +1,92 @@
+{
+  "corpus": "millennium",
+  "corpus_checksum": "synthetic-not-corpus",
+  "collection": "synthetic-fixture",
+  "scope": "fixture",
+  "passages": [
+    {
+      "id": "p1",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 125,
+      "paragraph_end": 127,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger worked at SMP in 2008. Erika Berger worked at Millennium in 2007. X knew Erika Berger.",
+      "text_checksum": "aa84df92b59f5114ad71dbfec63c386d2c69b56f30eed73c4d525ff994590e7c",
+      "source_id": "source_0115eda45413254d1be59b8fa0dee740367cc1f50531d9a230c341306550ec73"
+    },
+    {
+      "id": "p2",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 128,
+      "paragraph_end": 130,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger was 42. Berger said, \u201cCall me Erika.\u201d Lisbeth Salander used the alias Irene Nesser.",
+      "text_checksum": "755ac22a2ae53db42f2e6c187b42ba1518d9a7215c169358432fd630fd1b7398",
+      "source_id": "source_cde54be3d9a321e13987144e4ac6246290a90dd8836470ce2299a00092dd60c7"
+    },
+    {
+      "id": "p3",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 131,
+      "paragraph_end": 133,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger spoke French fluently. Someone called Alex was waiting; which Alex was not clear.",
+      "text_checksum": "1ee9b41965d2fcabe4378b298083dc91d0615a4dcb4d7af04eeb3fcc69943f48",
+      "source_id": "source_ae409af596603d8bfcaa1f4541b23593ed8786a6c9e362b65cd680f378cfdfd4"
+    },
+    {
+      "id": "p4",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 134,
+      "paragraph_end": 136,
+      "part": 1,
+      "part_end": 1,
+      "text": "The emails were signed Erika. The emails were forged. Erika Berger said the sender address could be forged. The actual author was unknown.",
+      "text_checksum": "6143149a55549a5aad3eb81af4db6fb50c35bff4a8b409932e7c7e2e744f3f94",
+      "source_id": "source_03425b662a5e9d9d802b0fb89a597703ff1b675212077038ccd39e66fc938a38"
+    },
+    {
+      "id": "p5",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 137,
+      "paragraph_end": 139,
+      "part": 1,
+      "part_end": 1,
+      "text": "X alleged that Erika Berger owned 30 percent of Millennium. An unknown person alleged that Erika Berger owned 25 percent of Millennium.",
+      "text_checksum": "a8e5f6bcbc908f1e9ffdc483e8133a3138634a82db92ba97a16ed476b7f6ddd6",
+      "source_id": "source_91513dd86ee5cc7fb05d65f9cda70b5bc5e4108c1ff0c462923be95766aa81af"
+    },
+    {
+      "id": "p6",
+      "book": "Synthetic reviewed scenarios",
+      "book_file": "fixture.epub",
+      "section": "c14",
+      "chapter": "Chapter 14",
+      "paragraph": 140,
+      "paragraph_end": 142,
+      "part": 1,
+      "part_end": 1,
+      "text": "Erika Berger owned 30 percent of Millennium in 2007. Erika Berger owned 25 percent of Millennium in 2006.",
+      "text_checksum": "8dfe0d76337517e3a870f395c90620f3c16105adc8e6b0264bf8ab6123389284",
+      "source_id": "source_4d25ad6c05baca4101f1f56f2a710bce894e8d6f5c9c9eb784796c93516b9b68"
+    }
+  ]
+}

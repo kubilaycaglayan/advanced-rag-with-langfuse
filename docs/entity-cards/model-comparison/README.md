@@ -1,6 +1,6 @@
 # Entity-card indexing model comparison
 
-Status: planned and prepared; no indexing, inference, downloads, or pipeline experiments started.
+Status: Phase 1 code/prompt preparation is ready for review; see [`../phase-1-review.md`](../phase-1-review.md). No real entity inference, sample indexing, provider checks, or pipeline experiments have run. Test-only Python dependencies were installed in a temporary directory for isolated container tests; no model downloads occurred.
 
 ## Two phases and review checkpoint
 
@@ -10,7 +10,7 @@ At the end of Phase 1, stop and present the exact effective prompt, schema/examp
 
 **Phase 2 — re-index and compare.** Only after the user's review and explicit go-ahead, perform provider checks, baseline evaluation, isolated sample extraction/review, separate full entity-card builds, and sequential pipeline evaluations as described below. Retain the current index throughout. Sample indexing is part of Phase 2 and must not precede the review checkpoint.
 
-This update defines the phase boundary; Phase 1 implementation has not started.
+The phase boundary remains unchanged. The Phase 1 implementation and offline tests are now submitted at the review checkpoint; this is not Phase 2 authorization.
 
 `matrix.json` records the four variants, local Ollama digests, isolated output namespaces, and checksums of existing card snapshots/cache and pipeline files. All four requested Ollama tags were present on 2026-12-07. Availability checks used only `/api/tags`.
 
@@ -105,4 +105,4 @@ The placeholder deliberately is not runnable. Exact commands depend on the indep
 
 ## Readiness
 
-Planning and matrix preparation are complete. Phase 1 implementation remains unstarted. Phase 2 is gated on the user's review of the Phase 1 prompt and code changes. Provider smoke checks, sample acceptance, baseline measurements, full builds and evaluations remain unstarted. The current index is retained. No model has been loaded or invoked for this preparation.
+Planning, matrix preparation, and Phase 1 code preparation are complete for review. Phase 2 remains gated on the user's review of the Phase 1 prompt and code changes. Provider smoke checks, sample acceptance, baseline measurements, full builds and evaluations remain unstarted. The current index is retained. No model has been loaded or invoked for this preparation.

@@ -6,6 +6,7 @@ from app.agent.tools.accounts import _RELATION_WORDS
 from app.agent.tools.search import _scene_points
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
+from app.entity_cards.readers import selected_cards
 from app.retrieval.passages import passage_index
 from app.retrieval.passages import scene_member_rows
 from app.retrieval.search import entity_anchors
@@ -71,10 +72,17 @@ def _coverage_people(state: AgentState, answer: str) -> list[str]:
     The factory answer names the brickworks but not Niedermann; the brickworks card's facts name him. People from a
     place's card come first, because they are the ones the answer is missing; the people already named follow.
     """
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return []
-    data = entity_cards(str(path))
+    if data.get("format") == "entity-claims-v1":
+        anchors = entity_anchors(" ".join([state.question, answer]), data)
+        people = set(anchors)
+        for edge in data["edges"]:
+            if edge["from"] in anchors or edge["to"] in anchors:
+                people.update((edge["from"], edge["to"]))
+        return sorted(data["entities"][eid]["label"] for eid in people
+                      if data["entities"].get(eid, {}).get("class") == "person")[:3]
     rows = [state.evidence[short] for short in state.order[:10] if short in state.evidence]
     match_text = " ".join([state.question, answer])
     text = " ".join([match_text] + [(row.get("text") or "")[:500] for row in rows])

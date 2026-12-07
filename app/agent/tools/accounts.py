@@ -7,6 +7,7 @@ from app.agent.tools.search import _semantic_rows
 from app.context.citations import _passage
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
+from app.entity_cards.readers import selected_cards
 from app.retrieval.entities import display_name
 from app.retrieval.entities import resolve_entity
 from app.retrieval.passages import scene_member_rows
@@ -69,6 +70,8 @@ def _pronoun(data: dict[str, Any], key: str) -> str:
 
 def _relation_role(data: dict[str, Any], person: str, other: str) -> str:
     """The word the other person would use for ``person`` in a reveal sentence ('father' for Gottfried/Harriet)."""
+    if data.get("format") == "entity-claims-v1":
+        return ""
     if not person or not other or person == other:
         return ""
     alias = data.get("alias", {})
@@ -105,6 +108,14 @@ def _event_verb(state: AgentState, args: dict[str, Any]) -> str:
 
 def _candidate_others(state: AgentState, person: str, data: dict[str, Any]) -> list[str]:
     """People the cards tie to this person, the strongest relationship first; used when the caller names none."""
+    if data.get("format") == "entity-claims-v1":
+        candidates = []
+        for edge in data["edges"]:
+            if person in (edge["from"], edge["to"]):
+                other = edge["to"] if edge["from"] == person else edge["from"]
+                if data["entities"].get(other, {}).get("class") == "person":
+                    candidates.append(other)
+        return list(dict.fromkeys(candidates))[:1]
     alias = data.get("alias", {})
     cards = {card["key"]: card for card in data.get("cards", [])}
     if person not in cards:
@@ -173,12 +184,9 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         return {"error": "person is required"}
     event = _event_verb(state, args)
     other_name = str(args.get("other_person") or "").strip()
-    data: dict[str, Any] = {}
-    path = entity_cards_path(state.collection, state.config)
-    if path.exists():
-        data = entity_cards(str(path))
+    data = selected_cards(state.collection, state.config) or {}
     person_key = resolve_entity(data, person_name) if data else None
-    person = display_name(person_key) if person_key else person_name
+    person = data["entities"][person_key]["label"] if data.get("format") == "entity-claims-v1" and person_key else display_name(person_key) if person_key else person_name
     other_key = ""
     if other_name:
         other_key = (resolve_entity(data, other_name) or "") if data else ""
@@ -187,7 +195,7 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         candidates = _candidate_others(state, person_key, data)
         if candidates:
             other_key = candidates[0]
-    other = display_name(other_key) if other_key else ""
+    other = data.get("entities", {}).get(other_key, {}).get("label") or (display_name(other_key) if other_key else "")
     role = _relation_role(data, person_key or person, other_key or other) if other else ""
     queries = (_true_account_queries(person, other, event, role, _pronoun(data, other_key)) if other else [
         f"{_bare_name(person)} {event}".strip()])

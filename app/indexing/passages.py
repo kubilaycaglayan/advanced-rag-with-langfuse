@@ -233,6 +233,8 @@ def index_identity(config: ResolvedPipelineConfig) -> tuple[str, str, dict[str, 
 
 
 def build_index(config: ResolvedPipelineConfig, qdrant: QdrantClient | None = None, *, explicit_rebuild: bool = False) -> dict[str, Any]:
+    if config.entity_index:
+        raise RuntimeError("selected entity artifacts are read-only; use the explicit entity-only build command")
     qdrant = qdrant or QdrantClient(url=os.getenv("QDRANT_URL", "http://127.0.0.1:6333"), timeout=30)
     result = _build_passage_index(config, qdrant, explicit_rebuild=explicit_rebuild)
     encoder = SentenceTransformer(config.embedding_model.name, device="cpu", revision=config.embedding_model.revision)
@@ -311,6 +313,14 @@ def validate_index(collection: str, config: ResolvedPipelineConfig, qdrant: Qdra
         raise RuntimeError(f"index point count mismatch: expected={row['expected_point_count']} actual={count}")
     if not qdrant.collection_exists(scene_collection(collection, config)):
         raise RuntimeError(f"scene search is on but the scene index for {collection!r} is not built")
-    if not entity_cards_path(collection, config).exists():
+    if config.entity_index:
+        from app.entity_cards.artifacts import load_artifact, verify_sources
+        from app.entity_cards.validation import source_inventory
+        from app.indexing.scenes import passages_in_order
+        artifact, data = load_artifact(config.entity_index, collection=collection)
+        if config.entity_index_checksum and artifact["manifest_checksum"] != config.entity_index_checksum:
+            raise RuntimeError("entity artifact changed after pipeline resolution")
+        verify_sources(data, source_inventory(passages_in_order(qdrant, collection)))
+    elif not entity_cards_path(collection, config).exists():
         raise RuntimeError(f"entity cards are on but the entity cards for {collection!r} are not built")
     return row

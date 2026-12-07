@@ -7,6 +7,7 @@ from app.agent.tools.search import _scene_points
 from app.context.citations import _passage
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
+from app.entity_cards.readers import selected_cards
 from app.retrieval.entities import display_name
 from app.retrieval.entities import person_full_name
 from app.retrieval.passages import scene_member_rows
@@ -97,10 +98,16 @@ def _alias_variants(state: AgentState, moment: str) -> list[str]:
     Dialogue and interior monologue use the nickname even when the question uses the legal name; the scene summary
     follows the passage, so the nickname is often the word that finds the scene.
     """
-    path = entity_cards_path(state.collection, state.config)
-    if not path.exists():
+    data = selected_cards(state.collection, state.config)
+    if data is None:
         return []
-    data = entity_cards(str(path))
+    if data.get("format") == "entity-claims-v1":
+        variants = []
+        for key in entity_anchors(moment, data):
+            for name in data["data"]["names"]:
+                if name["eligible_for_resolution"] and name["reference"] == key and name["usage"] in {"alias", "nickname", "handle"}:
+                    variants.append(name["text"])
+        return list(dict.fromkeys(variants))
     cards = {card["key"]: card for card in data.get("cards", [])}
     alias = data.get("alias", {})
     variants = []

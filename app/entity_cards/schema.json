@@ -1,0 +1,422 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:millennium:entity-claims-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "entity-claims-v1"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "class": {
+            "enum": [
+              "person",
+              "organization",
+              "place",
+              "object",
+              "event",
+              "publication",
+              "unknown"
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/span"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "class",
+          "mentions"
+        ]
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "surface": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "surface",
+          "entity",
+          "reason"
+        ]
+      }
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "usage": {
+            "enum": [
+              "full_name",
+              "given_name",
+              "surname",
+              "alias",
+              "nickname",
+              "handle",
+              "unknown"
+            ]
+          },
+          "support": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/span"
+            }
+          },
+          "claim_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "reference",
+          "text",
+          "usage",
+          "support",
+          "claim_id"
+        ]
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "property",
+              "relationship"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "predicate": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "object": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "property": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "start": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  },
+                  "end": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  },
+                  "certainty": {
+                    "enum": [
+                      "explicit",
+                      "inferred",
+                      "uncertain",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "start",
+                  "end",
+                  "certainty"
+                ]
+              }
+            ]
+          },
+          "modality": {
+            "enum": [
+              "asserted",
+              "possible",
+              "probable",
+              "conditional",
+              "unknown"
+            ]
+          },
+          "negated": {
+            "type": "boolean"
+          },
+          "attribution": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "enum": [
+                  "narration",
+                  "dialogue",
+                  "belief",
+                  "allegation",
+                  "document",
+                  "unknown"
+                ]
+              },
+              "asserted_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "apparent_author": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "established_author": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "forgery": {
+                "enum": [
+                  "not_applicable",
+                  "unknown",
+                  "suspected",
+                  "established"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "asserted_by",
+              "apparent_author",
+              "established_author",
+              "forgery"
+            ]
+          },
+          "support_assessment": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "enum": [
+                  "supported",
+                  "uncertain",
+                  "unsupported"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "status",
+              "reason"
+            ]
+          },
+          "support": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/span"
+            }
+          },
+          "context_passage_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "topics": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "Identity",
+                "Skills",
+                "Work",
+                "Relationships",
+                "Places",
+                "Possessions",
+                "Events",
+                "Other",
+                "People",
+                "Ownership",
+                "Publications",
+                "Locations",
+                "Organizations",
+                "Participants",
+                "Time"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "predicate",
+          "object",
+          "property",
+          "value",
+          "unit",
+          "time",
+          "modality",
+          "negated",
+          "attribution",
+          "support_assessment",
+          "support",
+          "context_passage_ids",
+          "topics"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "complete",
+    "entities",
+    "references",
+    "names",
+    "claims"
+  ],
+  "$defs": {
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "passage_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "passage_id",
+        "source_id",
+        "quote",
+        "start",
+        "end"
+      ]
+    }
+  }
+}
