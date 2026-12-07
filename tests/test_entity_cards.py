@@ -394,3 +394,15 @@ def test_unknown_qualification_is_not_replaced_with_narration(scenario):
     claim=accepted(scenario)['claims'][0]
     assert claim['attribution']['mode']=='unknown' and claim['attribution']['asserted_by'] is None
     assert 'Unknown attribution' in merge_windows([accepted(scenario)])['claims'][0]['qualification']
+
+
+def test_resolved_entity_accepts_explicit_null_reason(scenario):
+    scenario[1]['entities'][0]['unresolved'] = None
+    assert accepted(scenario)['entities'][0]['label'] == scenario[1]['entities'][0]['name']
+
+
+@pytest.mark.parametrize('reason', ['none', 'null', 'unknown', 'N/A'])
+def test_placeholder_unresolved_reason_requires_retry(scenario, reason):
+    scenario[1]['entities'][0]['unresolved'] = reason
+    with pytest.raises(IncompleteWindow):
+        accepted(scenario)
