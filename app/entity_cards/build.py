@@ -56,8 +56,8 @@ def windows_from_sources(sources):
     return [{str(p.id): sources[str(p.id)] for p in window} for window in scene_windows(points, 6, 6)]
 
 
-def request_reservation(window, model='', known=None):
-    return len(canonical_json(extraction_request(model, window, known)).encode()) + GENERATION['num_predict'] + 1024
+def request_reservation(window, model='', known=None, retry_error=None):
+    return len(canonical_json(extraction_request(model, window, known, retry_error)).encode()) + GENERATION['num_predict'] + 1024
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                     continue
                 result, last_error = None, None
                 for attempt in range(ledger['attempts'].get(wid, 0)+1, 4):
-                    reserved = request_reservation(window, model['name'], known)
+                    reserved = request_reservation(window, model['name'], known, last_error)
                     remaining = limits.seconds - ledger['seconds'] - (time.monotonic()-started)
                     storage = sum(p.stat().st_size for p in directory.iterdir() if p.is_file())
                     if reserved > GENERATION['num_ctx']:
@@ -125,9 +125,9 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                     ledger['tokens'] += reserved
                     ledger['attempts'][wid] = attempt
                     atomic_json(ledger_path, ledger)
-                    append(directory/'raw.jsonl', {'window_id': wid, 'attempt': attempt, 'status': 'dispatched', 'known_entities': known})
+                    append(directory/'raw.jsonl', {'window_id': wid, 'attempt': attempt, 'status': 'dispatched', 'known_entities': known, 'retry_error': last_error})
                     try:
-                        response = provider.extract(window, known, timeout=min(900, max(1, remaining)))
+                        response = provider.extract(window, known, timeout=min(900, max(1, remaining)), retry_error=last_error)
                         append(directory/'raw.jsonl', {'window_id': wid, 'attempt': attempt, 'response': response})
                         if not isinstance(response, dict) or response.get('done') is not True or response.get('done_reason') not in ('stop', None):
                             raise IncompleteWindow('incomplete/truncated provider output')

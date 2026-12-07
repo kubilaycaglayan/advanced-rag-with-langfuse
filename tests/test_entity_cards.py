@@ -237,7 +237,7 @@ def test_tools_use_actual_evidence_not_fact_text_reconstruction(scenario):
 class FakeProvider:
     def __init__(self,response):self.response=response;self.calls=0
     def check_identity(self):pass
-    def extract(self,sources,known=None,timeout=None):
+    def extract(self,sources,known=None,timeout=None,retry_error=None):
         self.calls+=1
         return {'done':True,'done_reason':'stop','message':{'content':json.dumps(self.response)},'prompt_eval_count':1000,'eval_count':1000}
 

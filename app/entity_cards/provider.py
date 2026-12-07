@@ -5,8 +5,11 @@ from app.entity_cards.contract import GENERATION, effective_prompt, schema
 from app.identity import canonical_json
 
 
-def extraction_request(model, sources, known=None):
+def extraction_request(model, sources, known=None, retry_error=None):
     body = {'passages': {f'p{i+1}': row['text'] for i, row in enumerate(sources.values())}}
+    if retry_error:
+        body['retry_instruction'] = ('The previous extraction failed validation: ' + retry_error[:300] +
+                                     '. Extract the entire window again. Supply all required paired fields; omit irrelevant optional fields.')
     if known:
         body['known_entities'] = {key: {field: value for field, value in row.items() if field != 'entity_id'} for key, row in known.items()}
     return {'model': model, 'stream': False, 'think': False, 'format': schema(), 'options': GENERATION,
@@ -29,8 +32,8 @@ class OllamaExtractor:
         if installed.get(self.model) != self.digest:
             raise ProviderConfigurationError('model missing or installed digest changed')
 
-    def extract(self, sources, known=None, timeout=900):
-        response = requests.post(self.base_url + '/api/chat', json=extraction_request(self.model, sources, known), timeout=(10, timeout))
+    def extract(self, sources, known=None, timeout=900, retry_error=None):
+        response = requests.post(self.base_url + '/api/chat', json=extraction_request(self.model, sources, known, retry_error), timeout=(10, timeout))
         if response.status_code in (400, 401, 403, 404, 422):
             raise ProviderConfigurationError(f'Ollama configuration error {response.status_code}: {response.text}')
         response.raise_for_status()

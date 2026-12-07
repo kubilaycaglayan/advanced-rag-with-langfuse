@@ -56,6 +56,9 @@ are never recovered by matching claim text. Partial invalid support cannot silen
 support: the claim remains rejected for inspection. `complete=true` means every supplied passage was processed, even if records are uncertain.
 `complete=false` means extraction actually stopped unfinished. Complete/empty responses are explicit;
 malformed, truncated, duplicate-key or dangling-ID output fails the window and receives bounded retries.
+A retry includes a bounded validation error and re-extracts the whole window in the same extraction
+call path; it does not repair records in code or invoke a separate verifier. Feedback is included
+in request budgeting and retained in the raw dispatch log.
 
 ## Cross-window identity
 
