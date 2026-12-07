@@ -25,7 +25,7 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
     data = selected_cards(state.collection, state.config)
     if data is None:
         return {"error": "entity cards are not built for this collection"}
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_connections
         return tool_connections(state, args, data)
     first, second = resolve_entity(data, first_name), resolve_entity(data, second_name)
@@ -56,7 +56,7 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
     data = selected_cards(state.collection, state.config)
     if data is None:
         return {"error": "entity cards are not built for this collection"}
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_card
         return tool_card(state, args, data)
     key = resolve_entity(data, name)

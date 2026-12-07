@@ -1,11 +1,8 @@
-"""Deterministic structure and source integrity, NOT semantic verification."""
-from __future__ import annotations
-
-from jsonschema import Draft202012Validator
-import math
+"""Validate source integrity, not meaning. Durable IDs and offsets belong to code."""
 import json
-
-from app.entity_cards.contract import SCHEMA_VERSION, digest, schema, stable_id
+import math
+from jsonschema import Draft202012Validator
+from app.entity_cards.contract import digest, schema, stable_id
 
 
 class IncompleteWindow(ValueError):
@@ -17,141 +14,123 @@ def parse_response(text):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise IncompleteWindow("duplicate JSON object key: " + key)
+                raise IncompleteWindow('duplicate JSON key: ' + key)
             result[key] = value
         return result
-    def reject_constant(value):
-        raise IncompleteWindow("non-finite JSON number: " + value)
-    return json.loads(text, object_pairs_hook=unique, parse_constant=reject_constant)
+    def nonfinite(value):
+        raise IncompleteWindow('non-finite JSON number: ' + value)
+    return json.loads(text, object_pairs_hook=unique, parse_constant=nonfinite)
 
 
 def source_inventory(passages):
-    """Freeze source text and existing boundary metadata without changing passage indexes."""
     result = {}
     for passage in passages:
-        row = dict(passage.payload) | {"id": str(passage.id)} if hasattr(passage, "payload") else dict(passage)
-        text = row["text"]
-        if not isinstance(text, str) or not text:
-            raise ValueError("empty source text")
-        row["id"] = str(row["id"])
-        row["text_checksum"] = digest(text)
-        # Existing immutable IDs are retained; text checksums detect mutable payloads.
-        row["source_id"] = row.get("source_id") or stable_id("source", {"id": row["id"], "text": text})
-        if not row["id"] or not isinstance(row["source_id"], str) or not row["source_id"]:
-            raise ValueError("nonempty string source and passage IDs required")
-        if row["id"] in result:
-            raise ValueError("duplicate passage ID")
-        result[row["id"]] = row
+        row = dict(passage.payload) | {'id': str(passage.id)} if hasattr(passage, 'payload') else dict(passage)
+        if not isinstance(row.get('text'), str) or not row['text']:
+            raise ValueError('empty source text')
+        row['id'] = str(row['id'])
+        row['text_checksum'] = digest(row['text'])
+        row['source_id'] = row.get('source_id') or stable_id('source', {'id': row['id'], 'text': row['text']})
+        if not row['id'] or not isinstance(row['source_id'], str) or row['id'] in result:
+            raise ValueError('invalid or duplicate source ID')
+        result[row['id']] = row
     return result
 
 
-def validate_span(span, sources):
-    row = sources.get(span["passage_id"])
-    if row is None:
-        return "unknown passage_id"
-    if span["source_id"] != row["source_id"]:
-        return "source_id mismatch"
-    start, end = span["start"], span["end"]
-    if not 0 <= start < end <= len(row["text"]):
-        return "offset out of range"
-    if row["text"][start:end] != span["quote"]:
-        return "quotation mismatch"
-    return None
-
-
-def validate_window(payload, sources, window_id):
-    errors = sorted(Draft202012Validator(schema()).iter_errors(payload), key=lambda error: str(error.path))
+def validate_window(payload, sources, window_id, known=None):
+    errors = list(Draft202012Validator(schema()).iter_errors(payload))
     if errors:
-        raise IncompleteWindow("schema: " + "; ".join(f"{list(e.path)}: {e.message}" for e in errors[:10]))
-    if payload["schema_version"] != SCHEMA_VERSION or not payload["complete"]:
-        raise IncompleteWindow("extraction marked incomplete")
-    for key in ("entities", "references", "claims"):
-        ids = [row["id"] for row in payload[key]]
-        if len(ids) != len(set(ids)):
-            raise IncompleteWindow(f"duplicate local IDs in {key}")
-    entities = {row["id"]: row for row in payload["entities"]}
-    references = {row["id"]: row for row in payload["references"]}
-    for ref in references.values():
-        if ref["entity"] is not None and ref["entity"] not in entities:
-            raise IncompleteWindow("dangling entity reference")
-        if ref["entity"] is None and ref["reason"] is None:
-            raise IncompleteWindow("unresolved reference requires reason")
-    for claim in payload["claims"]:
-        if type(claim["value"]) in (int, float) and not math.isfinite(claim["value"]):
-            raise IncompleteWindow("claim value must be finite")
-        attr = claim["attribution"]
-        used = [claim["subject"], claim["object"], attr["asserted_by"], attr["apparent_author"], attr["established_author"]]
-        if any(ref is not None and ref not in references for ref in used):
-            raise IncompleteWindow("dangling claim reference")
-        if (claim["kind"] == "property") != (claim["object"] is None):
-            raise IncompleteWindow("properties require null object; relationships require reference object")
-        if any(member not in sources for member in claim["context_passage_ids"]):
-            raise IncompleteWindow("unknown context passage ID")
-    claim_map = {c["id"]: c for c in payload["claims"]}
-    for name in payload["names"]:
-        if name["reference"] not in references:
-            raise IncompleteWindow("dangling name reference")
-        linked = claim_map.get(name["claim_id"])
-        if name["claim_id"] is not None and linked is None:
-            raise IncompleteWindow("dangling name claim")
-        if name["usage"] in {"alias", "nickname", "handle"}:
-            expected = {"alias": "adopted_alias", "nickname": "nickname", "handle": "handle"}[name["usage"]]
-            if linked is None or linked["kind"] != "property" or linked["property"] != expected or linked["value"] != name["text"] or linked["subject"] != name["reference"]:
-                raise IncompleteWindow("adopted name requires a matching qualified property claim")
-
-    invalid = []
-    evidence = {}
+        raise IncompleteWindow('schema: ' + errors[0].message)
+    if not payload['complete']:
+        raise IncompleteWindow('extraction marked incomplete')
+    local = {e['id']: e for e in payload['entities']}
+    if len(local) != len(payload['entities']):
+        raise IncompleteWindow('duplicate entity IDs')
+    known = known or {}
+    labels = {f'p{i+1}': row for i, row in enumerate(sources.values())}
+    invalid, evidence = [], {}
 
     def spans(items, owner):
-        accepted = []
-        for span in items:
-            error = validate_span(span, sources)
+        ids = []
+        for item in items:
+            source = labels.get(item['passage'])
+            quote = item['quote']
+            error, start = None, -1
+            if source is None:
+                error = 'unknown passage label'
+            else:
+                start = source['text'].find(quote)
+                if start < 0:
+                    error = 'quotation mismatch'
+                elif source['text'].find(quote, start+1) >= 0:
+                    error = 'ambiguous quotation; need a longer unique quote'
             if error:
-                invalid.append({"window_id": window_id, "owner": owner, "span": span, "error": error})
+                invalid.append({'window_id': window_id, 'owner': owner, 'span': item, 'error': error})
                 continue
-            eid = stable_id("evidence", span)
-            evidence[eid] = {"id": eid, **span, "validation": "source_valid", "manual_review": "unreviewed", "extraction_windows": [window_id]}
-            accepted.append(eid)
-        return sorted(set(accepted))
+            span = {'passage_id': source['id'], 'source_id': source['source_id'], 'quote': quote,
+                    'start': start, 'end': start+len(quote)}
+            eid = stable_id('evidence', span)
+            evidence[eid] = dict(id=eid, **span, validation='source_valid', manual_review='unreviewed', extraction_windows=[window_id])
+            ids.append(eid)
+        return list(dict.fromkeys(ids))
 
-    entity_map = {}
-    accepted_entities = []
-    for local, entity in entities.items():
-        ids = spans(entity["mentions"], local)
-        if not ids:
-            continue
-        # Source anchor, not label: display renames cannot break identity.
-        anchor = min((evidence[eid]["source_id"], evidence[eid]["start"], evidence[eid]["end"]) for eid in ids)
-        entity_id = stable_id("entity", {"anchor": anchor, "class": entity["class"]})
-        entity_map[local] = entity_id
-        accepted_entities.append({"id": entity_id, "label": entity["label"], "class": entity["class"], "mention_evidence": ids})
-    accepted_refs = []
-    ref_map = {}
-    for local, ref in references.items():
-        rid = stable_id("reference", {"window": window_id, "local": local})
-        entity_id = entity_map.get(ref["entity"])
-        ref_map[local] = entity_id or rid
-        accepted_refs.append({**ref, "id": rid, "entity": entity_id,
-                              "reason": ref["reason"] if entity_id else ref["reason"] or "entity mention failed source validation"})
-    claims = []
-    for claim in payload["claims"]:
-        prior_invalid = len(invalid)
-        support = spans(claim["support"], claim["id"])
-        all_support_valid = len(invalid) == prior_invalid
-        attribution = {key: ref_map.get(value, value) if key in {"asserted_by", "apparent_author", "established_author"} else value
-                       for key, value in claim["attribution"].items()}
-        claims.append({**claim, "subject": ref_map[claim["subject"]],
-                       "object": ref_map.get(claim["object"]), "attribution": attribution,
-                       "support": support, "validation": "source_valid" if support and all_support_valid else "partially_invalid" if support else "unverified",
-                       "accepted": bool(support) and all_support_valid and claim["support_assessment"]["status"] != "unsupported",
-                       "manual_review": "unreviewed", "extraction_context": list(sources),
-                       "provenance": [{"window_id": window_id, "local_claim_id": claim["id"]}]})
-    names = []
-    for name in payload["names"]:
-        prior_invalid = len(invalid)
-        support = spans(name["support"], "name:" + name["reference"])
+    entities, references, entity_ids = [], [], {}
+    for key, entity in local.items():
+        support = spans(entity['evidence'], key)
         if support:
-            names.append({**name, "reference": ref_map[name["reference"]], "support": support,
-                          "validation": "source_valid" if len(invalid) == prior_invalid else "partially_invalid"})
-    return {"window_id": window_id, "entities": accepted_entities, "references": accepted_refs, "names": names,
-            "claims": claims, "evidence": list(evidence.values()), "invalid": invalid, "context": list(sources)}
+            first = min((evidence[e]['source_id'], evidence[e]['start'], evidence[e]['end']) for e in support)
+        else:
+            first = (window_id, key)
+        eid = stable_id('entity' if not entity.get('unresolved') and support else 'reference', {'anchor': first, 'type': entity['type']})
+        match = entity.get('match')
+        if match:
+            if match not in known or not entity.get('match_reason'):
+                raise IncompleteWindow('identity match needs a known candidate and reason')
+            candidate = known[match]
+            # A bare name citation is not cross-window identity evidence.
+            contextual = any(evidence[e]['quote'].casefold().strip() not in
+                             {entity['name'].casefold(), candidate['name'].casefold()} for e in support)
+            if support and contextual and not entity.get('unresolved') and candidate['type'] == entity['type']:
+                eid = candidate['entity_id']
+        entity_ids[key] = eid
+        if entity.get('unresolved') or not support:
+            references.append({'id': eid, 'surface': entity['name'], 'entity': None,
+                               'reason': entity.get('unresolved', 'mention failed source validation')})
+        else:
+            entities.append({'id': eid, 'label': entity['name'], 'class': entity['type'], 'mention_evidence': support,
+                             'identity_match': {'candidate': known[match]['entity_id'], 'reason': entity['match_reason']} if match and eid == known[match]['entity_id'] else None})
+
+    claims = []
+    for index, item in enumerate(payload['claims']):
+        used = [item['subject'], item.get('object'), item['attribution'].get('speaker'),
+                item['attribution'].get('apparent_author'), item['attribution'].get('author')]
+        if any(key is not None and key not in local for key in used):
+            raise IncompleteWindow('dangling entity ID')
+        if bool(item.get('relation')) != bool(item.get('object')):
+            raise IncompleteWindow('relationships need relation and object together')
+        if type(item['value']) in (int, float) and not math.isfinite(item['value']):
+            raise IncompleteWindow('non-finite claim value')
+        context = item.get('context', [])
+        if any(key not in labels for key in context):
+            raise IncompleteWindow('unknown context passage')
+        before = len(invalid)
+        support = spans(item['evidence'], f'claim-{index+1}')
+        source_valid = bool(support) and len(invalid) == before
+        attr = item['attribution']
+        attribution = {'mode': attr['mode'], 'asserted_by': entity_ids.get(attr.get('speaker')),
+                       'apparent_author': entity_ids.get(attr.get('apparent_author')),
+                       'established_author': entity_ids.get(attr.get('author')),
+                       'forgery': attr.get('forgery', 'not_applicable')}
+        time = item.get('time')
+        claims.append({'kind': 'relationship' if item.get('relation') else 'property', 'subject': entity_ids[item['subject']],
+                       'predicate': item.get('relation', 'has_property'), 'object': entity_ids.get(item.get('object')),
+                       'property': item['property'], 'value': item['value'], 'unit': item.get('unit'),
+                       'time': {'text': time['text'], 'certainty': 'uncertain' if time.get('uncertain') else 'explicit'} if time else None,
+                       'modality': item.get('modality', 'asserted'), 'negated': item.get('negated', False),
+                       'attribution': attribution, 'support_assessment': {'status': item['assessment'], 'reason': item.get('reason', '')},
+                       'support': support, 'validation': 'source_valid' if source_valid else 'unverified',
+                       'accepted': source_valid and item['assessment'] != 'unsupported', 'manual_review': 'unreviewed',
+                       'context_passage_ids': [labels[key]['id'] for key in context], 'extraction_context': list(sources),
+                       'provenance': [{'window_id': window_id, 'claim_index': index}]})
+    return {'window_id': window_id, 'entities': entities, 'references': references, 'claims': claims,
+            'evidence': list(evidence.values()), 'invalid': invalid, 'context': list(sources)}

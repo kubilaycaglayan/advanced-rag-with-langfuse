@@ -275,7 +275,7 @@ class ArtifactCatalog(Catalog):
     def card(self, key):
         from app.entity_cards.readers import card_payload
         payload = card_payload(self.projected, key)
-        payload["format"] = "entity-claims-v1"
+        payload["format"] = "entity-claims-v2"
         for claim in payload["claims"]:
             claim["support_references"] = self.references(claim["support_passage_ids"])
             claim["context_references"] = self.references(claim["extraction_context_ids"])

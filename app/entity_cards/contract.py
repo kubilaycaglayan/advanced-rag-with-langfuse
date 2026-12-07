@@ -8,10 +8,10 @@ from pathlib import Path
 
 from app.identity import canonical_json
 
-SCHEMA_VERSION = "entity-claims-v1"
-VALIDATION_VERSION = "source-integrity-v1"
-MERGE_VERSION = "qualified-exact-v1"
-VIEW_VERSION = "entity-topics-v1"
+SCHEMA_VERSION = "entity-claims-v2"
+VALIDATION_VERSION = "quote-spans-v2"
+MERGE_VERSION = "qualified-exact-v2"
+VIEW_VERSION = "entity-topics-v2"
 WINDOW_SIZE = 6
 # Shared, provisional limits. Phase 2 must check coverage on all four models.
 GENERATION = {"temperature": 0, "num_ctx": 65536, "num_predict": 12288}
@@ -43,10 +43,10 @@ def effective_prompt():
     """New contract is mandatory, not a legacy profile override fallback."""
     from app.corpus_profiles import load_profile
     profile = load_profile()
-    override = (profile.prompt_overrides or {}).get("entity_claims_v1_system")
+    override = (profile.prompt_overrides or {}).get("entity_claims_v2_system")
     base = Path(__file__).with_name("extraction-system.txt").read_text()
     # Overrides can add corpus guidance but cannot remove the safety contract.
-    return base + ("\nCORPUS GUIDANCE:\n" + override if override else "") + "\nCONFIGURED TOPICS:\n" + canonical_json(TOPICS) + "\nOUTPUT JSON SCHEMA:\n" + canonical_json(schema())
+    return base + ("\nCORPUS GUIDANCE:\n" + override if override else "")
 
 
 def contract_identity():

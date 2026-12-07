@@ -1,7 +1,5 @@
 {
   "format_version": 2,
-  "experiment": "entity-card-model-comparison-v1",
-  "status": "phase_1_prepared_review_pending",
   "corpus": "millennium",
   "pipeline": "v2.19",
   "execution_order": [
@@ -16,36 +14,32 @@
       "provider": "ollama",
       "model": "gemma4:26b",
       "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
-      "availability": "confirmed locally",
-      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/gemma4-26b",
-      "status": "not_started"
+      "availability": "historical observation; check installed digest before running",
+      "status": "v1_smoke_rejected; v2_not_run"
     },
     {
       "id": "qwen3.6-35b",
       "provider": "ollama",
       "model": "qwen3.6:35b",
       "digest": "a7eb95c53bcf96b4bdd008d0fab4a5dac88047d9c1a7a9ab88ed453423fbd87c",
-      "availability": "confirmed locally",
-      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen3.6-35b",
-      "status": "not_started"
+      "availability": "historical observation; check installed digest before running",
+      "status": "not_run"
     },
     {
       "id": "qwen3-8b",
       "provider": "ollama",
       "model": "qwen3:8b",
       "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
-      "availability": "confirmed locally",
-      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen3-8b",
-      "status": "not_started"
+      "availability": "historical observation; check installed digest before running",
+      "status": "not_run"
     },
     {
       "id": "qwen4-35b-a3b",
       "provider": "ollama",
       "model": "qwen4:35b-a3b",
       "digest": "2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd",
-      "availability": "confirmed locally",
-      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen4-35b-a3b",
-      "status": "not_started"
+      "availability": "historical observation; check installed digest before running",
+      "status": "not_run"
     }
   ],
   "protected_files": [
@@ -90,74 +84,6 @@
       "bytes": 6918045
     }
   ],
-  "scope": "entity-card extraction only; keep answering, scenes, passages and embeddings fixed",
-  "dataset": {
-    "name": "set3",
-    "version": null,
-    "item_ids": null,
-    "status": "pin before execution"
-  },
-  "extraction_contract": {
-    "selection": "reviewed replacement prompt and structured schema from docs/entity-cards/plan.md, identical for all four models",
-    "window": 6,
-    "stride": 6,
-    "temperature": 0,
-    "context_length": 65536,
-    "output_tokens": 12288,
-    "thinking": false,
-    "budget_status": "shared provisional limits prepared for review; provider constraints and coverage still require Phase 2 samples"
-  },
-  "execution_enabled": false,
-  "phases": [
-    {
-      "id": 1,
-      "name": "prepare_pipeline",
-      "status": "prepared_for_review",
-      "allowed": [
-        "code_changes",
-        "prompt_and_schema_preparation",
-        "offline_tests",
-        "entity_card_redesign_implementation"
-      ],
-      "exit_deliverables": [
-        "effective_prompt",
-        "schema_and_examples",
-        "code_diff",
-        "configuration_changes",
-        "offline_test_results",
-        "proposed_phase_2_commands",
-        "artifact_selector_contract",
-        "budget_sheet_and_dry_run_estimate",
-        "comparison_protocol"
-      ],
-      "real_inference_allowed": false,
-      "indexing_allowed": false
-    },
-    {
-      "id": 2,
-      "name": "reindex_and_compare",
-      "status": "awaiting_user_review_and_explicit_authorization",
-      "requires": "explicit user authorization after prompt and code review",
-      "steps": [
-        "provider_checks",
-        "baseline_evaluation",
-        "isolated_samples_and_review",
-        "separate_full_indexes",
-        "sequential_pipeline_evaluations"
-      ],
-      "preserve_current_index": true
-    }
-  ],
-  "review_gate": {
-    "required": true,
-    "status": "pending",
-    "scope": [
-      "effective_extraction_prompt",
-      "schema",
-      "code_changes"
-    ],
-    "phase_2_authorized": false
-  },
   "reference_files": [
     {
       "path": "app/prompt_templates.py",
@@ -175,69 +101,7 @@
       "bytes": 142
     }
   ],
-  "reference_files_policy": "Pre-change baseline fingerprints; authorized Phase 1 code/prompt changes are reviewed and versioned, not forbidden. Historical index files remain immutable.",
-  "selection_contract": {
-    "setting": "entity_index",
-    "value": "immutable artifact ID resolved through corpus registry",
-    "omitted": "legacy selection",
-    "missing_or_incompatible": "fail without indexing",
-    "cache_identity": [
-      "artifact_id",
-      "manifest_checksum"
-    ]
-  },
-  "failure_policy": {
-    "max_attempts_per_window": 3,
-    "checkpoint": "validated window under identical build identity",
-    "publish_with_incomplete_windows": false
-  },
-  "sample_policy": {
-    "targeted_windows": 12,
-    "held_out_windows": 12,
-    "expand_for_mandatory_coverage": true,
-    "selection": "deterministic and frozen before inference"
-  },
-  "evaluation_policy": {
-    "answer_repetitions": 3,
-    "card_calls_per_cold_warm_condition": 100,
-    "answer_cache_mode": "bypass",
-    "pipeline": "derived experimental identity if tool contract changes; released v2.19 unchanged"
-  },
-  "budget_policy": {
-    "unlimited_default": false,
-    "numeric_limits": "prepare for Phase 1 review; calibrate full build limits from Phase 2 samples",
-    "unknown_prices": "explicit; enforce token/request caps",
-    "include": [
-      "extraction",
-      "retries",
-      "answering",
-      "evaluation"
-    ]
-  },
-  "verification_policy": {
-    "mode": "single_extraction_call_with_deterministic_validation_and_manual_sample_review",
-    "separate_model_verifier": false,
-    "model_adjudication": false,
-    "deterministic_checks": [
-      "schema",
-      "source_ids",
-      "quotation_matches",
-      "offsets"
-    ],
-    "semantic_assessment": "extraction response; quality evaluated against manually reviewed frozen sample",
-    "statuses": "separate deterministic validation, extraction-assessed support and manual review"
-  },
-  "phase_1_review": {
-    "status": "pending",
-    "prompt": "docs/entity-cards/review/effective-prompt.txt",
-    "schema": "app/entity_cards/schema.json",
-    "examples": "docs/entity-cards/review/schema-examples.json",
-    "handoff": "docs/entity-cards/phase-1-review.md",
-    "budget": "docs/entity-cards/review/budget-sheet.json",
-    "dry_run": "docs/entity-cards/review/dry-run-estimate.json",
-    "tests": "tests/test_entity_cards_v1.py",
-    "inference_performed": false,
-    "sample_accepted": false,
-    "full_index_ready": false
-  }
+  "status": "v2_refactor_for_review_no_new_inference",
+  "scope": "Entity-card extraction only; same reviewed prompt/schema/code across models. Existing passages/scenes/embeddings and legacy snapshots stay unchanged.",
+  "execution_enabled": false
 }

@@ -182,7 +182,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         artifact = resolve_artifact(config.entity_index, collection=expected_collection, corpus_checksum=source_checksum)
         config = replace(config, entity_index_checksum=artifact["manifest_checksum"])
         entity_identity = {"entity_index": config.entity_index, "entity_index_checksum": config.entity_index_checksum,
-                           "entity_contract": "entity-card-view-v1"}
+                           "entity_contract": "entity-card-view-v2"}
     released_fingerprint = catalog.releases[version]
     digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": released_fingerprint,
                                             "overrides": overrides, **entity_identity}).encode()).hexdigest()[:8]

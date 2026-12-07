@@ -70,7 +70,7 @@ def _pronoun(data: dict[str, Any], key: str) -> str:
 
 def _relation_role(data: dict[str, Any], person: str, other: str) -> str:
     """The word the other person would use for ``person`` in a reveal sentence ('father' for Gottfried/Harriet)."""
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         return ""
     if not person or not other or person == other:
         return ""
@@ -108,7 +108,7 @@ def _event_verb(state: AgentState, args: dict[str, Any]) -> str:
 
 def _candidate_others(state: AgentState, person: str, data: dict[str, Any]) -> list[str]:
     """People the cards tie to this person, the strongest relationship first; used when the caller names none."""
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         candidates = []
         for edge in data["edges"]:
             if person in (edge["from"], edge["to"]):
@@ -186,7 +186,7 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     other_name = str(args.get("other_person") or "").strip()
     data = selected_cards(state.collection, state.config) or {}
     person_key = resolve_entity(data, person_name) if data else None
-    person = data["entities"][person_key]["label"] if data.get("format") == "entity-claims-v1" and person_key else display_name(person_key) if person_key else person_name
+    person = data["entities"][person_key]["label"] if data.get("format") == "entity-claims-v2" and person_key else display_name(person_key) if person_key else person_name
     other_key = ""
     if other_name:
         other_key = (resolve_entity(data, other_name) or "") if data else ""

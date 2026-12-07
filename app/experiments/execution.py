@@ -63,26 +63,15 @@ def _get(obj: Any, key: str, default: Any = None) -> Any:
     return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
 
 
-def execute_execution(execution_id: str, *, isolated_payload=None, output_root=None) -> dict[str, Any]:
-    if isolated_payload is None:
-        row = get_execution(execution_id)
-        if row is None:
-            raise KeyError(execution_id)
-        payload = json.loads(row["payload_json"])
-        execution_dir = corpus_data_dir() / "executions" / execution_id
-        persist_execution = update_execution
-    else:
-        if not isolated_payload.get("entity_comparison") or output_root is None:
-            raise ValueError("isolated execution requires a frozen comparison and output directory")
-        from pathlib import Path
-        from app.entity_cards.build import atomic_json
-        payload = isolated_payload
-        execution_dir = Path(output_root) / execution_id
-        def persist_execution(_execution_id, **state):
-            atomic_json(execution_dir / "state.json", state)
+def execute_execution(execution_id: str) -> dict[str, Any]:
+    row = get_execution(execution_id)
+    if row is None:
+        raise KeyError(execution_id)
+    payload = json.loads(row["payload_json"])
+    execution_dir = corpus_data_dir() / "executions" / execution_id
     execution_dir.mkdir(parents=True, exist_ok=True)
     (execution_dir / "request.json").write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
-    persist_execution(execution_id, status="running", started=True)
+    update_execution(execution_id, status="running", started=True)
     client: Langfuse | None = None
     client_cleanup_attempted = False
     try:
@@ -110,32 +99,29 @@ def execute_execution(execution_id: str, *, isolated_payload=None, output_root=N
             missing = sorted(set(requested_ids) - {item.id for item in all_items})
             if missing:
                 raise ValueError(f"item_ids are not present in pinned dataset version: {missing}")
-            by_id = {item.id: item for item in all_items}
-            items = [by_id[item_id] for item_id in requested_ids]
+            items = [item for item in all_items if item.id in set(requested_ids)]
         else:
             items = all_items
         if not items:
             raise ValueError("dataset snapshot contains no selected items")
 
-        if payload.get("entity_comparison"):
-            from app.entity_cards.preflight import comparison_preflight
-            index = comparison_preflight(resolved, payload["entity_comparison"], snapshot, managed_evaluators)
-        elif config.entity_index:
-            from app.entity_cards.preflight import selected_index_preflight
-            index = selected_index_preflight(resolved)
+        if config.entity_index:
+            # Selection is read-only: never build scenes/passages while evaluating a card artifact.
+            from app.indexing.passages import validate_index
+            validate_index(resolved.index["collection"], config)
+            index = {"collection": resolved.index["collection"], "entity_index": config.entity_index,
+                     "entity_index_checksum": config.entity_index_checksum, "already_indexed": True}
         else:
             index = build_index(config)
         collection = index["collection"]
         if collection != resolved.index["collection"]:
             raise ValueError(f"{resolved.version}: built collection differs from pinned collection")
         pipeline_manifest, evaluator_manifest, corpus_checksum = _fingerprints(config, managed_evaluators, correctness_name, resolved)
-        if payload.get("entity_comparison") and evaluator_manifest["evaluator_id"] != payload["entity_comparison"]["evaluator_id"]:
-            raise ValueError("frozen comparison evaluator identity/model digest changed")
         # Include the selected frozen snapshot and exact corpus content in each execution manifest.
         variant = re.sub(r"[^A-Za-z0-9._-]+", "-", payload.get("variant_label", resolved.version)).strip("-")[:50] or "run"
         run_name = f"{variant}-{execution_id}"
         corpus_title = corpus_config().title
-        execution_dir.mkdir(parents=True, exist_ok=True)
+        (corpus_data_dir() / "executions" / execution_id).mkdir(parents=True, exist_ok=True)
         manifest = {"execution_id": execution_id, "variant_label": variant, "dataset_snapshot": snapshot,
                     "pipeline": pipeline_manifest, "evaluator": evaluator_manifest,
                     "prompts": {},
@@ -143,8 +129,6 @@ def execute_execution(execution_id: str, *, isolated_payload=None, output_root=N
                     "selected_item_ids": [item.id for item in items],
                     "answer_cache": {"mode": cache_mode, "layers": list(cache_layers)},
                     "retry_of_execution_id": payload.get("retry_of_execution_id")}
-        if payload.get("entity_comparison"):
-            manifest["entity_comparison"] = payload["entity_comparison"]
         manifest_path = execution_dir / "manifest.json"
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
 
@@ -365,7 +349,7 @@ def execute_execution(execution_id: str, *, isolated_payload=None, output_root=N
         if (payload_result["evaluation_failure_count"] or payload_result["telemetry_failure_count"]) and payload_result["status"] == "completed":
             payload_result["status"] = "partial"
             artifact_path.write_text(json.dumps(payload_result, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
-        persist_execution(execution_id, status=payload_result["status"], result=payload_result, finished=True)
+        update_execution(execution_id, status=payload_result["status"], result=payload_result, finished=True)
         return payload_result
     except Exception as exc:
         if client is not None and not client_cleanup_attempted:
@@ -375,7 +359,7 @@ def execute_execution(execution_id: str, *, isolated_payload=None, output_root=N
         if "resolved" in locals():
             failure.update(resolved.version_fields)
         (execution_dir / "results.json").write_text(json.dumps(failure, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
-        persist_execution(execution_id, status="failed", result=failure, error=failure["error"], finished=True)
+        update_execution(execution_id, status="failed", result=failure, error=failure["error"], finished=True)
         return failure
     finally:
         if client is not None and not client_cleanup_attempted:

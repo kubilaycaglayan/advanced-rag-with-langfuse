@@ -1,174 +1,82 @@
-# Entity claims v1: implementation contract
+# Entity-card extraction contract (v2)
 
-Status: Phase 1 review candidate, not an accepted corpus index. Canonical machine schema:
-[`app/entity_cards/schema.json`](../../app/entity_cards/schema.json).
-Complete model-local examples and their immutable synthetic sources:
-[`review/schema-examples.json`](review/schema-examples.json).
-The exact effective Millennium prompt, including configured topics and JSON schema, is
-[`review/effective-prompt.txt`](review/effective-prompt.txt).
+The [plan](plan.md) is the scope. The model returns **entities and claims**, not the stored index.
+The machine schema lives in `app/entity_cards/schema.json`; the effective prompt can be printed
+with `python -m app.entity_cards contract` (no inference).
 
-## Versions and separation
+## Small model response
 
-| Contract | Version |
-|---|---|
-| Extraction schema | `entity-claims-v1` |
-| Deterministic source integrity | `source-integrity-v1` |
-| Qualified exact merging | `qualified-exact-v1` |
-| Precomputed topic views | `entity-topics-v1` |
-| Answering projection | `entity-card-view-v1` |
+```json
+{
+  "complete": true,
+  "entities": [
+    {"id":"e1","name":"Erika","type":"person","evidence":[{"passage":"p6","quote":"Erika hasn’t completely left Millennium"}]},
+    {"id":"e2","name":"Millennium","type":"organization","evidence":[{"passage":"p6","quote":"Millennium"}]},
+    {"id":"e3","name":"Malm","type":"person","evidence":[{"passage":"p6","quote":"Malm said"}]}
+  ],
+  "claims": [
+    {"subject":"e1","relation":"shareholder_of","object":"e2",
+     "property":"ownership_share","value":30,"unit":"percent",
+     "attribution":{"mode":"dialogue","speaker":"e3"},"assessment":"supported",
+     "evidence":[{"passage":"p6","quote":"She owns 30 percent"}]}
+  ]
+}
+```
 
-Schema, effective prompt, taxonomy, generation controls, source/window contents, exact model
-digest, identity decisions, and implementation fingerprints participate in build identity.
-The replacement prompt is **not** substituted into the legacy prompt key: retained snapshots
-keep their original paths and hashes. Legacy snapshots are now read-only; attempting to build
-one under the obsolete schema fails with the explicit new CLI instruction.
+This illustrates structure, not a reviewed corpus extraction. Supporting referent context may
+need a longer quote or additional passage. Short labels p1–p6 map to immutable source IDs in code.
+All claim endpoints/speakers/authors use the SAME entity IDs. No r-ID layer or separate name records.
 
-## Model output
+## Fields and defaults
 
-Every object rejects unknown fields. Required fields must be present; `null` is not omission.
-The model assigns only window-local IDs. Code rejects duplicate/dangling IDs, duplicate JSON
-object keys, non-finite numbers, invalid discriminators and incomplete output.
+* **Entities:** required `id`, `name`, `type`, `evidence`. Types are person, organization, place,
+  object, event, publication, unknown. For an ambiguous referent add `unresolved: "reason"`;
+  it is retained as an unresolved mention, not a guessed card.
+* **Claims:** required `subject`, `property`, `value`, `attribution`, `assessment`, `evidence`.
+  Add `relation` **and** `object` for a relationship. Omit both for a direct property.
+* **Optional qualifications:** `unit`; `time: {text, uncertain?}`; `modality` (asserted, possible,
+  probable, conditional, unknown); `negated`; `context` (additional p-labels); `reason`.
+  Omission means no qualification stated, asserted modality and non-negated. A null value means
+  unknown, not zero/false. Time text is retained verbatim in equivalence keys; no invented dates.
+* **Attribution:** mode is required: narration, dialogue, belief, allegation, document, unknown.
+  Optional `speaker`, `apparent_author`, `author` (established author), and `forgery`
+  (unknown/suspected/established). Missing party/authorship stays unknown, never narrator endorsement.
+* **Assessment:** supported, uncertain or unsupported, from this extraction call. Uncertain claims
+  remain qualified; unsupported claims are excluded from accepted facts. It is not independent verification.
+* **Names:** use ordinary property claims: given_name, surname, adopted_alias, nickname, handle.
+  They carry the same attribution/evidence as any other claim. First-name address is not an alias.
+* **Evidence:** passage label plus exact quote. Code finds a unique occurrence and calculates
+  Unicode-code-point offsets (end exclusive). Missing or ambiguous quotes remain invalid; there is
+  no fuzzy matching, whitespace normalization or semantic repair. Raw output and invalid citations are retained.
 
-| Field | Type and meaning |
-|---|---|
-| `schema_version` | Constant `entity-claims-v1` |
-| `complete` | Boolean. False, missing, malformed or provider-truncated output is not empty success |
-| `entities` | Array of distinguishable referents: local `id`, display `label`, `class`, nonempty exact `mentions` spans |
-| `references` | Array of local `id`, source `surface`, local entity ID or null, and `reason` or null. An unresolved reference requires a reason |
-| `names` | Name records: reference ID, exact name text, usage, supporting spans and `claim_id` |
-| `claims` | Atomic direct-property or relationship records, below |
+Code separately stores all extraction-window IDs, source-validation status, model assessment,
+manual review (`unreviewed` until actually reviewed), provenance and stable IDs. Direct source links
+are never recovered by matching claim text. Partial invalid support cannot silently become sufficient
+support: the claim remains rejected for inspection. Complete/empty responses are explicit;
+malformed, truncated, duplicate-key or dangling-ID output fails the window and receives bounded retries.
 
-Entity classes are exactly `person`, `organization`, `place`, `object`, `event`, `publication`,
-`unknown`. Alias, nickname and false identity are **not** entity classes. An unresolved mention
-is a reference, not an invented entity. There is no global name-frequency identity rule.
+## Cross-window identity
 
-Name usage is `full_name`, `given_name`, `surname`, `alias`, `nickname`, `handle`, or `unknown`.
-Alias/nickname/handle records must link `claim_id` to a matching direct-property claim
-(`adopted_alias`, `nickname`, `handle`) with the same subject and name value. The claim preserves
-attribution, modality, negation and evidence. Ordinary surface-name records may have null
-`claim_id`. Alleged, uncertain, negated or forged-source adopted names are not lookup aliases.
-Given-name address is searchable as a name form but is **not** shown as an adopted alias.
-Names with no property claim appear as supported name usage under Identity.
+Before each extraction, code may nominate at most 12 known entities using name overlap and prior
+source context. Names only nominate candidates; they never merge cards. The same extraction call
+may return `match: "k1"` and `match_reason` on an entity, with distinguishing context in its evidence.
+Code checks candidate existence, class and valid contextual quotations; a bare name quotation cannot
+establish a match. Otherwise the mention stays separate/unresolved. This is **model-assessed identity**,
+not deterministic proof; false/missed joins must be checked on the reviewed sample.
 
-### Atomic claims
+An optional reviewed old-ID → canonical-ID correction map can repair identity decisions during a
+new build. Corrections re-key claims/relationships and retain redirects; evidence stays linked.
+No global name-frequency join, separate resolver model or adjudication call is used.
 
-All fields below are required:
+## Stored cards and serving
 
-| Field | Type / allowed values / null semantics |
-|---|---|
-| `id` | Nonempty window-local string |
-| `kind` | `property` or `relationship` |
-| `subject` | Reference ID, including unresolved references |
-| `predicate` | Lowercase snake-case string; relationships use a consistent predicate within the window |
-| `object` | Reference ID for relationships; **null for direct properties** |
-| `property` | Lowercase snake-case string, e.g. `ownership_share`, `age`, `language`, `role` |
-| `value` | Finite number, string, boolean, or null when not stated/unknown. Null is not zero or false |
-| `unit` | String or null if unstated/not applicable; no inferred units |
-| `time` | Null if unstated, otherwise `{text, start, end, certainty}` |
-| `modality` | `asserted`, `possible`, `probable`, `conditional`, `unknown` |
-| `negated` | Boolean; never omitted or inferred from a missing claim |
-| `attribution` | Object described below |
-| `support_assessment` | `{status: supported|uncertain|unsupported, reason: nonempty string}`: the extractor's assessment, not a second verifier |
-| `support` | Array of exact claim-support spans; may be empty, but then the claim cannot enter the accepted view |
-| `context_passage_ids` | Distinct input IDs needed for referents or interpretation, not automatically evidence |
-| `topics` | Configured topic names only; code controls final placement |
+Code merges only equivalent qualified claims, accumulating evidence. Contradictions and uncertain
+matches stay separate. It derives name usage, fixed topics (Other for unconfigured properties),
+relationship parents and shared tool/UI payloads. Allegation-only parents retain visible labels;
+negative/speculative/unresolved claims cannot establish positive parents. Employment alone cannot
+establish shareholder status; apparent authorship cannot establish actual authorship.
 
-Time `text` retains the stated temporal scope. `start`/`end` are strings or null: only populate
-normalizations justified by the source; relative or unresolved dates remain in `text`, with
-unknown endpoints left null. No missing end date means “still employed.” `certainty` is
-`explicit`, `inferred`, `uncertain`, or `unknown`. Exact merging retains the complete time
-object, including its text, rather than accidentally erasing a season or relative constraint.
-
-Attribution has `mode` (`narration`, `dialogue`, `belief`, `allegation`, `document`, `unknown`),
-`asserted_by`, `apparent_author`, `established_author` (reference IDs or null), and `forgery`
-(`not_applicable`, `unknown`, `suspected`, `established`). Null party means unknown, not narrator
-endorsement. A document signature is not established authorship. Impersonation connects an
-actor, possibly unresolved, to a victim; it does not add an alias to that victim.
-
-### Source spans
-
-`{passage_id, source_id, quote, start, end}` uses full input IDs and exact immutable text.
-Offsets count Python/Unicode code points, zero-based and end-exclusive, **not UTF-8 bytes or
-JavaScript UTF-16 code units**. Code checks IDs, bounds, and `text[start:end] == quote` without
-whitespace normalization. Multi-passage support is allowed. All window members are separately
-persisted as `extraction_context`; a window member is not evidence merely because the model saw it.
-
-Passing a quotation check proves source integrity only. It does not prove the interpretation,
-referent, attribution or full entailment is correct. These are assessed by the same extraction
-call and evaluated against a human-reviewed corpus sample in Phase 2.
-
-## Accepted, rejected and review statuses
-
-* Schema-invalid/incomplete responses retain raw output and errors and receive at most three
-  attempts total. Exhausted windows block complete publication. Empty, complete, valid JSON is
-  a distinct success.
-* Invalid citations remain inspectable and are excluded from accepted evidence. A claim with
-  any invalid requested supporting span is rejected rather than pretending the remaining spans
-  were independently reassessed as sufficient. `validation` is `source_valid`, `partially_invalid`
-  or `unverified`.
-* `accepted` requires valid support and extraction-assessed `supported` or `uncertain` status.
-  Unsupported/rejected claims remain in the rejected output for coverage review.
-* `manual_review` starts as `unreviewed`. Mock fixtures, source matching, successful builds and
-  sample selection do not constitute human review. Human reviews are separate records tied to
-  immutable artifacts; no human review has been performed on new real model output in Phase 1.
-* Uncertain accepted claims remain visibly uncertain. No serving-time model calls construct views.
-
-## Durable identities and conservative merging
-
-IDs are full SHA-256 namespaced identifiers (`entity_…`, `reference_…`, `claim_…`,
-`relationship_…`, `evidence_…`, `name_…`). Labels and topic placement are not ID inputs.
-
-* Entity IDs use class and the minimum validated source-mention anchor. Identical anchors merge;
-  repeated names alone do not. References unresolved in one window remain window-scoped.
-* Explicit **reviewed source-anchored redirects** may join entity IDs across windows. The input
-  mapping is part of the build contract. Cycles and joins of conflicting classes fail.
-* Claims merge by exact structured subject, predicate/target, property/value/unit, complete time,
-  modality, negation, attribution/authorship and extraction-support status. Numeric `30.0` and
-  `30`, and the units `%`/`percentage`/`percent`, normalize exactly. No embeddings or model
-  adjudication merge uncertain meanings. Evidence and extraction provenance accumulate.
-* Entity corrections re-key claims/relationships and persist redirects from old IDs; evidence
-  IDs and source links survive. Completed artifacts are immutable: corrections produce a new
-  artifact, never overwrite an old one.
-* This intentionally prioritizes merge precision. Distinct anchors for the same person may
-  remain duplicate cards until reviewed identity decisions are supplied. That missed-duplicate
-  rate must be measured on the corpus sample before claiming full-index readiness.
-
-## Topics and relationship parents
-
-The fixed configurations for all enabled classes are in `app/entity_cards/contract.py`. Person
-branches are Identity, Skills, Work, Relationships, Places, Possessions, Events, Other.
-Organization branches are Identity, People, Ownership, Publications, Locations, Events, Other.
-Place/object/event/publication/unknown configurations are explicit there too. Unconfigured
-predicates/properties go to Other; no model proposes taxonomy growth. Empty branches are absent.
-
-Configured direct-property and relationship rules build topic views; additional Relationships
-placement is supported for colleague relationships; a spouse relationship alone does not establish Work. One relationship can be referenced from
-more than one view without duplicate storage.
-
-A parent requires an accepted, supported, non-negated, asserted child with resolved endpoints.
-Shareholder parents require a positive ownership share or explicit shareholder role, not
-employment. Authored/sent parents require established authorship matching the subject, never
-just an apparent sender. Speculative/negative/unresolved claims remain visible directly without
-establishing positive parents. Parent labels retain all contributing attribution labels;
-allegation-only parents say so, with an unattributed label when necessary. Contradictions and
-separate employers/times remain children, never a reconciled “best” fact.
-
-## Artifacts and answering selection
-
-Each model has `entity-card-experiments/model-comparison-v1/<variant>/builds/<build-id>/` containing
-an immutable complete manifest, exact prompt/schema, raw responses, window checkpoints, sources,
-entities, references, names, claims, relationships, evidence, precomputed views, rejected/invalid
-records, redirects, usage and conservative budget ledger. Partial work has no published complete
-registry entry. A crash after manifest creation can finish registry publication without inference.
-
-`entity_index` is an immutable `ec1_<build-hash>` ID, not a path. A corpus-scoped registry resolves
-it; missing/incomplete, corrupt, escaped, or incompatible artifacts fail without building or
-falling back. All readers share this loader. Artifact ID and manifest checksum participate in
-resolved/derived pipeline identity, answer/intermediate caches, execution metadata and traces.
-Omission preserves the legacy reader and legacy hashes. Released catalog blocks are unchanged.
-The redesigned answering contract is marked `entity-card-view-v1` on its derived v2.19 runs.
-
-Source inventories include paragraph/part starts and ends and immutable text. Existing newline
-boundaries are preserved; missing legacy metadata is not invented. Tools and UI distinguish
-support from extraction context and preserve statuses/attribution. Legacy references are honestly
-labeled extraction context, not reconstructed as newly precise evidence.
+One `cards.json` stores the precomputed tables. Its manifest versions schema/prompt/model/source/code
+and checksums the output; raw responses and window checkpoints are separate for inspection/resume.
+`entity_index` selects an immutable v2 artifact. Missing/incompatible artifacts fail without building;
+omitting the selector keeps the legacy reader. All v1 records remain incompatible, not silently reused.

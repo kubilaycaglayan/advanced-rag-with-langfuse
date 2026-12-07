@@ -1,0 +1,396 @@
+"""Offline tests for the simplified contract; no providers or corpus indexes are used."""
+from copy import deepcopy
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import pytest
+
+from app.entity_cards.artifacts import load_artifact, resolve_artifact
+from app.entity_cards.build import Limits, build
+from app.entity_cards.contract import GENERATION, effective_prompt, schema
+from app.entity_cards.identity import candidates
+from app.entity_cards.merge import merge_windows
+from app.entity_cards.provider import OllamaExtractor, ProviderConfigurationError, extraction_request
+from app.entity_cards.readers import project, card_payload, resolve_name, selected_cards, tool_card, tool_connections
+from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory, validate_window
+
+
+@pytest.fixture(autouse=True)
+def no_network():
+    with patch('socket.socket.connect',side_effect=AssertionError('offline test attempted network')):
+        yield
+
+
+@pytest.fixture
+def scenario():
+    data=json.loads(Path('tests/fixtures/entity_cards/adversarial.json').read_text())
+    return source_inventory(data['sources']),data['response']
+
+
+def accepted(scenario,window='w1',known=None):
+    return validate_window(scenario[1],scenario[0],window,known)
+
+
+def projected(scenario):
+    return project({'artifact_id':'fixture','manifest_checksum':'fixture'},merge_windows([accepted(scenario)])|{'sources':scenario[0]})
+
+
+def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
+    request=extraction_request('gemma4:26b',scenario[0])
+    body=json.loads(request['messages'][1]['content'])
+    assert list(body['passages'])==['p1','p2','p3','p4','p5','p6']
+    assert 'references' not in schema()['properties'] and 'names' not in schema()['properties']
+    assert 'source_id' not in body['passages']['p1']
+    assert 'OUTPUT JSON SCHEMA' not in effective_prompt()
+    assert len(effective_prompt().encode())<4000
+    assert len(json.dumps(scenario[1]))<12000
+    assert 'CRITICAL' in effective_prompt() and 'EVERY claim' in effective_prompt()
+
+
+def test_final_member_evidence_and_pronoun_context(scenario):
+    window=accepted(scenario)
+    c=window['claims'][0];evidence={e['id']:e for e in window['evidence']}
+    assert [evidence[e]['passage_id'] for e in c['support']]==['source-6']
+    assert c['extraction_context']==list(scenario[0])
+    assert c['context_passage_ids']==['source-1']
+    assert c['attribution']['mode']=='dialogue'
+    assert c['attribution']['asserted_by']==window['entities'][3]['id']
+    assert c['validation']=='source_valid' and c['manual_review']=='unreviewed'
+    for e in window['evidence']:
+        assert scenario[0][e['passage_id']]['text'][e['start']:e['end']]==e['quote']
+
+
+def test_multi_passage_evidence(scenario):
+    scenario[1]['claims'][0]['evidence'].append({'passage':'p1','quote':'Erika Berger worked at SMP in 2008.'})
+    window=accepted(scenario)
+    assert len(window['claims'][0]['support'])==2
+
+
+@pytest.mark.parametrize('mutation',['missing','repeated','offset','unknown'])
+def test_invalid_citations_retained_and_not_accepted(scenario,mutation):
+    evidence=scenario[1]['claims'][0]['evidence'][0]
+    if mutation=='missing': evidence['quote']='not source text'
+    if mutation=='repeated': evidence.update(passage='p1',quote='Erika Berger')
+    if mutation=='offset': evidence['quote']='She owns 30 percent and sits on our boards'
+    if mutation=='unknown':
+        scenario[0].pop('source-6')
+    window=accepted(scenario)
+    assert not window['claims'][0]['accepted']
+    assert window['invalid'] and window['claims'][0]['support']==[]
+    assert merge_windows([window])['rejected']
+
+
+def test_repeated_quote_needs_longer_unique_support(scenario):
+    scenario[1]['claims'][0]['evidence']=[{'passage':'p1','quote':'Erika Berger worked at SMP in 2008.'}]
+    assert accepted(scenario)['claims'][0]['accepted']
+    assert 'start' not in schema()['properties']['claims']['items']['properties']['evidence']['items']['properties']
+
+
+def test_partial_invalid_support_not_reassessed_as_sufficient(scenario):
+    scenario[1]['claims'][0]['evidence'].append({'passage':'p1','quote':'invented'})
+    c=accepted(scenario)['claims'][0]
+    assert c['support'] and not c['accepted'] and c['support_assessment']['status']=='supported'
+
+
+@pytest.mark.parametrize('mutation',['incomplete','dangling','duplicate','missing','object','extra'])
+def test_malformed_or_incomplete_windows_fail(scenario,mutation):
+    output=scenario[1]
+    if mutation=='incomplete':output['complete']=False
+    if mutation=='dangling':output['claims'][0]['subject']='e99'
+    if mutation=='duplicate':output['entities'].append(output['entities'][0])
+    if mutation=='missing':del output['claims']
+    if mutation=='object':del output['claims'][0]['object']
+    if mutation=='extra':output['references']=[]
+    with pytest.raises(IncompleteWindow):accepted(scenario)
+
+
+def test_strict_json_and_empty_success(scenario):
+    for invalid in ('{"claims":[],"claims":[]}','{"value":NaN}'):
+        with pytest.raises(IncompleteWindow):parse_response(invalid)
+    scenario[1].update(entities=[],claims=[])
+    assert accepted(scenario)['claims']==[]
+
+
+@pytest.mark.parametrize('field,value',[('value',20),('unit','shares'),('negated',True),('modality','possible'),('time',{'text':'2007','certainty':'explicit'})])
+def test_qualified_claims_not_falsely_merged(scenario,field,value):
+    first=accepted(scenario);second=deepcopy(first)
+    second['claims']=[deepcopy(first['claims'][0])];second['claims'][0][field]=value
+    assert len(merge_windows([first,second])['claims'])==len(first['claims'])+1
+
+
+def test_equivalence_accumulates_evidence(scenario):
+    first=accepted(scenario);second=deepcopy(first)
+    second['claims']=[deepcopy(first['claims'][0])]
+    second['claims'][0]['support']=[first['entities'][0]['mention_evidence'][0]]
+    data=merge_windows([first,second])
+    claim=next(c for c in data['claims'] if c['property']=='ownership_share' and c['value']==30)
+    assert len(claim['support'])==2 and len(claim['provenance'])==2
+
+
+def test_direct_properties_fixed_other_employers_times_and_name_usage(scenario):
+    data=merge_windows([accepted(scenario)])
+    assert all(c['relationship_id'] is None for c in data['claims'] if c['kind']=='property')
+    jobs=[c for c in data['claims'] if c['predicate']=='employment']
+    assert len({c['object'] for c in jobs})==2 and len({c['time']['text'] for c in jobs})==2
+    assert {'Identity','Skills','Work','Other'}<={t['name'] for v in data['views'].values() for t in v['topics']}
+    view=projected(scenario);card=card_payload(view,resolve_name(view,'Erika Berger'))
+    assert card['types']==['person'] and card['aliases']==[]
+    assert resolve_name(view,'Falun')==resolve_name(view,'Lars Faulsson')
+
+
+def test_allegations_remain_qualified_on_parent(scenario):
+    window=accepted(scenario)
+    window['claims']=[c for c in window['claims'] if c['attribution']['mode']=='allegation']
+    data=merge_windows([window]);parent=data['relationships'][0]
+    assert parent['allegation_only'] and 'Malm alleges' in parent['qualification']
+    assert any(t['name']=='Work' for v in data['views'].values() for t in v['topics'])
+    assert not any(t['name']=='Allegations' for v in data['views'].values() for t in v['topics'])
+    window['claims'][0]['attribution']['asserted_by']=None
+    assert 'Unattributed' in merge_windows([window])['relationships'][0]['qualification']
+
+
+def test_fact_and_allegation_never_collapse(scenario):
+    window=accepted(scenario);other=deepcopy(window['claims'][0])
+    other['attribution']['mode']='allegation';window['claims']=[window['claims'][0],other]
+    assert len(merge_windows([window])['claims'])==2
+
+
+@pytest.mark.parametrize('field,value',[('negated',True),('modality','possible'),('support_assessment',{'status':'uncertain','reason':'unknown'})])
+def test_uncertain_or_negative_claims_do_not_establish_parents(scenario,field,value):
+    window=accepted(scenario);window['claims']=[window['claims'][0]];window['claims'][0][field]=value
+    assert merge_windows([window])['relationships']==[]
+
+
+def test_employment_and_apparent_authorship_cannot_invent_parents(scenario):
+    window=accepted(scenario);c=window['claims'][4];window['claims']=[c]
+    c['predicate']='shareholder_of'
+    assert merge_windows([window])['relationships']==[]
+    c['predicate']='authored';c['attribution'].update(apparent_author=c['subject'],forgery='established')
+    assert merge_windows([window])['relationships']==[]
+
+
+def test_forged_sender_and_unresolved_names_not_invented(scenario):
+    data=merge_windows([accepted(scenario)])
+    assert len(data['references'])==2 and not any(e['label']=='Alex' for e in data['entities'])
+    claim=next(c for c in data['claims'] if c['predicate']=='impersonates')
+    assert claim['relationship_id'] is None and claim['attribution']['established_author'] is None
+    assert 'apparent author: Erika Berger' in claim['qualification']
+    assert 'established author: unknown' in claim['qualification']
+
+
+def test_ambiguous_name_lookup_does_not_choose_by_frequency(scenario):
+    scenario[1]['entities'].append({'id':'e8','name':'Erika Berger','type':'person','evidence':[{'passage':'p2','quote':'Erika Berger was 42.'}]})
+    assert resolve_name(projected(scenario),'Erika Berger') is None
+
+
+def test_display_rename_does_not_change_ids(scenario):
+    first=merge_windows([accepted(scenario)])
+    scenario[1]['entities'][0]['name']='Display label changed'
+    second=merge_windows([accepted(scenario)])
+    for field in ('entities','claims','relationships','evidence'):
+        assert {r['id'] for r in first[field]}=={r['id'] for r in second[field]}
+
+
+def test_cross_window_candidate_match_and_correction_preserve_links(scenario):
+    first=accepted(scenario)
+    known=candidates(scenario[0],[first])
+    key=next(k for k,v in known.items() if v['name']=='Erika Berger')
+    second=deepcopy(scenario[1]);second['entities'][0]['evidence']=[{'passage':'p3','quote':'Erika Berger spoke French.'}]
+    second['entities'][0].update(match=key,match_reason='Same named French-speaking person with the supplied identity context')
+    records=validate_window(second,scenario[0],'w2',known)
+    assert records['entities'][0]['id']==first['entities'][0]['id']
+    combined=merge_windows([first,records])
+    assert len([e for e in combined['entities'] if e['label']=='Erika Berger'])==1
+    assert next(e for e in combined['entities'] if e['label']=='Erika Berger')['identity_matches'][0]['window_id']=='w2'
+    old=first['entities'][0]['id'];corrected=merge_windows([first],{old:'reviewed-entity'})
+    assert corrected['redirects'][old]=='reviewed-entity'
+    assert any(c['subject']=='reviewed-entity' for c in corrected['claims'])
+    assert corrected['evidence']==merge_windows([first])['evidence']
+    with pytest.raises(ValueError,match='cyclic'):merge_windows([first],{old:old})
+
+
+def test_names_only_do_not_establish_cross_window_identity(scenario):
+    first=accepted(scenario);known=candidates(scenario[0],[first])
+    key=next(k for k,v in known.items() if v['name']=='Erika Berger')
+    output=deepcopy(scenario[1]);output['entities'][0].update(match=key,match_reason='same name',evidence=[{'passage':'p2','quote':'Erika Berger'}])
+    other=validate_window(output,scenario[0],'w2',known)
+    assert other['entities'][0]['id']!=first['entities'][0]['id']
+    output['entities'][0]['match']='k999'
+    with pytest.raises(IncompleteWindow):validate_window(output,scenario[0],'w2',known)
+    request=extraction_request('model',scenario[0],known)
+    assert 'entity_id' not in request['messages'][1]['content']
+
+
+def test_tools_use_actual_evidence_not_fact_text_reconstruction(scenario):
+    data=projected(scenario);remembered=[]
+    state=SimpleNamespace(collection='fixture',question='ownership',remember=remembered.extend)
+    with patch('app.retrieval.passages.passage_index',return_value=(scenario[0],list(scenario[0].values()))),patch('app.retrieval.entities.fact_sources',side_effect=AssertionError('legacy reconstruction')):
+        card=tool_card(state,{'name':'Erika Berger','about':'ownership'},data)
+        assert card['claims'][0]['support_passage_ids'][0] in ('source-5','source-6')
+        links=tool_connections(state,{'person_a':'Erika Berger','person_b':'Millennium'},data)
+        assert links['claims'] and all(c['attribution'] for c in links['claims'])
+    assert remembered and remembered[0]['id'] in ('source-5','source-6')
+
+
+class FakeProvider:
+    def __init__(self,response):self.response=response;self.calls=0
+    def check_identity(self):pass
+    def extract(self,sources,known=None,timeout=None):
+        self.calls+=1
+        return {'done':True,'done_reason':'stop','message':{'content':json.dumps(self.response)},'prompt_eval_count':1000,'eval_count':1000}
+
+
+def build_args(scenario,tmp_path):
+    return dict(sources=scenario[0],model={'provider':'ollama','name':'gemma4:26b','digest':'a'*64},collection='fixture',corpus='millennium',corpus_checksum='corpus-sha',root=tmp_path,provider=FakeProvider(scenario[1]),limits=Limits(3,200000,120,20_000_000))
+
+
+def test_immutable_artifact_isolated_selection_checks(scenario,tmp_path):
+    args=build_args(scenario,tmp_path);manifest=build(**args)
+    m,data=load_artifact(manifest['artifact_id'],root=tmp_path,collection='fixture',corpus_checksum='corpus-sha')
+    assert args['provider'].calls==1 and data['claims'] and (Path(m['path'])/'cards.json').exists()
+    assert not (tmp_path/'entities.jsonl').exists()
+    with pytest.raises(ValueError,match='immutable'):build(**args)
+    with pytest.raises(ValueError):resolve_artifact('../file',root=tmp_path)
+    with pytest.raises(ValueError):resolve_artifact(manifest['artifact_id'],root=tmp_path,collection='wrong')
+    with pytest.raises(ValueError):resolve_artifact('ec1_'+'a'*64,root=tmp_path)
+    (Path(m['path'])/'cards.json').write_text('{}')
+    with pytest.raises(ValueError,match='checksum'):load_artifact(manifest['artifact_id'],root=tmp_path)
+
+
+def test_budget_before_dispatch_and_bounded_failed_retries(scenario,tmp_path):
+    args=build_args(scenario,tmp_path);args['limits']=Limits(1,1,1,1)
+    with pytest.raises(RuntimeError,match='budget'):build(**args)
+    assert args['provider'].calls==0
+    args=build_args(scenario,tmp_path);args['provider'].response={'complete':False,'entities':[],'claims':[]}
+    with patch('app.entity_cards.build.time.sleep'),pytest.raises(IncompleteWindow):build(**args)
+    assert args['provider'].calls==3 and not list(tmp_path.rglob('manifest.json'))
+    with pytest.raises(IncompleteWindow):build(**args)
+    assert args['provider'].calls==3
+
+
+def test_successful_checkpoint_resume_without_another_call(scenario,tmp_path):
+    args=build_args(scenario,tmp_path)
+    with patch('app.entity_cards.build.merge_windows',side_effect=RuntimeError('test interruption')):
+        with pytest.raises(RuntimeError):build(**args)
+    assert args['provider'].calls==1
+    assert build(**args)['state']=='complete' and args['provider'].calls==1
+
+
+@pytest.mark.parametrize('model',['gemma4:26b','qwen3.6:35b','qwen3:8b','qwen4:35b-a3b'])
+def test_same_model_contract_and_controls(scenario,model):
+    response=SimpleNamespace(status_code=200,raise_for_status=lambda:None,json=lambda:{'done':True})
+    with patch('app.entity_cards.provider.requests.post',return_value=response) as post:
+        OllamaExtractor(model,'a'*64).extract(scenario[0])
+    request=post.call_args.kwargs['json']
+    assert request['model']==model and request['options']==GENERATION and request['think'] is False
+    assert request['messages'][0]['content']==effective_prompt()
+    assert request['format']['$id']=='urn:millennium:entity-claims-v2'
+
+
+def test_visualization_ranges_topics_and_support(scenario):
+    spec=importlib.util.spec_from_file_location('entity_visualization',Path('frontends/index-visualization/server.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    c=module.ArtifactCatalog.__new__(module.ArtifactCatalog)
+    c.projected=projected(scenario);c.passages=scenario[0];c.spines={'fixture.epub':{'c14':0}}
+    c.directory={e['key']:{'key':e['key'],'name':e['name']} for e in c.projected['cards']}
+    payload=c.card(resolve_name(c.projected,'Erika Berger'))
+    ownership=next(claim for claim in payload['claims'] if claim['property']=='ownership_share' and claim['value']==30)
+    assert [r['id'] for r in ownership['support_references']]==['source-6']
+    assert len(ownership['context_references'])==6
+    assert c.references(['source-1'])[0]['paragraph_end']==132
+    assert any('alleges' in r['qualification'] for r in payload['relationships'])
+
+
+def test_selected_artifact_cannot_trigger_general_index_builder():
+    from app.indexing.passages import build_index
+    from app.pipelines.config import ResolvedPipelineConfig
+    with patch('app.indexing.passages._build_passage_index',side_effect=AssertionError('must not build')):
+        with pytest.raises(RuntimeError):build_index(ResolvedPipelineConfig(entity_index='ec2_'+'a'*64))
+
+
+def test_legacy_selection_unchanged(tmp_path):
+    from app.pipelines.config import ResolvedPipelineConfig
+    path=tmp_path/'legacy.json';path.write_text(json.dumps({'cards':[],'edges':[],'alias':{}}))
+    with patch('app.indexing.entities.entity_cards_path',return_value=path):
+        assert selected_cards('fixture',ResolvedPipelineConfig())['cards']==[]
+
+
+def test_types_with_same_name_are_not_merged(scenario):
+    other=deepcopy(scenario[1]['entities'][1]);other.update(id='e8',type='publication')
+    scenario[1]['entities'].append(other)
+    data=projected(scenario)
+    assert resolve_name(data,'Millennium') is None
+    assert len(data['names_index']['millennium'])==2
+
+
+def test_alleged_alias_is_displayed_but_not_unqualified_lookup(scenario):
+    scenario[1]['claims'][7]['attribution']={'mode':'allegation','speaker':'e4'}
+    data=projected(scenario)
+    assert resolve_name(data,'Falun') is None
+    claim=next(c for c in data['claims'].values() if c['property']=='nickname')
+    assert 'Malm alleges' in claim['qualification']
+
+
+def test_index_cache_identity_tracks_artifact_not_scene(scenario,tmp_path,monkeypatch):
+    from app.pipelines.resolver import resolve
+    from app.pipelines.execution_identity import execution_identity
+    from app.answering.cache_identity import answer_cache_identity
+    from app.indexing.scenes import scene_collection
+    monkeypatch.setenv('EXPERIMENT_DATA_DIR',str(tmp_path))
+    legacy=resolve('v2.19')
+    args=build_args(scenario,tmp_path/'millennium')
+    args.update(collection=legacy.index['collection'],corpus_checksum=legacy.corpus_checksum)
+    manifest=build(**args)
+    run=resolve('v2.19',{'entity_index':manifest['artifact_id']})
+    assert run.derived and run.pipeline_id!=legacy.pipeline_id
+    assert execution_identity(run)['entity_index']==manifest['artifact_id']
+    assert answer_cache_identity('Who?',run,run.index['collection'])!=answer_cache_identity('Who?',legacy,legacy.index['collection'])
+    assert scene_collection(run.index['collection'],run.config)==scene_collection(legacy.index['collection'],legacy.config)
+    assert selected_cards(run.index['collection'],run.config)['manifest']['artifact_id']==manifest['artifact_id']
+    with pytest.raises(ValueError):resolve('v2.19',{'entity_index':'ec2_'+'0'*64})
+
+
+def test_legacy_snapshots_and_prompt_catalog_unchanged():
+    import hashlib
+    matrix=json.loads(Path('docs/entity-cards/model-comparison/matrix.json').read_text())
+    for item in matrix['protected_files']+matrix['reference_files']:
+        assert hashlib.sha256(Path(item['path']).read_bytes()).hexdigest()==item['sha256']
+
+
+def test_shared_tools_take_structured_path_and_preserve_labels(scenario):
+    from app.agent.tools.entities import _tool_entity_card,_tool_find_connections
+    from app.agent.tools.coverage import _coverage_people
+    from app.agent.tools.scenes import _alias_variants
+    from app.agent.tools.accounts import _tool_true_account
+    data=projected(scenario)
+    assert data['format']=='entity-claims-v2'
+    state=SimpleNamespace(collection='fixture',config=None,question='Did Erika Berger know Lars Faulsson?',evidence={},order=[],remember=lambda rows:None)
+    with patch('app.agent.tools.entities.selected_cards',return_value=data),patch('app.retrieval.passages.passage_index',return_value=(scenario[0],list(scenario[0].values()))):
+        assert _tool_entity_card(state,{'name':'Erika Berger'})['claims']
+        assert _tool_find_connections(state,{'person_a':'Erika Berger','person_b':'Millennium'})['claims']
+    with patch('app.agent.tools.coverage.selected_cards',return_value=data):
+        assert 'Erika Berger' in _coverage_people(state,'Erika Berger')
+    with patch('app.agent.tools.scenes.selected_cards',return_value=data):
+        assert 'Falun' in _alias_variants(state,'Lars Faulsson')
+    queries=[]
+    with patch('app.agent.tools.accounts.selected_cards',return_value=data),patch('app.agent.tools.accounts._semantic_rows',side_effect=lambda state,q,k: queries.append(q) or []),patch('app.agent.tools.accounts._scene_points',return_value=([],None)):
+        _tool_true_account(state,{'person':'Erika Berger','other_person':'Lars Faulsson','event':'met'})
+    assert queries and all('entity_' not in q for q in queries)
+
+
+def test_answering_card_does_not_dump_all_facts(scenario):
+    data=projected(scenario)
+    state=SimpleNamespace(collection='fixture',question='ownership',remember=lambda rows:None)
+    with patch('app.retrieval.passages.passage_index',return_value=(scenario[0],list(scenario[0].values()))):
+        result=tool_card(state,{'name':'Erika Berger'},data)
+    assert 'facts' not in result and 'members' not in result and 'claim_ids' not in result
+    assert len(result['claims'])<=8 and all(c['evidence'] for c in result['claims'])
+
+
+def test_unknown_qualification_is_not_replaced_with_narration(scenario):
+    scenario[1]['claims'][0]['attribution']={'mode':'unknown'}
+    claim=accepted(scenario)['claims'][0]
+    assert claim['attribution']['mode']=='unknown' and claim['attribution']['asserted_by'] is None
+    assert 'Unknown attribution' in merge_windows([accepted(scenario)])['claims'][0]['qualification']

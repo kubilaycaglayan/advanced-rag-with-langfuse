@@ -101,7 +101,7 @@ def _alias_variants(state: AgentState, moment: str) -> list[str]:
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         variants = []
         for key in entity_anchors(moment, data):
             for name in data["data"]["names"]:

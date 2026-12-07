@@ -65,7 +65,7 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
         return None
     mentions = {card["key"]: card.get("mentions", 0) for card in data["cards"]}
     first, second = sorted(anchors, key=lambda key: mentions.get(key, 0), reverse=True)[:2]
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_connections
         return tool_connections(state, {"person_a": first, "person_b": second}, data)
     facts, edges = connection_pairs(data, first, second)

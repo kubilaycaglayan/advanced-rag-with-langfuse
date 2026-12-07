@@ -99,7 +99,7 @@ def entity_cards(path: str) -> dict[str, Any]:
 
 def entity_anchors(question: str, data: dict[str, Any]) -> set[str]:
     """Entities the question names: a full name, or one word of the most-mentioned entity that contains it."""
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         found = set()
         low = question.casefold()
         for name, candidates in data["names_index"].items():

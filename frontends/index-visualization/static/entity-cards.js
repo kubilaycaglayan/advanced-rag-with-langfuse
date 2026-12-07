@@ -186,7 +186,7 @@ function topicClaimsView(card) {
 }
 
 function claimsView(card) {
-  if (card.format === "entity-claims-v1") return topicClaimsView(card);
+  if (card.format === "entity-claims-v2") return topicClaimsView(card);
   const list = el("ol", undefined, "entries");
   for (const claim of card.claims) {
     const item = el("li");
@@ -222,7 +222,7 @@ function relationshipsView(card, graph = false) {
     if (relationship.passages.length) {
       const details = el("details");
       const count = relationship.passages.length;
-      details.append(el("summary", `${count} ${card.format === "entity-claims-v1" ? "supporting" : "extraction-context"} ${count === 1 ? "passage" : "passages"}`),
+      details.append(el("summary", `${count} ${card.format === "entity-claims-v2" ? "supporting" : "extraction-context"} ${count === 1 ? "passage" : "passages"}`),
         passageGroups(relationship.passages));
       item.append(details);
     }

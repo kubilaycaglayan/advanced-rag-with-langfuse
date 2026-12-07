@@ -75,7 +75,7 @@ def _coverage_people(state: AgentState, answer: str) -> list[str]:
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         anchors = entity_anchors(" ".join([state.question, answer]), data)
         people = set(anchors)
         for edge in data["edges"]:

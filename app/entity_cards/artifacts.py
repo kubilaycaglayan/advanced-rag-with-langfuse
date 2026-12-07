@@ -1,4 +1,4 @@
-"""Corpus-scoped immutable artifacts. Selection NEVER builds an index."""
+"""Immutable entity artifacts addressed directly by build ID; selection never builds."""
 from __future__ import annotations
 
 import json
@@ -9,16 +9,9 @@ from pathlib import Path
 from app.corpus_config import corpus_data_dir, corpus_id
 from app.entity_cards.contract import SCHEMA_VERSION, VIEW_VERSION, digest
 
-OUTPUTS = ("entities", "references", "names", "relationships", "claims", "evidence", "views", "rejected", "invalid", "redirects", "sources")
-
-
 def checksum(path):
     import hashlib
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def registry_path(root=None):
-    return Path(root or corpus_data_dir()) / "entity-card-artifacts" / "registry.json"
 
 
 @lru_cache(maxsize=256)
@@ -28,21 +21,15 @@ def _verify_file(path, expected, size, mtime, ctime):
 
 
 def resolve_artifact(artifact_id, *, collection=None, corpus_checksum=None, root=None):
-    if not isinstance(artifact_id, str) or not re.fullmatch(r"ec1_[a-f0-9]{64}", artifact_id):
+    if not isinstance(artifact_id, str) or not re.fullmatch(r"ec2_[a-f0-9]{64}", artifact_id):
         raise ValueError("entity_index must be an immutable artifact ID")
     root = Path(root or corpus_data_dir()).resolve()
-    path = registry_path(root)
-    registry = json.loads(path.read_text()) if path.is_file() else {}
-    if artifact_id not in registry:
+    manifest_path = root / "entity-card-artifacts" / "builds" / artifact_id.removeprefix("ec2_") / "manifest.json"
+    if not manifest_path.resolve().is_relative_to(root) or not manifest_path.is_file():
         raise ValueError(f"unknown entity artifact {artifact_id}")
-    entry = registry[artifact_id]
-    manifest_path = (root / entry["manifest"]).resolve()
-    if not manifest_path.is_relative_to(root):
-        raise ValueError("artifact escapes corpus registry")
-    if not manifest_path.is_file() or checksum(manifest_path) != entry["checksum"]:
-        raise ValueError("entity artifact manifest checksum mismatch")
+    manifest_checksum = checksum(manifest_path)
     manifest = json.loads(manifest_path.read_text())
-    if manifest.get("build_id") != digest(manifest.get("contract")) or artifact_id != "ec1_" + manifest.get("build_id", ""):
+    if manifest.get("build_id") != digest(manifest.get("contract")) or artifact_id != "ec2_" + manifest.get("build_id", ""):
         raise ValueError("entity artifact build contract mismatch")
     if manifest.get("state") != "complete" or manifest.get("artifact_id") != artifact_id:
         raise ValueError("entity artifact incomplete or identity mismatch")
@@ -62,14 +49,14 @@ def resolve_artifact(artifact_id, *, collection=None, corpus_checksum=None, root
             raise ValueError(f"missing entity artifact output: {filename}")
         stat = target.stat()
         _verify_file(str(target), expected, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-    if not {f"{key}.json" for key in OUTPUTS} <= manifest["outputs"].keys():
+    if "cards.json" not in manifest["outputs"]:
         raise ValueError("missing entity artifact outputs")
-    return {**manifest, "manifest_checksum": entry["checksum"], "path": str(manifest_path.parent)}
+    return {**manifest, "manifest_checksum": manifest_checksum, "path": str(manifest_path.parent)}
 
 
 @lru_cache(maxsize=8)
 def _read_outputs(path, manifest_checksum):
-    return {key: json.loads((Path(path) / f"{key}.json").read_text()) for key in OUTPUTS}
+    return json.loads((Path(path) / "cards.json").read_text())
 
 
 def load_artifact(artifact_id, **compatibility):
@@ -81,5 +68,5 @@ def verify_sources(data, actual_sources):
     """Compare the pinned inventory to current immutable passage payloads, read-only."""
     for member, source in data["sources"].items():
         actual = actual_sources.get(member)
-        if actual is None or actual["source_id"] != source["source_id"] or actual["text_checksum"] != source["text_checksum"]:
+        if actual is None or any(actual.get(key) != source.get(key) for key in ("source_id", "text_checksum", "book_file", "section", "paragraph", "paragraph_end", "part", "part_end")):
             raise ValueError(f"entity artifact source changed or missing: {member}")

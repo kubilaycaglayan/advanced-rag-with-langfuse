@@ -8,7 +8,6 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
     && pip install --no-cache-dir -r app/requirements.txt
 COPY app/ /workspace/app/
 COPY pipelines.md pipelines.sha256 /workspace/
-COPY docs/entity-cards/model-comparison/matrix.json /workspace/docs/entity-cards/model-comparison/matrix.json
 COPY tests/ /workspace/tests/
 COPY corpora/millennium/corpus.yaml corpora/millennium/QA.csv corpora/millennium/answer-facts.json /workspace/corpora/millennium/
 COPY Dockerfile compose.yaml .dockerignore /workspace/

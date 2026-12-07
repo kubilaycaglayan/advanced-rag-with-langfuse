@@ -30,7 +30,7 @@ def display_name(key: str) -> str:
 
 
 def resolve_entity(data: dict[str, Any], name: str) -> str | None:
-    if data.get("format") == "entity-claims-v1":
+    if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import resolve_name
         return resolve_name(data, name)
     cards = {card["key"]: card for card in data["cards"]}

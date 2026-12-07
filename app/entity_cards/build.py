@@ -1,6 +1,4 @@
-"""Explicit, bounded, resumable entity-only builds; never touches scenes/passages."""
-from __future__ import annotations
-
+"""Bounded, resumable entity-only builds; accepted records use one shared format."""
 from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
@@ -8,23 +6,22 @@ import json
 import os
 from pathlib import Path
 import time
+import requests
 
-from app.entity_cards.artifacts import OUTPUTS, checksum, registry_path
+from app.entity_cards.artifacts import checksum
 from app.entity_cards.contract import GENERATION, SCHEMA_VERSION, VIEW_VERSION, contract_identity, digest, effective_prompt, schema
+from app.entity_cards.identity import candidates
 from app.entity_cards.merge import merge_windows
-from app.entity_cards.provider import ProviderConfigurationError, TransientProviderError
-from app.entity_cards.validation import IncompleteWindow, source_inventory, validate_window, parse_response
+from app.entity_cards.provider import ProviderConfigurationError, extraction_request
+from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory, validate_window
 from app.identity import canonical_json
 
 
 @contextmanager
 def lock(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError("another entity build owns this lock") from exc
+    with path.open('a') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             yield
         finally:
@@ -33,57 +30,34 @@ def lock(path):
 
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    with temp.open("w") as handle:
-        handle.write(canonical_json(value) + "\n")
+    temporary = path.with_suffix('.tmp')
+    with temporary.open('w') as handle:
+        handle.write(canonical_json(value) + '\n')
         handle.flush()
         os.fsync(handle.fileno())
-    temp.replace(path)
+    temporary.replace(path)
 
 
 def append(path, row):
-    with path.open("a") as handle:
-        handle.write(canonical_json(row) + "\n")
+    with path.open('a') as handle:
+        handle.write(canonical_json(row) + '\n')
         handle.flush()
         os.fsync(handle.fileno())
 
 
 def read_rows(path):
-    rows = []
-    if path.exists():
-        lines = path.read_text().splitlines()
-        for index, line in enumerate(lines):
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                # Crash-torn trailing rows are NOT successful checkpoints.
-                if index != len(lines) - 1:
-                    raise ValueError(f"corrupt checkpoint in {path.name}")
-                raise ValueError(f"torn trailing checkpoint in {path.name}; inspect before resuming")
-    return rows
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def implementation_fingerprint():
-    directory = Path(__file__).parent
-    return digest({p.name: checksum(p) for p in sorted(directory.iterdir()) if p.suffix in {".py", ".json", ".txt"}})
-
-
-def windows_from_sources(sources, source_pin=None):
-    if source_pin and source_pin.get("scope") == "sample":
-        windows = source_pin["sample"]["windows"]
-        return [{pid: sources[pid] for pid in record["members"]} for record in windows]
-    # Freeze supplied inventory order (EPUB spine order must be supplied by inventory command).
+def windows_from_sources(sources):
     from app.indexing.scenes import scene_windows
     from types import SimpleNamespace
-    points = [SimpleNamespace(id=row["id"], payload=row) for row in sources.values()]
+    points = [SimpleNamespace(id=row['id'], payload=row) for row in sources.values()]
     return [{str(p.id): sources[str(p.id)] for p in window} for window in scene_windows(points, 6, 6)]
 
 
-def build_contract(sources, variant, collection, corpus, corpus_checksum, resolutions=None, source_pin=None):
-    return {"contract": contract_identity(), "implementation": implementation_fingerprint(), "variant": variant,
-            "collection": collection, "corpus": corpus, "corpus_checksum": corpus_checksum,
-            "sources": [{"id": key, "source_id": row["source_id"], "text_checksum": row["text_checksum"]} for key, row in sources.items()],
-            "window_members": [list(window) for window in windows_from_sources(sources, source_pin)], "resolutions": resolutions or {}, "source_pin": source_pin or {}}
+def request_reservation(window, model='', known=None):
+    return len(canonical_json(extraction_request(model, window, known)).encode()) + GENERATION['num_predict'] + 1024
 
 
 @dataclass(frozen=True)
@@ -94,167 +68,115 @@ class Limits:
     storage_bytes: int
 
     def __post_init__(self):
-        if any(type(value) is not int or value <= 0 for value in self.__dict__.values()):
-            raise ValueError("explicit positive request/token/time/storage limits required")
+        if any(type(v) is not int or v <= 0 for v in self.__dict__.values()):
+            raise ValueError('explicit positive request/token/time/storage limits required')
 
 
-def request_reservation(window):
-    # UTF-8 byte count bounds token count conservatively (not a tokenizer estimate).
-    # Add a fixed envelope margin; reserve full output before EVERY dispatch, including retries.
-    from app.entity_cards.provider import extraction_request
-    return len(canonical_json(extraction_request("frozen-model-placeholder", window)).encode()) + 1024 + GENERATION["num_predict"]
-
-
-def estimate(sources, source_pin=None):
-    windows = windows_from_sources(sources, source_pin)
-    reservations = [request_reservation(w) for w in windows]
-    return {"windows": len(windows), "initial_requests": len(windows), "max_attempts": 3,
-            "worst_case_requests": 3 * len(windows), "reserved_token_upper_bound": 3 * sum(reservations),
-            "largest_request_token_upper_bound": max(reservations, default=0),
-            "context_length": GENERATION["num_ctx"], "output_tokens": GENERATION["num_predict"],
-            "pricing": "unknown (local Ollama); tokens are conservative byte bounds, not measured usage"}
-
-
-def build(*, sources, variant, collection, corpus, corpus_checksum, root, provider, limits, authorization, resolutions=None, source_pin=None):
-    """provider is injectable for offline tests; production CLI checks a reviewed authorization file."""
-    sources = source_inventory(list(sources.values()))
-    contract = build_contract(sources, variant, collection, corpus, corpus_checksum, resolutions, source_pin)
+def build(*, sources, model, collection, corpus, corpus_checksum, root, provider, limits, max_windows=None, corrections=None):
+    from app.entity_cards.identity import resolve_id
+    for entity_id in corrections or {}:
+        resolve_id(entity_id, corrections)
+    sources = source_inventory(sources.values())
+    windows = windows_from_sources(sources)
+    if not windows:
+        raise ValueError('no source windows')
+    if max_windows is not None:
+        if type(max_windows) is not int or max_windows <= 0:
+            raise ValueError('max_windows must be positive')
+        windows = windows[:max_windows]
+    # The contract versions and code hashes make old extraction caches incompatible.
+    code = {p.name: checksum(p) for p in Path(__file__).parent.iterdir() if p.suffix in ('.py', '.json', '.txt')}
+    contract = {'extraction': contract_identity(), 'code': code, 'model': model, 'collection': collection,
+                'corpus': corpus, 'corpus_checksum': corpus_checksum, 'sources': digest(list(sources.values())),
+                'windows': [list(w) for w in windows], 'corrections': corrections or {}}
     build_id = digest(contract)
-    if authorization.get("phase_2_authorized") is not True or authorization.get("build_contract") != build_id:
-        raise ValueError("Phase 2 authorization must explicitly match this frozen build contract")
-    if source_pin and source_pin.get("scope") == "full":
-        acceptance = authorization.get("sample_acceptance", {})
-        if (authorization.get("full_build_authorized") is not True or acceptance.get("reviewed") is not True
-                or acceptance.get("mandatory_cases_passed") is not True or acceptance.get("coverage_reviewed") is not True
-                or not acceptance.get("baseline_dependent_gates") or not acceptance.get("review_checksum")):
-            raise ValueError("full builds require explicit authorization and reviewed sample/baseline acceptance")
-    artifact_id = "ec1_" + build_id
+    artifact_id = 'ec2_' + build_id
     root = Path(root)
-    directory = root / "entity-card-experiments" / "model-comparison-v1" / variant["id"] / "builds" / build_id
+    directory = root / 'entity-card-artifacts' / 'builds' / build_id
     directory.mkdir(parents=True, exist_ok=True)
-    with lock(root / "entity-card-experiments" / ".build.lock"), lock(directory / ".lock"):
-        if (directory / "manifest.json").exists():
-            manifest = json.loads((directory / "manifest.json").read_text())
-            reg_path = registry_path(root)
-            with lock(reg_path.with_suffix(".lock")):
-                registry = json.loads(reg_path.read_text()) if reg_path.exists() else {}
-                if artifact_id not in registry:
-                    if manifest.get("build_id") != build_id or manifest.get("state") != "complete":
-                        raise ValueError("orphan manifest identity mismatch")
-                    for filename, expected in manifest["outputs"].items():
-                        if Path(filename).name != filename or checksum(directory / filename) != expected:
-                            raise ValueError("orphan output checksum mismatch")
-                    registry[artifact_id] = {"manifest": str((directory / "manifest.json").relative_to(root)), "checksum": checksum(directory / "manifest.json")}
-                    atomic_json(reg_path, registry)
-                    return manifest
-            raise ValueError("completed build is immutable; select it instead of rebuilding")
-        atomic_json(directory / "contract.json", contract)
-        ledger_path = directory / "budget.json"
-        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {"requests": 0, "tokens": 0, "seconds": 0, "attempts": {}}
-        start = time.monotonic()
+    with lock(root / 'entity-card-artifacts' / '.build.lock'):
+        if (directory / 'manifest.json').exists():
+            raise ValueError('complete artifact is immutable')
+        atomic_json(directory / 'contract.json', contract)
+        ledger_path = directory / 'budget.json'
+        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {'requests': 0, 'tokens': 0, 'seconds': 0, 'attempts': {}}
+        successful = {r['window_id']: r['records'] for r in read_rows(directory / 'windows.jsonl') if r['status'] == 'success'}
+        accepted = []
+        started = time.monotonic()
+        previous_seconds = ledger['seconds']
         provider.check_identity()
-        rows = read_rows(directory / "windows.jsonl")
-        successes = {row["window_id"]: row["validated"] for row in rows if row["status"] == "success"}
-        attempts = dict(ledger.get("attempts", {}))
-        for row in read_rows(directory / "raw.jsonl"):
-            attempts[row["window_id"]] = max(attempts.get(row["window_id"], 0), row["attempt"])
-        ordered = []
         try:
-            for window in windows_from_sources(sources, source_pin):
-                wid = digest({"build": build_id, "members": list(window)})
-                if wid in successes:
-                    ordered.append(successes[wid])
+            for window in windows:
+                known = candidates(window, accepted)
+                wid = digest({'build': build_id, 'sources': list(window), 'known': known})
+                if wid in successful:
+                    accepted.append(successful[wid])
                     continue
-                result = None
-                for attempt in range(attempts.get(wid, 0) + 1, 4):
-                    if contract_identity() != contract["contract"] or implementation_fingerprint() != contract["implementation"]:
-                        raise ProviderConfigurationError("extraction implementation/contract changed during build")
-                    elapsed = ledger["seconds"] + time.monotonic() - start
-                    stored = sum(p.stat().st_size for p in directory.iterdir() if p.is_file())
-                    reserve = request_reservation(window)
-                    if reserve > GENERATION["num_ctx"]:
-                        raise ValueError("conservative input/output bound exceeds shared context budget")
-                    if ledger["requests"] + 1 > limits.requests or ledger["tokens"] + reserve > limits.tokens:
-                        raise RuntimeError("request/token budget exhausted before dispatch")
-                    if elapsed >= limits.seconds or stored + reserve * 16 > limits.storage_bytes:
-                        raise RuntimeError("time/storage budget exhausted before dispatch")
-                    ledger.setdefault("attempts", {})[wid] = attempt
-                    ledger["requests"] += 1
-                    ledger["tokens"] += reserve
-                    atomic_json(ledger_path, ledger)  # reservation survives crashes
-                    raw = {"window_id": wid, "attempt": attempt, "reserved_tokens": reserve}
-                    append(directory / "raw.jsonl", raw | {"status": "dispatched"})
-                    error = None
+                result, last_error = None, None
+                for attempt in range(ledger['attempts'].get(wid, 0)+1, 4):
+                    reserved = request_reservation(window, model['name'], known)
+                    remaining = limits.seconds - ledger['seconds'] - (time.monotonic()-started)
+                    storage = sum(p.stat().st_size for p in directory.iterdir() if p.is_file())
+                    if reserved > GENERATION['num_ctx']:
+                        raise ValueError('input/output reservation exceeds context')
+                    if ledger['requests']+1 > limits.requests or ledger['tokens']+reserved > limits.tokens or remaining <= 0 or storage+reserved*16 > limits.storage_bytes:
+                        raise RuntimeError('budget exhausted before next request' + (f'; last failure: {last_error}' if last_error else ''))
+                    ledger['requests'] += 1
+                    ledger['tokens'] += reserved
+                    ledger['attempts'][wid] = attempt
+                    atomic_json(ledger_path, ledger)
+                    append(directory/'raw.jsonl', {'window_id': wid, 'attempt': attempt, 'status': 'dispatched', 'known_entities': known})
                     try:
-                        response = provider.extract(window)
-                        append(directory / "raw.jsonl", raw | {"status": "response", "response": response})
-                        if not isinstance(response, dict):
-                            raise IncompleteWindow("provider response is not an object")
-                        if response.get("done") is not True or response.get("done_reason") not in {"stop", None}:
-                            raise IncompleteWindow("provider response incomplete/truncated")
-                        output_count = response.get("eval_count")
-                        if output_count is not None and (type(output_count) is not int or output_count < 0):
-                            raise IncompleteWindow("invalid provider output usage")
-                        if response.get("done_reason") is None and output_count is not None and output_count >= GENERATION["num_predict"]:
-                            raise IncompleteWindow("unknown termination at output limit")
-                        message = response.get("message")
-                        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-                            raise IncompleteWindow("missing structured response content")
-                        payload = parse_response(message["content"])
-                        result = validate_window(payload, window, wid)
-                        result["usage"] = {"input": response.get("prompt_eval_count"), "output": response.get("eval_count")}
-                        append(directory / "windows.jsonl", {"window_id": wid, "status": "success", "validated": result})
+                        response = provider.extract(window, known, timeout=min(900, max(1, remaining)))
+                        append(directory/'raw.jsonl', {'window_id': wid, 'attempt': attempt, 'response': response})
+                        if not isinstance(response, dict) or response.get('done') is not True or response.get('done_reason') not in ('stop', None):
+                            raise IncompleteWindow('incomplete/truncated provider output')
+                        if response.get('done_reason') is None and (response.get('eval_count') or 0) >= GENERATION['num_predict']:
+                            raise IncompleteWindow('unknown finish at output limit')
+                        message = response.get('message')
+                        if not isinstance(message, dict) or not isinstance(message.get('content'), str):
+                            raise IncompleteWindow('missing response content')
+                        payload = parse_response(message['content'])
+                        result = validate_window(payload, window, wid, known)
+                        result['usage'] = {'input': response.get('prompt_eval_count'), 'output': response.get('eval_count')}
+                        append(directory/'windows.jsonl', {'window_id': wid, 'status': 'success', 'records': result})
                         break
                     except ProviderConfigurationError as exc:
-                        append(directory / "windows.jsonl", {"window_id": wid, "status": "failed", "attempt": attempt, "error": str(exc), "fatal": True})
+                        append(directory/'windows.jsonl', {'window_id': wid, 'status': 'failed', 'attempt': attempt, 'error': str(exc), 'fatal': True})
                         raise
-                    except (ValueError, IncompleteWindow, TransientProviderError) as exc:
-                        error = str(exc)
-                        append(directory / "windows.jsonl", {"window_id": wid, "status": "failed", "attempt": attempt, "error": error})
+                    except (ValueError, requests.RequestException) as exc:
+                        last_error = str(exc)
+                        append(directory/'windows.jsonl', {'window_id': wid, 'status': 'failed', 'attempt': attempt, 'error': str(exc)})
                         if attempt < 3:
-                            time.sleep(max(min(2 ** (attempt - 1), 8), getattr(exc, "retry_after", 0)))
+                            time.sleep(min(2**(attempt-1), max(0, remaining)))
                 if result is None:
-                    raise IncompleteWindow(f"window {wid} exhausted attempts; no complete publication")
-                ordered.append(result)
-            if contract_identity() != contract["contract"] or implementation_fingerprint() != contract["implementation"]:
-                raise ProviderConfigurationError("extraction implementation/contract changed before publication")
-            data = merge_windows(ordered, resolutions)
-            data["sources"] = sources
-            # Provenance is direct and immutable, with build/model/prompt identity in the manifest.
-            for claim in [*data["claims"], *data["rejected"]]:
-                for provenance in claim["provenance"]:
-                    provenance["build_id"] = build_id
-            for key in OUTPUTS:
-                atomic_json(directory / f"{key}.json", data[key])
-            (directory / "prompt.txt").write_text(effective_prompt())
-            atomic_json(directory / "schema.json", schema())
-            if sum(p.stat().st_size for p in directory.iterdir() if p.is_file()) + 100000 > limits.storage_bytes:
-                raise RuntimeError("storage budget exhausted before publication")
+                    raise IncompleteWindow('window exhausted retries; no artifact published' + (f': {last_error}' if last_error else ''))
+                accepted.append(result)
+            current_code = {p.name: checksum(p) for p in Path(__file__).parent.iterdir() if p.suffix in ('.py', '.json', '.txt')}
+            if contract_identity() != contract['extraction'] or current_code != contract['code']:
+                raise ValueError('extraction contract changed during build; restart under the new identity')
+            data = merge_windows(accepted, corrections)
+            data['sources'] = {pid: row for w in windows for pid, row in w.items()}
+            for claim in data['claims'] + data['rejected']:
+                for origin in claim['provenance']:
+                    origin['build_id'] = build_id
+            atomic_json(directory/'cards.json', data)
+            (directory/'prompt.txt').write_text(effective_prompt())
+            atomic_json(directory/'schema.json', schema())
             provider.check_identity()
-            ledger["seconds"] += time.monotonic() - start
-            start = time.monotonic()
+            ledger['seconds'] = previous_seconds + time.monotonic()-started
             atomic_json(ledger_path, ledger)
-            manifest = {"artifact_id": artifact_id, "state": "complete", "schema": SCHEMA_VERSION,
-                        "views_version": VIEW_VERSION, "collection": collection, "corpus": corpus,
-                        "corpus_checksum": corpus_checksum, "build_id": build_id, "contract": contract,
-                        "windows": len(ordered), "counts": {key: len(data[key]) for key in OUTPUTS},
-                        "outputs": {f"{key}.json": checksum(directory / f"{key}.json") for key in OUTPUTS}}
-            # Include raw, checkpoints and contract in the immutable checksummed inventory.
-            for filename in ("raw.jsonl", "windows.jsonl", "contract.json", "budget.json", "prompt.txt", "schema.json"):
-                if not (directory / filename).exists():
-                    (directory / filename).touch()
-                manifest["outputs"][filename] = checksum(directory / filename)
-            atomic_json(directory / "manifest.json", manifest)
-            reg_path = registry_path(root)
-            with lock(reg_path.with_suffix(".lock")):
-                registry = json.loads(reg_path.read_text()) if reg_path.exists() else {}
-                if artifact_id in registry:
-                    raise ValueError("artifact already registered")
-                registry[artifact_id] = {"manifest": str((directory / "manifest.json").relative_to(root)),
-                                         "checksum": checksum(directory / "manifest.json")}
-                atomic_json(reg_path, registry)
+            filenames = ['cards.json','contract.json','raw.jsonl','windows.jsonl','budget.json','prompt.txt','schema.json']
+            for name in filenames:
+                if not (directory/name).exists(): (directory/name).touch()
+            if sum(p.stat().st_size for p in directory.iterdir() if p.is_file())+100000 > limits.storage_bytes:
+                raise RuntimeError('storage budget exhausted before publication')
+            manifest = {'artifact_id': artifact_id, 'state': 'complete', 'build_id': build_id, 'contract': contract,
+                        'schema': SCHEMA_VERSION, 'views_version': VIEW_VERSION, 'collection': collection, 'corpus': corpus,
+                        'corpus_checksum': corpus_checksum, 'windows': len(windows), 'outputs': {f: checksum(directory/f) for f in filenames}}
+            atomic_json(directory/'manifest.json', manifest)
             return manifest
         finally:
-            if not (directory / "manifest.json").exists():
-                ledger["seconds"] += time.monotonic() - start
+            if not (directory/'manifest.json').exists():
+                ledger['seconds'] = previous_seconds + time.monotonic()-started
                 atomic_json(ledger_path, ledger)

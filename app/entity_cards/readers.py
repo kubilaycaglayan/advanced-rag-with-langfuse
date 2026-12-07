@@ -56,7 +56,7 @@ def project(manifest, data):
                       "count": len(relation["claims"]), "text": relation["qualification"] + " — " + relation["label"],
                       "members": members, "names": [entities[relation["subject"]]["label"]], "types": [],
                       "relationship_id": relation["id"], "claim_ids": relation["claims"]})
-    return {"format": "entity-claims-v1", "manifest": manifest, "data": data, "cards": cards, "edges": edges,
+    return {"format": "entity-claims-v2", "manifest": manifest, "data": data, "cards": cards, "edges": edges,
             "claims": claims, "evidence": evidence, "entities": entities,
             "cards_by_id": {c["key"]: c for c in cards}, "names_by_entity": names_by_entity,
             "relationships_by_id": {r["id"]: r for r in data["relationships"]}, "names_index": {k: sorted(v) for k, v in names.items()},
@@ -130,6 +130,9 @@ def tool_card(state, args, data):
                               "relationships": [rid for rid in t["relationships"] if rid in relations]} for t in payload["topics"]]
     payload["topics"] = [t for t in payload["topics"] if t["claims"] or t["relationships"] or t["names"]]
     remember_support(state, payload["claims"], data)
+    # The answering model needs selected claims, not a duplicate dump of the entire card.
+    for field in ("facts", "claim_ids", "members", "name_records", "search_names"):
+        payload.pop(field, None)
     return payload
 
 
