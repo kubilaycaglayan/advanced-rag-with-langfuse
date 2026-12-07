@@ -282,6 +282,16 @@ def test_successful_checkpoint_resume_without_another_call(scenario,tmp_path):
     assert build(**args)['state']=='complete' and args['provider'].calls==1
 
 
+def test_retry_instruction_forbids_repeated_claims(scenario):
+    """Observed Gemma loop: one claim repeated dozens of times until the output cap."""
+    request=extraction_request('gemma4:26b',scenario[0],retry_error='incomplete/truncated provider output')
+    body=json.loads(request['messages'][1]['content'])
+    instruction=body['retry_instruction']
+    assert 'incomplete/truncated provider output' in instruction
+    assert 'exactly once' in instruction and 'never repeat' in instruction
+    assert 'retry_instruction' not in json.loads(extraction_request('gemma4:26b',scenario[0])['messages'][1]['content'])
+
+
 def test_interrupted_retry_resumes_with_last_validation_feedback(scenario,tmp_path):
     """A crash after dispatch must not drop the failure that the retry was meant to fix."""
     args=build_args(scenario,tmp_path)
