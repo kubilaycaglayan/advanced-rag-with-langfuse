@@ -49,6 +49,15 @@ def read_rows(path):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
+def resume_feedback(directory, wid):
+    """Recover the failure a resumed retry still has to answer, from retained logs."""
+    failed = [r for r in read_rows(directory / 'windows.jsonl') if r.get('window_id') == wid and r.get('status') == 'failed']
+    if failed:
+        return failed[-1].get('error')
+    dispatched = [r for r in read_rows(directory / 'raw.jsonl') if r.get('window_id') == wid and r.get('status') == 'dispatched']
+    return dispatched[-1].get('retry_error') if dispatched else None
+
+
 def windows_from_sources(sources):
     from app.indexing.scenes import scene_windows
     from types import SimpleNamespace
@@ -112,8 +121,11 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                 if wid in successful:
                     accepted.append(successful[wid])
                     continue
-                result, last_error = None, None
-                for attempt in range(ledger['attempts'].get(wid, 0)+1, 4):
+                result = None
+                start = ledger['attempts'].get(wid, 0) + 1
+                # A crashed attempt consumes budget, but the retry must still hear its failure.
+                last_error = resume_feedback(directory, wid) if start > 1 else None
+                for attempt in range(start, 4):
                     reserved = request_reservation(window, model['name'], known, last_error)
                     remaining = limits.seconds - ledger['seconds'] - (time.monotonic()-started)
                     storage = sum(p.stat().st_size for p in directory.iterdir() if p.is_file())
