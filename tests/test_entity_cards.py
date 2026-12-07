@@ -450,3 +450,14 @@ def test_generation_schema_rejects_object_only_without_dependent_required(scenar
     del payload['claims'][0]['relation']
     del payload['claims'][0]['object']
     assert Draft7Validator(schema()).is_valid(payload)
+
+
+@pytest.mark.parametrize('value', ['e4', 'e999'])
+def test_entity_ids_cannot_be_literal_property_values(scenario, value):
+    payload = deepcopy(scenario[1])
+    claim = payload['claims'][0]
+    claim.pop('relation', None)
+    claim.pop('object', None)
+    claim.update(property='lives_at', value=value)
+    with pytest.raises(IncompleteWindow, match='entity ID.*relation and object'):
+        validate_window(payload, scenario[0], 'w-literal-id')
