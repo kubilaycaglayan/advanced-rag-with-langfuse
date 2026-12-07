@@ -564,6 +564,17 @@ def test_entity_ids_cannot_be_literal_property_values(scenario, value):
         validate_window(payload, scenario[0], 'w-literal-id')
 
 
+def test_entity_id_relation_is_rejected_as_a_claim_defect(scenario):
+    """Observed qwen output: relation echoes the object's entity ID, which is not a predicate."""
+    payload = deepcopy(scenario[1])
+    claim = payload['claims'][0]
+    claim.update(property='role', value='leader', relation='e2', object='e2')
+    window = validate_window(payload, scenario[0], 'w-relation-id')
+    assert not window['claims'][0]['accepted']
+    assert any('relation' in item['error'] and 'entity ID' in item['error'] for item in window['invalid'])
+    assert any(c['accepted'] for c in window['claims'][1:])
+
+
 def test_lenient_validation_rejects_only_the_mistyped_claim(scenario):
     payload = deepcopy(scenario[1])
     claim = payload['claims'][0]
