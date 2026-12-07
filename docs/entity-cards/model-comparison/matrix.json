@@ -1,0 +1,230 @@
+{
+  "format_version": 2,
+  "experiment": "entity-card-model-comparison-v1",
+  "status": "prepared_not_started",
+  "corpus": "millennium",
+  "pipeline": "v2.19",
+  "execution_order": [
+    "gemma4-26b",
+    "qwen3.6-35b",
+    "qwen3-8b",
+    "qwen4-35b-a3b"
+  ],
+  "variants": [
+    {
+      "id": "gemma4-26b",
+      "provider": "ollama",
+      "model": "gemma4:26b",
+      "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
+      "availability": "confirmed locally",
+      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/gemma4-26b",
+      "status": "not_started"
+    },
+    {
+      "id": "qwen3.6-35b",
+      "provider": "ollama",
+      "model": "qwen3.6:35b",
+      "digest": "a7eb95c53bcf96b4bdd008d0fab4a5dac88047d9c1a7a9ab88ed453423fbd87c",
+      "availability": "confirmed locally",
+      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen3.6-35b",
+      "status": "not_started"
+    },
+    {
+      "id": "qwen3-8b",
+      "provider": "ollama",
+      "model": "qwen3:8b",
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "availability": "confirmed locally",
+      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen3-8b",
+      "status": "not_started"
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "provider": "ollama",
+      "model": "qwen4:35b-a3b",
+      "digest": "2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd",
+      "availability": "confirmed locally",
+      "artifact_namespace": "data/millennium/entity-card-experiments/model-comparison-v1/qwen4-35b-a3b",
+      "status": "not_started"
+    }
+  ],
+  "protected_files": [
+    {
+      "path": "data/millennium/entities.jsonl",
+      "sha256": "e7abdb8fe8cd5551b5e22855f20a7574a14bcad187fe1097811fb821d6295042",
+      "bytes": 2804720
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_3696a8c6d4495dc7312e_entities_da40c76f5870.json",
+      "sha256": "bc46062b065cb94088f9b8a6eef7f67fe243768ca840d1eb634b23198ee2816d",
+      "bytes": 5939126
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_6ceed065d4141e932cac_entities_068793a427c6.json",
+      "sha256": "507c38f4d9bae8bb6715ee1e49ebfe670d6480c6bdfe1d4f218e79da5f48d2eb",
+      "bytes": 6918045
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_entities_3b3af155a7ee.json",
+      "sha256": "36ac2f98ea039d2848e295fe807545a73752347b4326e9e7591303c7ec667f89",
+      "bytes": 5920446
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_entities_4fd376280ebc.json",
+      "sha256": "507c38f4d9bae8bb6715ee1e49ebfe670d6480c6bdfe1d4f218e79da5f48d2eb",
+      "bytes": 6918045
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_entities_c23b182f6c97.json",
+      "sha256": "92570150e487cc92255c78c80465532be7ebb8a149279d539d5523dd48047cf9",
+      "bytes": 6827824
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_events_a81e895eff71.json",
+      "sha256": "e3feeb786d69eb0f315679057640acef7bcc5312e94d947215edc1137b8b80be",
+      "bytes": 3950215
+    },
+    {
+      "path": "data/millennium/entity-cards/millennium_books_b8e1d14641085b406440_entities_d3ef603713d7.json",
+      "sha256": "507c38f4d9bae8bb6715ee1e49ebfe670d6480c6bdfe1d4f218e79da5f48d2eb",
+      "bytes": 6918045
+    }
+  ],
+  "scope": "entity-card extraction only; keep answering, scenes, passages and embeddings fixed",
+  "dataset": {
+    "name": "set3",
+    "version": null,
+    "item_ids": null,
+    "status": "pin before execution"
+  },
+  "extraction_contract": {
+    "selection": "reviewed replacement prompt and structured schema from docs/entity-cards/plan.md, identical for all four models",
+    "window": 6,
+    "stride": 6,
+    "temperature": 0,
+    "context_length": null,
+    "output_tokens": null,
+    "thinking": false,
+    "budget_status": "finalize common limits in Phase 1 review; validate coverage in Phase 2 samples"
+  },
+  "execution_enabled": false,
+  "phases": [
+    {
+      "id": 1,
+      "name": "prepare_pipeline",
+      "status": "not_started",
+      "allowed": [
+        "code_changes",
+        "prompt_and_schema_preparation",
+        "offline_tests",
+        "entity_card_redesign_implementation"
+      ],
+      "exit_deliverables": [
+        "effective_prompt",
+        "schema_and_examples",
+        "code_diff",
+        "configuration_changes",
+        "offline_test_results",
+        "proposed_phase_2_commands",
+        "artifact_selector_contract",
+        "budget_sheet_and_dry_run_estimate",
+        "comparison_protocol"
+      ],
+      "real_inference_allowed": false,
+      "indexing_allowed": false
+    },
+    {
+      "id": 2,
+      "name": "reindex_and_compare",
+      "status": "awaiting_phase_1_and_user_review",
+      "requires": "explicit user authorization after prompt and code review",
+      "steps": [
+        "provider_checks",
+        "baseline_evaluation",
+        "isolated_samples_and_review",
+        "separate_full_indexes",
+        "sequential_pipeline_evaluations"
+      ],
+      "preserve_current_index": true
+    }
+  ],
+  "review_gate": {
+    "required": true,
+    "status": "pending",
+    "scope": [
+      "effective_extraction_prompt",
+      "schema",
+      "code_changes"
+    ],
+    "phase_2_authorized": false
+  },
+  "reference_files": [
+    {
+      "path": "app/prompt_templates.py",
+      "sha256": "991ddcfdfa0cbe57d362049d819b5fff2e202ebacad40c3468a932d33caa76e6",
+      "bytes": 5469
+    },
+    {
+      "path": "pipelines.md",
+      "sha256": "761883f7523660b09df31c2e7897323a23ad5dfe1730df4fd277a9950ee75e3d",
+      "bytes": 18592
+    },
+    {
+      "path": "pipelines.sha256",
+      "sha256": "6db53cf70be3e1302239d7d61a3879208a20d0b99ad897afa6113af49e67e7aa",
+      "bytes": 142
+    }
+  ],
+  "reference_files_policy": "Pre-change baseline fingerprints; authorized Phase 1 code/prompt changes are reviewed and versioned, not forbidden. Historical index files remain immutable.",
+  "selection_contract": {
+    "setting": "entity_index",
+    "value": "immutable artifact ID resolved through corpus registry",
+    "omitted": "legacy selection",
+    "missing_or_incompatible": "fail without indexing",
+    "cache_identity": [
+      "artifact_id",
+      "manifest_checksum"
+    ]
+  },
+  "failure_policy": {
+    "max_attempts_per_window": 3,
+    "checkpoint": "validated window under identical build identity",
+    "publish_with_incomplete_windows": false
+  },
+  "sample_policy": {
+    "targeted_windows": 12,
+    "held_out_windows": 12,
+    "expand_for_mandatory_coverage": true,
+    "selection": "deterministic and frozen before inference"
+  },
+  "evaluation_policy": {
+    "answer_repetitions": 3,
+    "card_calls_per_cold_warm_condition": 100,
+    "answer_cache_mode": "bypass",
+    "pipeline": "derived experimental identity if tool contract changes; released v2.19 unchanged"
+  },
+  "budget_policy": {
+    "unlimited_default": false,
+    "numeric_limits": "prepare for Phase 1 review; calibrate full build limits from Phase 2 samples",
+    "unknown_prices": "explicit; enforce token/request caps",
+    "include": [
+      "extraction",
+      "retries",
+      "answering",
+      "evaluation"
+    ]
+  },
+  "verification_policy": {
+    "mode": "single_extraction_call_with_deterministic_validation_and_manual_sample_review",
+    "separate_model_verifier": false,
+    "model_adjudication": false,
+    "deterministic_checks": [
+      "schema",
+      "source_ids",
+      "quotation_matches",
+      "offsets"
+    ],
+    "semantic_assessment": "extraction response; quality evaluated against manually reviewed frozen sample",
+    "statuses": "separate deterministic validation, extraction-assessed support and manual review"
+  }
+}
