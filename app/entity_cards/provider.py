@@ -9,7 +9,9 @@ def extraction_request(model, sources, known=None, retry_error=None):
     body = {'passages': {f'p{i+1}': row['text'] for i, row in enumerate(sources.values())}}
     if retry_error:
         body['retry_instruction'] = ('The previous extraction failed validation: ' + retry_error[:300] +
-                                     '. Extract the entire window again. Supply all required paired fields; omit irrelevant optional fields.')
+                                     '. Extract the entire window again and return complete JSON. Supply all required '
+                                     'paired fields; omit irrelevant optional fields. Emit every claim exactly once; '
+                                     'never repeat a claim, a quotation or a fact.')
     if known:
         body['known_entities'] = {key: {field: value for field, value in row.items() if field != 'entity_id'} for key, row in known.items()}
     return {'model': model, 'stream': False, 'think': False, 'format': schema(), 'options': GENERATION,
