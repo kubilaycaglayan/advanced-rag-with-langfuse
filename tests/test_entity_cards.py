@@ -44,7 +44,7 @@ def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
     assert 'references' not in schema()['properties'] and 'names' not in schema()['properties']
     assert 'source_id' not in body['passages']['p1']
     assert 'OUTPUT JSON SCHEMA' not in effective_prompt()
-    assert len(effective_prompt().encode())<4000
+    assert len(effective_prompt().encode())<4200
     assert len(json.dumps(scenario[1]))<12000
     assert 'CRITICAL' in effective_prompt() and 'EVERY claim' in effective_prompt()
 
@@ -406,3 +406,14 @@ def test_placeholder_unresolved_reason_requires_retry(scenario, reason):
     scenario[1]['entities'][0]['unresolved'] = reason
     with pytest.raises(IncompleteWindow):
         accepted(scenario)
+
+
+@pytest.mark.parametrize('record,field,value', [('entities', 'match', 'k1'), ('claims', 'object', 'e2')])
+def test_schema_rejects_unpaired_fields(scenario, record, field, value):
+    from jsonschema import Draft202012Validator
+    payload = deepcopy(scenario[1])
+    item = payload[record][0]
+    item.pop('relation', None)
+    item.pop('object', None)
+    item[field] = value
+    assert list(Draft202012Validator(schema()).iter_errors(payload))

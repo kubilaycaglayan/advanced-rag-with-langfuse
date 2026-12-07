@@ -31,7 +31,8 @@ All claim endpoints/speakers/authors use the SAME entity IDs. No r-ID layer or s
 
 * **Entities:** required `id`, `name`, `type`, `evidence`. Types are person, organization, place,
   object, event, publication, unknown. For an ambiguous referent add `unresolved: "reason"`;
-  it is retained as an unresolved mention, not a guessed card.
+  it is retained as an unresolved mention, not a guessed card. For a resolved referent omit
+  `unresolved` or use JSON `null`; placeholder strings such as `"none"` fail the window.
 * **Claims:** required `subject`, `property`, `value`, `attribution`, `assessment`, `evidence`.
   Add `relation` **and** `object` for a relationship. Omit both for a direct property.
 * **Optional qualifications:** `unit`; `time: {text, uncertain?}`; `modality` (asserted, possible,
@@ -52,7 +53,8 @@ All claim endpoints/speakers/authors use the SAME entity IDs. No r-ID layer or s
 Code separately stores all extraction-window IDs, source-validation status, model assessment,
 manual review (`unreviewed` until actually reviewed), provenance and stable IDs. Direct source links
 are never recovered by matching claim text. Partial invalid support cannot silently become sufficient
-support: the claim remains rejected for inspection. Complete/empty responses are explicit;
+support: the claim remains rejected for inspection. `complete=true` means every supplied passage was processed, even if records are uncertain.
+`complete=false` means extraction actually stopped unfinished. Complete/empty responses are explicit;
 malformed, truncated, duplicate-key or dangling-ID output fails the window and receives bounded retries.
 
 ## Cross-window identity

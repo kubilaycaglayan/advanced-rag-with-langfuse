@@ -58,7 +58,11 @@
             }
           },
           "unresolved": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a resolved referent; otherwise a specific explanation of ambiguity, never a placeholder such as none.",
             "minLength": 1
           },
           "match": {
@@ -76,7 +80,15 @@
           "type",
           "evidence"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "dependentRequired": {
+          "match": [
+            "match_reason"
+          ],
+          "match_reason": [
+            "match"
+          ]
+        }
       }
     },
     "claims": {
@@ -241,7 +253,15 @@
           "assessment",
           "evidence"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "dependentRequired": {
+          "relation": [
+            "object"
+          ],
+          "object": [
+            "relation"
+          ]
+        }
       }
     }
   },

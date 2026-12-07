@@ -43,6 +43,10 @@ def validate_window(payload, sources, window_id, known=None):
         raise IncompleteWindow('schema: ' + errors[0].message)
     if not payload['complete']:
         raise IncompleteWindow('extraction marked incomplete')
+    for entity in payload['entities']:
+        reason = entity.get('unresolved')
+        if isinstance(reason, str) and reason.strip().casefold() in {'none', 'null', 'unknown', 'n/a', 'na', ''}:
+            raise IncompleteWindow('unresolved needs a specific ambiguity reason or JSON null')
     local = {e['id']: e for e in payload['entities']}
     if len(local) != len(payload['entities']):
         raise IncompleteWindow('duplicate entity IDs')
