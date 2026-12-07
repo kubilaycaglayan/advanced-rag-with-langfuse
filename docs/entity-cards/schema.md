@@ -47,7 +47,9 @@ All claim endpoints/speakers/authors use the SAME entity IDs. No r-ID layer or s
 * **Names:** use ordinary property claims: given_name, surname, adopted_alias, nickname, handle.
   They carry the same attribution/evidence as any other claim. First-name address is not an alias.
 * **Evidence:** passage label plus exact quote. Code finds a unique occurrence and calculates
-  Unicode-code-point offsets (end exclusive). Missing or ambiguous quotes remain invalid; there is
+  Unicode-code-point offsets (end exclusive). Curly and straight quotation marks are equivalent
+  when locating a span; the stored quote is the exact source substring and the model's original
+  text is retained as `extraction_quote`. Missing or ambiguous quotes remain invalid; there is
   no fuzzy matching, whitespace normalization or semantic repair. Raw output and invalid citations are retained.
 
 Code separately stores all extraction-window IDs, source-validation status, model assessment,

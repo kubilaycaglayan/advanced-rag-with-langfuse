@@ -23,6 +23,27 @@ def parse_response(text):
     return json.loads(text, object_pairs_hook=unique, parse_constant=nonfinite)
 
 
+# Typographic quote variants only: same characters, no fuzzy or whitespace matching.
+TYPOGRAPHIC_QUOTES = str.maketrans({'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"'})
+
+
+def locate(text, quote):
+    """Exact occurrence, else the same occurrence under curly/straight quote equivalence."""
+    start = text.find(quote)
+    if start >= 0:
+        if text.find(quote, start+1) >= 0:
+            return -1, 'ambiguous quotation; need a longer unique quote'
+        return start, None
+    folded = quote.translate(TYPOGRAPHIC_QUOTES)
+    source = text.translate(TYPOGRAPHIC_QUOTES)
+    start = source.find(folded)
+    if start < 0:
+        return -1, 'quotation mismatch'
+    if source.find(folded, start+1) >= 0:
+        return -1, 'ambiguous quotation; need a longer unique quote'
+    return start, None
+
+
 def source_inventory(passages):
     result = {}
     for passage in passages:
@@ -69,16 +90,15 @@ def validate_window(payload, sources, window_id, known=None, strict=True):
             if source is None:
                 error = 'unknown passage label'
             else:
-                start = source['text'].find(quote)
-                if start < 0:
-                    error = 'quotation mismatch'
-                elif source['text'].find(quote, start+1) >= 0:
-                    error = 'ambiguous quotation; need a longer unique quote'
+                start, error = locate(source['text'], quote)
             if error:
                 invalid.append({'window_id': window_id, 'owner': owner, 'span': item, 'error': error})
                 continue
-            span = {'passage_id': source['id'], 'source_id': source['source_id'], 'quote': quote,
+            exact = source['text'][start:start+len(quote)]
+            span = {'passage_id': source['id'], 'source_id': source['source_id'], 'quote': exact,
                     'start': start, 'end': start+len(quote)}
+            if exact != quote:
+                span.update(normalization='unicode_quotes', extraction_quote=quote)
             eid = stable_id('evidence', span)
             evidence[eid] = dict(id=eid, **span, validation='source_valid', manual_review='unreviewed', extraction_windows=[window_id])
             ids.append(eid)
