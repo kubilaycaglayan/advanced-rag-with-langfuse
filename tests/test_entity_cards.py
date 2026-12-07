@@ -67,6 +67,28 @@ def test_final_member_evidence_and_pronoun_context(scenario):
         assert scenario[0][e['passage_id']]['text'][e['start']:e['end']]==e['quote']
 
 
+def test_typographic_quotes_match_exact_source_span(scenario):
+    """Observed qwen output: straight quotes for source curly quotes; store the exact source span."""
+    payload=deepcopy(scenario[1])
+    payload['claims'][0]['evidence']=[{'passage':'p2','quote':'Berger said, "Call me Erika."'}]
+    window=validate_window(payload,scenario[0],'w-typographic')
+    claim=window['claims'][0]
+    assert claim['accepted'] and claim['validation']=='source_valid'
+    span={e['id']:e for e in window['evidence']}[claim['support'][0]]
+    assert span['quote']=='Berger said, \u201cCall me Erika.\u201d'
+    assert span['normalization']=='unicode_quotes'
+    assert span['extraction_quote']=='Berger said, "Call me Erika."'
+    assert scenario[0]['source-2']['text'][span['start']:span['end']]==span['quote']
+
+
+def test_non_typographic_quote_difference_stays_invalid(scenario):
+    payload=deepcopy(scenario[1])
+    payload['claims'][0]['evidence']=[{'passage':'p2','quote':'Berger said, "Call me Erika"'}]
+    window=validate_window(payload,scenario[0],'w-near-miss')
+    assert not window['claims'][0]['accepted']
+    assert any(i['error']=='quotation mismatch' for i in window['invalid'])
+
+
 def test_multi_passage_evidence(scenario):
     scenario[1]['claims'][0]['evidence'].append({'passage':'p1','quote':'Erika Berger worked at SMP in 2008.'})
     window=accepted(scenario)
