@@ -5,6 +5,20 @@ from app.entity_cards.contract import GENERATION, effective_prompt, schema
 from app.identity import canonical_json
 
 
+def request_schema(known):
+    """Constrain identity matches to the candidates supplied for this window."""
+    schema_value = schema()
+    entity = schema_value['properties']['entities']['items']
+    if known:
+        for branch in entity['anyOf']:
+            if 'match' in branch['properties']:
+                branch['properties']['match'].pop('pattern', None)
+                branch['properties']['match']['enum'] = sorted(known)
+    else:
+        entity['anyOf'] = [b for b in entity['anyOf'] if 'match' not in b['properties']]
+    return schema_value
+
+
 def extraction_request(model, sources, known=None, retry_error=None):
     body = {'passages': {f'p{i+1}': row['text'] for i, row in enumerate(sources.values())}}
     if retry_error:
@@ -14,7 +28,7 @@ def extraction_request(model, sources, known=None, retry_error=None):
                                      'never repeat a claim, a quotation or a fact.')
     if known:
         body['known_entities'] = {key: {field: value for field, value in row.items() if field != 'entity_id'} for key, row in known.items()}
-    return {'model': model, 'stream': False, 'think': False, 'format': schema(), 'options': GENERATION,
+    return {'model': model, 'stream': False, 'think': False, 'format': request_schema(known), 'options': GENERATION,
             'messages': [{'role': 'system', 'content': effective_prompt()}, {'role': 'user', 'content': canonical_json(body)}]}
 
 
