@@ -47,8 +47,9 @@ def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
     assert len(effective_prompt().encode())<4200
     assert len(json.dumps(scenario[1]))<12000
     assert 'CRITICAL' in effective_prompt() and 'EVERY claim' in effective_prompt()
-    # The observed Gemma failure mode: predicate in property, entity in value.
-    assert 'write the predicate as relation and the entity as object' in effective_prompt()
+    # The observed Gemma failure mode: entity IDs used as literal values.
+    assert 'put that entity in object, never in value' in effective_prompt()
+    assert 'Most claims are direct properties' in effective_prompt()
     assert 'Quote verbatim and contiguously' in effective_prompt()
 
 
@@ -474,6 +475,19 @@ def test_generation_schema_rejects_object_only_without_dependent_required(scenar
     del payload['claims'][0]['relation']
     del payload['claims'][0]['object']
     assert Draft7Validator(schema()).is_valid(payload)
+
+
+def test_generation_schema_rejects_match_without_reason(scenario):
+    """The observed Gemma output paired a match without a reason; grammar ignores dependentRequired."""
+    from jsonschema import Draft7Validator
+    payload = deepcopy(scenario[1])
+    entity = payload['entities'][0]
+    entity['match'] = 'k1'
+    assert not Draft7Validator(schema()).is_valid(payload)
+    entity['match_reason'] = 'distinguishing context in the passage'
+    assert Draft7Validator(schema()).is_valid(payload)
+    entity.pop('match')
+    assert not Draft7Validator(schema()).is_valid(payload)
 
 
 @pytest.mark.parametrize('value', ['e4', 'e999'])
