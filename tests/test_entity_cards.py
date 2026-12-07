@@ -278,6 +278,27 @@ def test_successful_checkpoint_resume_without_another_call(scenario,tmp_path):
     assert build(**args)['state']=='complete' and args['provider'].calls==1
 
 
+def test_interrupted_retry_resumes_with_last_validation_feedback(scenario,tmp_path):
+    """A crash after dispatch must not drop the failure that the retry was meant to fix."""
+    args=build_args(scenario,tmp_path)
+    provider=FakeProvider({'complete':False,'entities':[],'claims':[]})
+    real=provider.extract
+    retry_errors=[]
+    def extract(sources,known=None,timeout=None,retry_error=None):
+        retry_errors.append(retry_error)
+        if len(retry_errors)==2:
+            raise RuntimeError('simulated interruption after dispatch')
+        if len(retry_errors)==3:
+            provider.response=scenario[1]
+        return real(sources,known,timeout,retry_error)
+    provider.extract=extract;args['provider']=provider
+    with patch('app.entity_cards.build.time.sleep'):
+        with pytest.raises(RuntimeError,match='simulated interruption'):build(**args)
+        assert retry_errors==[None,'extraction marked incomplete']
+        assert build(**args)['state']=='complete'
+    assert retry_errors==[None,'extraction marked incomplete','extraction marked incomplete']
+
+
 @pytest.mark.parametrize('model',['gemma4:26b','qwen3.6:35b','qwen3:8b','qwen4:35b-a3b'])
 def test_same_model_contract_and_controls(scenario,model):
     response=SimpleNamespace(status_code=200,raise_for_status=lambda:None,json=lambda:{'done':True})
