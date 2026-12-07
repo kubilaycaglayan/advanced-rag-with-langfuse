@@ -47,6 +47,9 @@ def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
     assert len(effective_prompt().encode())<4200
     assert len(json.dumps(scenario[1]))<12000
     assert 'CRITICAL' in effective_prompt() and 'EVERY claim' in effective_prompt()
+    # The observed Gemma failure mode: predicate in property, entity in value.
+    assert 'write the predicate as relation and the entity as object' in effective_prompt()
+    assert 'Quote verbatim and contiguously' in effective_prompt()
 
 
 def test_final_member_evidence_and_pronoun_context(scenario):
