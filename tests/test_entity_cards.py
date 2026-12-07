@@ -50,6 +50,7 @@ def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
     # The observed Gemma failure mode: entity IDs used as literal values.
     assert 'put that entity in object, never in value' in effective_prompt()
     assert 'Most claims are direct properties' in effective_prompt()
+    assert 'never express a connection as a null-valued property' in effective_prompt()
     assert 'Copy each quote character-for-character' in effective_prompt()
     assert 'If no exact quote supports a claim, omit that claim' in effective_prompt()
 
@@ -535,6 +536,21 @@ def test_generation_schema_rejects_match_without_reason(scenario):
     assert Draft7Validator(schema()).is_valid(payload)
     entity.pop('match')
     assert not Draft7Validator(schema()).is_valid(payload)
+
+
+def test_schema_requires_a_value_or_a_connection(scenario):
+    """Observed qwen output: connection-like properties with a null value, never a relation."""
+    from jsonschema import Draft7Validator, Draft202012Validator
+    payload = deepcopy(scenario[1])
+    claim = payload['claims'][0]
+    claim.pop('relation', None)
+    claim.pop('object', None)
+    claim.update(property='editor_of', value=None)
+    for validator in (Draft202012Validator, Draft7Validator):
+        assert not validator(schema()).is_valid(payload)
+    claim.update(relation='employment', object='e2', property='role', value=None)
+    for validator in (Draft202012Validator, Draft7Validator):
+        assert validator(schema()).is_valid(payload)
 
 
 @pytest.mark.parametrize('value', ['e4', 'e999'])
