@@ -482,3 +482,40 @@ def test_entity_ids_cannot_be_literal_property_values(scenario, value):
     claim.update(property='lives_at', value=value)
     with pytest.raises(IncompleteWindow, match='entity ID.*relation and object'):
         validate_window(payload, scenario[0], 'w-literal-id')
+
+
+def test_lenient_validation_rejects_only_the_mistyped_claim(scenario):
+    payload = deepcopy(scenario[1])
+    claim = payload['claims'][0]
+    claim.pop('relation', None)
+    claim.pop('object', None)
+    claim.update(property='lives_at', value='e4')
+    window = validate_window(payload, scenario[0], 'w-lenient', strict=False)
+    rejected = [c for c in window['claims'] if not c['accepted']]
+    assert [c['property'] for c in rejected] == ['lives_at'] and rejected[0]['value'] == 'e4'
+    assert any(item['error'].startswith('entity ID in value') for item in window['invalid'])
+    assert any(c['accepted'] for c in window['claims'])
+
+
+def test_lenient_validation_still_rejects_structural_errors(scenario):
+    payload = deepcopy(scenario[1])
+    payload['claims'][0]['subject'] = 'e99'
+    with pytest.raises(IncompleteWindow, match='dangling entity ID'):
+        validate_window(payload, scenario[0], 'w-lenient-dangling', strict=False)
+
+
+def test_final_attempt_rejects_mistyped_claim_instead_of_failing_window(scenario, tmp_path):
+    payload = deepcopy(scenario[1])
+    claim = payload['claims'][0]
+    claim.pop('relation', None)
+    claim.pop('object', None)
+    claim.update(property='lives_at', value='e4')
+    args = build_args(scenario, tmp_path)
+    args['provider'] = FakeProvider(payload)
+    with patch('app.entity_cards.build.time.sleep'):
+        manifest = build(**args)
+    assert manifest['state'] == 'complete' and args['provider'].calls == 3
+    m, data = load_artifact(manifest['artifact_id'], root=tmp_path, collection='fixture', corpus_checksum='corpus-sha')
+    assert any(c['property'] == 'lives_at' and c['value'] == 'e4' for c in data['rejected'])
+    assert any('entity ID in value' in item['error'] for item in data['invalid'])
+    assert data['claims']
