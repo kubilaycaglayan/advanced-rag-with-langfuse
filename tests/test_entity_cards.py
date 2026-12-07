@@ -431,3 +431,22 @@ def test_retry_receives_structural_failure(scenario, tmp_path):
     args['provider'] = RecoveringProvider(scenario[1])
     with patch('app.entity_cards.build.time.sleep'):
         assert build(**args)['state'] == 'complete'
+
+
+def test_generation_schema_rejects_object_only_without_dependent_required(scenario):
+    """Grammar backends need structural alternatives, not dependentRequired."""
+    from jsonschema import Draft7Validator
+    payload = deepcopy(scenario[1])
+    payload['claims'] = [{
+        'subject': 'e1', 'property': 'relation', 'value': 'calls', 'object': 'e2',
+        'attribution': {'mode': 'narration'}, 'assessment': 'supported',
+        'evidence': [{'passage': 'p1', 'quote': 'Good morning, Frank'}],
+    }]
+    # Draft 7 ignores the newer dependentRequired keyword, as grammar generation
+    # does. The observed Gemma output must still be structurally impossible.
+    assert not Draft7Validator(schema()).is_valid(payload)
+    payload['claims'][0]['relation'] = 'calls'
+    assert Draft7Validator(schema()).is_valid(payload)
+    del payload['claims'][0]['relation']
+    del payload['claims'][0]['object']
+    assert Draft7Validator(schema()).is_valid(payload)
