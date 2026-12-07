@@ -105,6 +105,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>5</th>
+      <td>v2.20-qwen4:35b-a3b</td>
+      <td>0.89(36)</td>
+      <td>0.20(5)</td>
+      <td>0.12(3)</td>
+      <td>1.00(2)</td>
+      <td>1.00(2)</td>
+      <td>0.08(5)</td>
+      <td>0.76(5)</td>
+      <td>0.92(29)</td>
+      <td>0.93(36)</td>
+      <td>33.28</td>
+      <td>0.000</td>
+      <td><a href="c84bd5d6b5bf20ec">c84b</a></td>
+      <td><a href="012f4325-491d-4883-bb5d-61a46ee200eb">012f</a></td>
+    </tr>
+    <tr>
+      <th>6</th>
       <td>v2.1-qwen3:8b</td>
       <td>0.88(36)</td>
       <td>0.18(30)</td>
@@ -158,6 +175,23 @@ Values are means per group.
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.20-qwen4:35b-a3b</td>
+      <td>0.93(15)</td>
+      <td>0.07(13)</td>
+      <td>0.06(3)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.04(13)</td>
+      <td>0.85(13)</td>
+      <td>0.76(13)</td>
+      <td>1.00(15)</td>
+      <td>44.15</td>
+      <td>0.000</td>
+      <td><a href="e790d30a09acb5dc">e790</a></td>
+      <td><a href="189cc727-8460-46e1-af03-20e01dfe756d">189c</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.90(15)</td>
       <td>0.09(13)</td>
@@ -174,7 +208,7 @@ Values are means per group.
       <td><a href="2bfa8acb">2bfa</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.88(15)</td>
       <td>0.10(13)</td>
@@ -191,7 +225,7 @@ Values are means per group.
       <td><a href="24a6e548">24a6</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.20-gpt-6-luna</td>
       <td>0.84(15)</td>
       <td>0.08(13)</td>
@@ -208,7 +242,7 @@ Values are means per group.
       <td><a href="f20a2184">f20a</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.18-qwen3.6:35b</td>
       <td>0.82(15)</td>
       <td>0.03(8)</td>
@@ -225,7 +259,7 @@ Values are means per group.
       <td><a href="ea32cd90">ea32</a></td>
     </tr>
     <tr>
-      <th>5</th>
+      <th>6</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.77(15)</td>
       <td>0.06(12)</td>
@@ -277,6 +311,23 @@ Values are means per group.
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.20-qwen4:35b-a3b</td>
+      <td>0.97(28)</td>
+      <td>0.09(21)</td>
+      <td>0.11(6)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.04(24)</td>
+      <td>0.63(23)</td>
+      <td>0.85(23)</td>
+      <td>1.00(28)</td>
+      <td>41.62</td>
+      <td>0.000</td>
+      <td><a href="1425910c03f324f3">1425</a></td>
+      <td><a href="68ba4fdd-89b3-49bd-9db5-64245f2fae9a">68ba</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.18-qwen3.6:35b</td>
       <td>0.94(28)</td>
       <td>0.10(20)</td>
@@ -293,7 +344,7 @@ Values are means per group.
       <td><a href="754174c1">7541</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.91(28)</td>
       <td>0.09(18)</td>
@@ -310,7 +361,7 @@ Values are means per group.
       <td><a href="3d8897b7">3d88</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.91(28)</td>
       <td>0.10(23)</td>
@@ -327,7 +378,7 @@ Values are means per group.
       <td><a href="75afee7d">75af</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.3-gpt-6-luna</td>
       <td>0.89(28)</td>
       <td>0.11(21)</td>
@@ -344,7 +395,7 @@ Values are means per group.
       <td><a href="7e6ac174">7e6a</a></td>
     </tr>
     <tr>
-      <th>5</th>
+      <th>6</th>
       <td>v2.20-gpt-6-luna (27+1 retry)</td>
       <td>0.88(28)</td>
       <td>0.14(22)</td>
@@ -468,6 +519,23 @@ The v2.20 row combines the 27 successful items from its full-dataset execution w
     </tr>
     <tr>
       <th>5</th>
+      <td>v2.20-qwen4:35b-a3b</td>
+      <td>0.91(11)</td>
+      <td>0.06(5)</td>
+      <td>0.06(2)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.05(9)</td>
+      <td>0.78(9)</td>
+      <td>0.94(7)</td>
+      <td>0.94(9)</td>
+      <td>41.44</td>
+      <td>0.000</td>
+      <td><a href="ea0e89b8936df576">ea0e</a></td>
+      <td><a href="0051c93e-6c8e-4182-8791-dc92fdd174c9">0051</a></td>
+    </tr>
+    <tr>
+      <th>6</th>
       <td>v2.20-gpt-6-luna†</td>
       <td>0.78(11)</td>
       <td>0.05(6)</td>
@@ -485,6 +553,8 @@ The v2.20 row combines the 27 successful items from its full-dataset execution w
     </tr>
   </tbody>
 </table>
+
+The v2.20-qwen4:35b-a3b rows are sequential local Ollama runs with all application cache layers refreshed. The agent context window was 16,384 tokens; quality metrics were judged by qwen3.6:35b. Two Additional Questions items had no qrels and were omitted from retrieval and answer-quality metrics. Local inference has no recorded provider charge, shown as $0.000 per question.
 
 † The daggered v2.20 rows summarize the full-dataset combined speed experiments, executed as derived v2.19 runs before registration. Their speed settings match v2.20; those runs additionally disabled OpenAI prompt caching and bypassed application caches. The released v2.20 catalog leaves provider prompt caching enabled. Latency and cost are therefore cache-free experiment measurements, not expected default-cache timings. Quality-metric counts vary because qrels or trace paths do not support every measure.
 
