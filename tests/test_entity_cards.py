@@ -417,3 +417,17 @@ def test_schema_rejects_unpaired_fields(scenario, record, field, value):
     item.pop('object', None)
     item[field] = value
     assert list(Draft202012Validator(schema()).iter_errors(payload))
+
+
+def test_retry_receives_structural_failure(scenario, tmp_path):
+    class RecoveringProvider(FakeProvider):
+        def extract(self, sources, known=None, timeout=None, retry_error=None):
+            if self.calls == 0:
+                self.calls += 1
+                return {'done': True, 'message': {'content': json.dumps({'complete': False, 'entities': [], 'claims': []})}}
+            assert retry_error == 'extraction marked incomplete'
+            return super().extract(sources, known, timeout)
+    args = build_args(scenario, tmp_path)
+    args['provider'] = RecoveringProvider(scenario[1])
+    with patch('app.entity_cards.build.time.sleep'):
+        assert build(**args)['state'] == 'complete'
