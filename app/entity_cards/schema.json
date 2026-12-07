@@ -422,8 +422,7 @@
                 "type": [
                   "string",
                   "number",
-                  "boolean",
-                  "null"
+                  "boolean"
                 ]
               },
               "unit": {
