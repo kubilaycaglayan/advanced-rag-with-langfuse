@@ -309,15 +309,17 @@ def test_immutable_artifact_isolated_selection_checks(scenario,tmp_path):
     with pytest.raises(ValueError,match='checksum'):load_artifact(manifest['artifact_id'],root=tmp_path)
 
 
-def test_budget_before_dispatch_and_bounded_failed_retries(scenario,tmp_path):
+def test_budget_before_dispatch_and_exhausted_window_recorded(scenario,tmp_path):
     args=build_args(scenario,tmp_path);args['limits']=Limits(1,1,1,1)
     with pytest.raises(RuntimeError,match='budget'):build(**args)
     assert args['provider'].calls==0
     args=build_args(scenario,tmp_path);args['provider'].response={'complete':False,'entities':[],'claims':[]}
-    with patch('app.entity_cards.build.time.sleep'),pytest.raises(IncompleteWindow):build(**args)
-    assert args['provider'].calls==3 and not list(tmp_path.rglob('manifest.json'))
-    with pytest.raises(IncompleteWindow):build(**args)
+    with patch('app.entity_cards.build.time.sleep'):
+        manifest=build(**args)
     assert args['provider'].calls==3
+    assert manifest['state']=='complete' and len(manifest['failed_windows'])==1
+    m,data=load_artifact(manifest['artifact_id'],root=tmp_path,collection='fixture',corpus_checksum='corpus-sha')
+    assert data['failed_windows'] and data['claims']==[]
 
 
 def test_successful_checkpoint_resume_without_another_call(scenario,tmp_path):
@@ -528,6 +530,26 @@ def test_retry_receives_structural_failure(scenario, tmp_path):
         assert build(**args)['state'] == 'complete'
 
 
+def test_lenient_validation_drops_dangling_claims(scenario):
+    """Observed failure: claims without entities; the window is unusable only for those claims."""
+    payload = deepcopy(scenario[1])
+    payload['claims'][0]['subject'] = 'e99'
+    window = validate_window(payload, scenario[0], 'w-dangling', strict=False)
+    assert all(c['subject'] != 'e99' for c in window['claims'])
+    assert any(i['error'].startswith('dangling entity ID') for i in window['invalid'])
+
+
+def test_build_records_failed_window_and_continues(scenario, tmp_path):
+    """One hopeless window must not discard hours of completed extraction."""
+    args = build_args(scenario, tmp_path)
+    args['provider'] = FakeProvider({'complete': False, 'entities': [], 'claims': []})
+    with patch('app.entity_cards.build.time.sleep'):
+        manifest = build(**args)
+    assert manifest['state'] == 'complete' and manifest['failed_windows']
+    m, data = load_artifact(manifest['artifact_id'], root=tmp_path, collection='fixture', corpus_checksum='corpus-sha')
+    assert data['failed_windows'] and data['claims'] == []
+
+
 def test_generation_schema_rejects_object_only_without_dependent_required(scenario):
     """Grammar backends need structural alternatives, not dependentRequired."""
     from jsonschema import Draft7Validator
@@ -612,9 +634,9 @@ def test_lenient_validation_rejects_only_the_mistyped_claim(scenario):
 
 def test_lenient_validation_still_rejects_structural_errors(scenario):
     payload = deepcopy(scenario[1])
-    payload['claims'][0]['subject'] = 'e99'
-    with pytest.raises(IncompleteWindow, match='dangling entity ID'):
-        validate_window(payload, scenario[0], 'w-lenient-dangling', strict=False)
+    payload['entities'].append(deepcopy(payload['entities'][0]))
+    with pytest.raises(IncompleteWindow, match='duplicate entity IDs'):
+        validate_window(payload, scenario[0], 'w-lenient-duplicate', strict=False)
 
 
 def test_final_attempt_rejects_mistyped_claim_instead_of_failing_window(scenario, tmp_path):
