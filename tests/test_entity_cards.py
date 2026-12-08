@@ -240,6 +240,27 @@ def test_cross_window_candidate_match_and_correction_preserve_links(scenario):
     with pytest.raises(ValueError,match='cyclic'):merge_windows([first],{old:old})
 
 
+def test_identity_match_requires_a_shared_name_token(scenario):
+    """Observed false merge: Jan Bublanski joined to Ronald Niedermann with only weak context."""
+    first=accepted(scenario);known=candidates(scenario[0],[first])
+    key=next(k for k,v in known.items() if v['name']=='Erika Berger')
+    output=deepcopy(scenario[1]);entity=output['entities'][0]
+    entity.update(name='Jan Bublanski',match=key,match_reason='Both are police officers in the same investigation',
+                  evidence=[{'passage':'p3','quote':'Erika Berger spoke French.'}])
+    records=validate_window(output,scenario[0],'w2',known)
+    assert records['entities'][0]['id']!=first['entities'][0]['id']
+
+
+def test_identity_match_allows_a_shared_name_token(scenario):
+    first=accepted(scenario);known=candidates(scenario[0],[first])
+    key=next(k for k,v in known.items() if v['name']=='Erika Berger')
+    output=deepcopy(scenario[1]);entity=output['entities'][0]
+    entity.update(name='Berger',match=key,match_reason='Surname plus the French-speaking context',
+                  evidence=[{'passage':'p3','quote':'Erika Berger spoke French.'}])
+    records=validate_window(output,scenario[0],'w2',known)
+    assert records['entities'][0]['id']==first['entities'][0]['id']
+
+
 def test_names_only_do_not_establish_cross_window_identity(scenario):
     first=accepted(scenario);known=candidates(scenario[0],[first])
     key=next(k for k,v in known.items() if v['name']=='Erika Berger')
