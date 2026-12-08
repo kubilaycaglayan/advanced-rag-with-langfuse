@@ -65,6 +65,7 @@ def source_inventory(passages):
 
 
 ENTITY_ID_IN_VALUE = 'entity ID in value; use relation and object for entity connections'
+DANGLING_ENTITY = 'dangling entity ID'
 
 
 def validate_window(payload, sources, window_id, known=None, strict=True):
@@ -140,8 +141,13 @@ def validate_window(payload, sources, window_id, known=None, strict=True):
     for index, item in enumerate(payload['claims']):
         used = [item['subject'], item.get('object'), item['attribution'].get('speaker'),
                 item['attribution'].get('apparent_author'), item['attribution'].get('author')]
-        if any(key is not None and key not in local for key in used):
-            raise IncompleteWindow('dangling entity ID')
+        dangling = sorted({key for key in used if key is not None and key not in local})
+        if dangling:
+            message = f'{DANGLING_ENTITY}: {", ".join(dangling)}; declare every referenced entity'
+            if strict:
+                raise IncompleteWindow(message)
+            invalid.append({'window_id': window_id, 'owner': f'claim-{index+1}', 'claim': item, 'error': message})
+            continue
         if bool(item.get('relation')) != bool(item.get('object')):
             raise IncompleteWindow('relationships need relation and object together')
         if type(item['value']) in (int, float) and not math.isfinite(item['value']):

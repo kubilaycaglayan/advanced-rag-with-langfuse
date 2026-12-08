@@ -57,7 +57,11 @@ manual review (`unreviewed` until actually reviewed), provenance and stable IDs.
 are never recovered by matching claim text. Partial invalid support cannot silently become sufficient
 support: the claim remains rejected for inspection. `complete=true` means every supplied passage was processed, even if records are uncertain.
 `complete=false` means extraction actually stopped unfinished. Complete/empty responses are explicit;
-malformed, truncated, duplicate-key or dangling-ID output fails the window and receives bounded retries.
+malformed, truncated or duplicate-key output fails the window and receives bounded retries. A claim
+that references an undeclared entity ID, or writes an entity ID as a value, is retried and on the
+final attempt rejected claim-locally while the rest of the window is accepted. A window that still
+cannot be validated is recorded in `failed_windows` and excluded; the artifact reports it instead of
+presenting an empty success.
 A retry includes a bounded validation error and re-extracts the whole window in the same extraction
 call path; it does not repair records in code or invoke a separate verifier. Feedback is included
 in request budgeting and retained in the raw dispatch log, and a resumed build replays the retained

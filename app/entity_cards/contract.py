@@ -9,7 +9,7 @@ from pathlib import Path
 from app.identity import canonical_json
 
 SCHEMA_VERSION = "entity-claims-v2"
-VALIDATION_VERSION = "quote-spans-v5"
+VALIDATION_VERSION = "quote-spans-v6"
 MERGE_VERSION = "qualified-exact-v2"
 VIEW_VERSION = "entity-topics-v2"
 WINDOW_SIZE = 6

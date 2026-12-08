@@ -13,7 +13,7 @@ from app.entity_cards.contract import GENERATION, SCHEMA_VERSION, VIEW_VERSION, 
 from app.entity_cards.identity import candidates
 from app.entity_cards.merge import merge_windows
 from app.entity_cards.provider import ProviderConfigurationError, extraction_request
-from app.entity_cards.validation import ENTITY_ID_IN_VALUE, IncompleteWindow, parse_response, source_inventory, validate_window
+from app.entity_cards.validation import DANGLING_ENTITY, ENTITY_ID_IN_VALUE, IncompleteWindow, parse_response, source_inventory, validate_window
 from app.identity import canonical_json
 
 
@@ -110,7 +110,7 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
         ledger_path = directory / 'budget.json'
         ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {'requests': 0, 'tokens': 0, 'seconds': 0, 'attempts': {}}
         successful = {r['window_id']: r['records'] for r in read_rows(directory / 'windows.jsonl') if r['status'] == 'success'}
-        accepted = []
+        accepted, failed_windows = [], []
         started = time.monotonic()
         previous_seconds = ledger['seconds']
         provider.check_identity()
@@ -159,7 +159,8 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                         raise
                     except (ValueError, requests.RequestException) as exc:
                         last_error = str(exc)
-                        if attempt == 3 and last_error == ENTITY_ID_IN_VALUE and payload is not None:
+                        claim_local = last_error in (ENTITY_ID_IN_VALUE,) or last_error.startswith(DANGLING_ENTITY)
+                        if attempt == 3 and claim_local and payload is not None:
                             # The window is otherwise usable: reject the mis-typed claim, keep the rest.
                             try:
                                 result = validate_window(payload, window, wid, known, strict=False)
@@ -173,12 +174,16 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                         if attempt < 3:
                             time.sleep(min(2**(attempt-1), max(0, remaining)))
                 if result is None:
-                    raise IncompleteWindow('window exhausted retries; no artifact published' + (f': {last_error}' if last_error else ''))
+                    failure = {'window_id': wid, 'attempts': ledger['attempts'].get(wid, 0), 'error': last_error}
+                    append(directory/'windows.jsonl', {'status': 'exhausted', **failure})
+                    failed_windows.append(failure)
+                    continue
                 accepted.append(result)
             current_code = {p.name: checksum(p) for p in Path(__file__).parent.iterdir() if p.suffix in ('.py', '.json', '.txt')}
             if contract_identity() != contract['extraction'] or current_code != contract['code']:
                 raise ValueError('extraction contract changed during build; restart under the new identity')
             data = merge_windows(accepted, corrections)
+            data['failed_windows'] = failed_windows
             data['sources'] = {pid: row for w in windows for pid, row in w.items()}
             for claim in data['claims'] + data['rejected']:
                 for origin in claim['provenance']:
@@ -196,7 +201,9 @@ def build(*, sources, model, collection, corpus, corpus_checksum, root, provider
                 raise RuntimeError('storage budget exhausted before publication')
             manifest = {'artifact_id': artifact_id, 'state': 'complete', 'build_id': build_id, 'contract': contract,
                         'schema': SCHEMA_VERSION, 'views_version': VIEW_VERSION, 'collection': collection, 'corpus': corpus,
-                        'corpus_checksum': corpus_checksum, 'windows': len(windows), 'outputs': {f: checksum(directory/f) for f in filenames}}
+                        'corpus_checksum': corpus_checksum, 'windows': len(windows),
+                        'windows_completed': len(accepted), 'failed_windows': failed_windows,
+                        'outputs': {f: checksum(directory/f) for f in filenames}}
             atomic_json(directory/'manifest.json', manifest)
             return manifest
         finally:
