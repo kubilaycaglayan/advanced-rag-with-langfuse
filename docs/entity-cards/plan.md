@@ -79,6 +79,8 @@ Open actual supporting evidence first and offer context expansion separately. Pr
 4. Update answering tools and visualization together, with regression tests.
 5. After Phase 2 approval, inspect an isolated, manually reviewed sample against the existing baseline before considering a full build.
 
+Book indexing order is fixed by the corpus inventory: *The Girl Who Kicked the Hornet's Nest* → *The Girl Who Played with Fire* → *The Girl with the Dragon Tattoo* (3 → 2 → 1), windows 1–372, 373–695 and 696–972.
+
 Version schema, prompt, model, source content, merge/validation logic and index/cache identities so incompatible records cannot be silently reused. Retain the existing index until the replacement passes review. Model comparisons must use the same frozen prompt/schema and implementation across variants.
 
 ## Acceptance
