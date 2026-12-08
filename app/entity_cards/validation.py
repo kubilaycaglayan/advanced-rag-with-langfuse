@@ -27,6 +27,11 @@ def parse_response(text):
 TYPOGRAPHIC_QUOTES = str.maketrans({'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"'})
 
 
+def name_tokens(label):
+    """Shared name tokens are a necessary guard against joining unrelated referents."""
+    return {token for token in re.findall(r"\w+", label.casefold()) if len(token) >= 3}
+
+
 def locate(text, quote):
     """Exact occurrence, else the same occurrence under curly/straight quote equivalence."""
     start = text.find(quote)
@@ -120,7 +125,8 @@ def validate_window(payload, sources, window_id, known=None, strict=True):
             # A bare name citation is not cross-window identity evidence.
             contextual = any(evidence[e]['quote'].casefold().strip() not in
                              {entity['name'].casefold(), candidate['name'].casefold()} for e in support)
-            if support and contextual and not entity.get('unresolved') and candidate['type'] == entity['type']:
+            shared = name_tokens(entity['name']) & name_tokens(candidate['name'])
+            if support and contextual and shared and not entity.get('unresolved') and candidate['type'] == entity['type']:
                 eid = candidate['entity_id']
         entity_ids[key] = eid
         if entity.get('unresolved') or not support:
