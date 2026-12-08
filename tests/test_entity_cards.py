@@ -49,8 +49,8 @@ def test_direct_ids_short_passages_no_protocol_bookkeeping(scenario):
     assert 'CRITICAL' in effective_prompt() and 'EVERY claim' in effective_prompt()
     # The observed Gemma failure mode: entity IDs used as literal values.
     assert 'put that entity in object, never in value' in effective_prompt()
-    assert 'Most claims are direct properties' in effective_prompt()
     assert 'never express a connection as a null-valued property' in effective_prompt()
+    assert 'relation is a lowercase predicate' in effective_prompt()
     assert 'Copy each quote character-for-character' in effective_prompt()
     assert 'If no exact quote supports a claim, omit that claim' in effective_prompt()
 
