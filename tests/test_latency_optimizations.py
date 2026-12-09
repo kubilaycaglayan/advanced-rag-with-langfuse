@@ -206,7 +206,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         with ExecutionHarness([
             reply(calls=[call("semantic_search", {"query": "Mona Lisa"}),
                          submit("The books do not contain information about who painted the Mona Lisa.", ())]),
-        ], seed=[A], settings=settings) as h:
+        ], seed=[A], settings=settings, question="Who painted the Mona Lisa?") as h:
             result = h.run()
             self.assertEqual(result["stopped"], "submit")
             self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
@@ -235,6 +235,58 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             settings=AgentSettings(final_turn_warning=True, max_turns=5),
         )
         self.assertIsNone(_coverage_gap(st, "Martin crashed his car."))
+
+
+    def test_smart_index_tools_query_centered_snippet_and_lexical_abstention_guard(self):
+        from app.agent.latency import query_centered_passage, should_skip_abstention_synthesis
+        from types import SimpleNamespace
+        long_text = ("Intro text about morning coffee and checking email. " * 12) + (
+            "She put on a T-shirt with the slogan ARMAGEDDON WAS YESTERDAY."
+        )
+        row = {"id": "a1dd6e66-0000", "book": "Dragon Tattoo", "chapter": "Ch 18", "paragraph": 5, "text": long_text}
+        snippet = query_centered_passage(row, 160, "Armageddon")
+        self.assertIn("ARMAGEDDON WAS YESTERDAY", snippet["text"])
+        self.assertTrue(snippet["text"].startswith("…"))
+
+        # Lexical abstention guard must NOT skip synthesis when evidence contains "Armageddon"
+        st = SimpleNamespace(
+            question="What is armageddon?",
+            evidence={"a1dd6e66": row},
+            tool_calls=3,
+            settings=AgentSettings(skip_redundant_synthesis=True),
+        )
+        self.assertFalse(
+            should_skip_abstention_synthesis(
+                st, "The books do not contain the term Armageddon.", [], "submit", False
+            )
+        )
+        # But out-of-corpus "Mona Lisa" has no matching terms -> DOES skip synthesis
+        st_ooc = SimpleNamespace(
+            question="Who painted the Mona Lisa?",
+            evidence={"a1dd6e66": row},
+            tool_calls=3,
+            settings=AgentSettings(skip_redundant_synthesis=True),
+        )
+        self.assertTrue(
+            should_skip_abstention_synthesis(
+                st_ooc, "The books do not contain information about the Mona Lisa.", [], "submit", False
+            )
+        )
+
+    def test_read_scene_fallback_resolves_passage_id_when_smart_index_tools_enabled(self):
+        from app.agent.tools.scenes import _tool_read_scene
+        from types import SimpleNamespace
+        st = SimpleNamespace(
+            collection="fixture",
+            config=None,
+            settings=AgentSettings(smart_index_tools=True),
+            evidence={"aaaaaaaa": A},
+        )
+        with patch("app.agent.tools.scenes.scene_lookup", return_value=(None, "no scene with id 'aaaaaaaa'")), \
+             patch("app.agent.tools.reading._tool_read_passage", return_value={"passage": A, "passages": [A]}) as mocked_rp:
+            out = _tool_read_scene(st, {"scene_id": "aaaaaaaa"})
+            self.assertEqual(out.get("resolved_as"), "passage")
+            mocked_rp.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -66,7 +66,12 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     if not rows:
         return {"query": query, "hits": []}
     state.remember(rows, query=query)
-    return {"query": query, "hits": [_passage(row, state.settings.snippet_chars) for row in rows],
+    if getattr(state.settings, "smart_index_tools", False):
+        from app.agent.latency import query_centered_passage
+        hits = [query_centered_passage(row, state.settings.snippet_chars, query) for row in rows]
+    else:
+        hits = [_passage(row, state.settings.snippet_chars) for row in rows]
+    return {"query": query, "hits": hits,
             "name_hints": name_hints(state.collection, query)}
 
 
@@ -81,7 +86,12 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
     for row in rows:
         row["score"] = row["keyword_score"]
     state.remember(rows, query=query)
-    return {"query": query, "hits": [_passage(row, state.settings.snippet_chars) for row in rows],
+    if getattr(state.settings, "smart_index_tools", False):
+        from app.agent.latency import query_centered_passage
+        hits = [query_centered_passage(row, state.settings.snippet_chars, query) for row in rows]
+    else:
+        hits = [_passage(row, state.settings.snippet_chars) for row in rows]
+    return {"query": query, "hits": hits,
             "name_hints": name_hints(state.collection, query)}
 
 

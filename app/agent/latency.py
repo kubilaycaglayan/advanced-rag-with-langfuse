@@ -165,6 +165,22 @@ def tool_clip_limit_for(state: AgentState) -> int | None:
     return 4500
 
 
+def _evidence_matches_question_terms(state: AgentState) -> bool:
+    """True when a collected passage literally contains the question's core content words."""
+    from app.retrieval.search import keywords
+    terms = [w for w in keywords(state.question) if len(w) >= 4]
+    if not terms:
+        return False
+    needed = len(terms) if len(terms) <= 2 else max(2, int(len(terms) * 0.6 + 0.5))
+    patterns = [re.compile(rf"\b{re.escape(term)}\b", re.I) for term in terms]
+    for row in state.evidence.values():
+        text = row.get("text") or ""
+        hits = sum(1 for pat in patterns if pat.search(text))
+        if hits >= needed:
+            return True
+    return False
+
+
 def should_skip_abstention_synthesis(
     state: AgentState, answer: str, ids: list[str], stopped: str, cited: bool
 ) -> bool:
@@ -175,10 +191,70 @@ def should_skip_abstention_synthesis(
     from app.evaluation.judges import is_explicit_abstention
 
     if stopped == "submit" and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
+        # Do not skip if a collected passage literally contains the question's distinctive terms
+        # (e.g., "Armageddon" appearing past snippet_chars in a matched passage).
+        if _evidence_matches_question_terms(state):
+            return False
         return True
     if len(ids) >= 2 and cited and len((answer or "").strip()) >= 200 and not is_explicit_abstention(answer):
         return True
     return False
+
+
+def query_centered_passage(row: dict[str, Any], chars: int, query: str) -> dict[str, Any]:
+    """Return _passage(row, chars) with snippet centered around the best query term match."""
+    from app.context.citations import _passage
+    from app.retrieval.search import keywords
+
+    item = _passage(row, chars)
+    text = (row.get("text") or "").replace("\n", " ")
+    if len(text) <= chars or chars <= 0:
+        return item
+    terms = sorted(
+        {w for w in keywords(query) if len(w) >= 3},
+        key=len,
+        reverse=True,
+    )
+    match_pos = None
+    for term in terms:
+        match = re.search(rf"\b{re.escape(term)}", text, re.I)
+        if match:
+            match_pos = match.start()
+            break
+    if match_pos is None or match_pos + 60 <= chars:
+        return item
+    start = max(0, match_pos - chars // 3)
+    # Snap start forward to a word boundary when possible
+    if start > 0:
+        space = text.find(" ", start, min(len(text), start + 25))
+        if space != -1:
+            start = space + 1
+    end = min(len(text), start + chars)
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(text) else ""
+    item["text"] = f"{prefix}{text[start:end]}{suffix}"
+    return item
+
+
+def fallback_read_scene_as_passage(state: AgentState, wanted: str) -> dict[str, Any] | None:
+    """When read_scene receives a passage ID instead of a scene_id, open that passage window directly."""
+    if not getattr(state.settings, "smart_index_tools", False):
+        return None
+    token = wanted.strip().strip("[]").casefold()
+    if not re.fullmatch(r"[0-9a-f]{6,36}", token):
+        return None
+    from app.agent.tools.reading import _tool_read_passage
+    payload = _tool_read_passage(state, {"id": token, "before": 2, "after": 2})
+    if payload.get("error"):
+        return None
+    return {
+        **payload,
+        "resolved_as": "passage",
+        "note": (
+            f"{token!r} is a passage id (not a scene_id); opened the passage and its neighbours for you. "
+            "Use read_passage for passage ids and read_scene only for scene_id values."
+        ),
+    }
 
 
 def should_skip_coverage_rewrite(

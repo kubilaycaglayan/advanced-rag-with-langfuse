@@ -102,6 +102,37 @@
   - **Total:** `138.32s` (`27.66s` avg) vs `207.18s` (`41.44s` avg) → **-68.86s (-33.2%)**
   - **Mean correctness:** `1.000` vs `0.995` (`+0.005`, PASS)
 
+---
+
+## Checkpoint — Full 36-item `QA.csv` Benchmark after Steps 1–5 (`27dfcb0a`)
+
+- **Config:** `docs/latency-improvements/configs/step5-skip-redundant-synthesis.json`
+- **Total runtime:** `790.00s` (`21.94s` avg) vs `1,198.07s` (`33.28s` avg) → **-408.07s (-34.1%)**
+- **LLM calls:** `144` (`4.00` avg) vs `194` (`5.39` avg) → **-50 calls (-25.8%)**
+- **Correctness (`answer_correctness_v2`):** **`0.9132`** vs `0.8942` (**+0.0190**)
+- **Citation support (`citation_support_v1`):** **`0.8611`** vs `0.8056` (**+0.0556**)
+- **35/36 items faster.** Two item regressions >0.1 identified for Item 6 fixes:
+  - `QA6` (`1.000 → 0.000`): `keyword_search("Armageddon")` matched `a1dd6e66`, but the leading 300-char snippet cut off before the slogan `"ARMAGEDDON WAS YESTERDAY"`, and `skip_redundant_synthesis` skipped synthesis even though `a1dd6e66` contained `"armageddon"`.
+  - `QA5` (`0.500 → 0.075`): missed digging-out-of-grave role of the cigarette case (leading snippet truncation + typo).
+
+---
+
+## Step 6a — Smart index tools (`smart_index_tools=true`) + lexical abstention guard
+
+- **Changes:**
+  - Added opt-in `smart_index_tools` in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/agent/tools/search.py`, `app/agent/tools/scenes.py` (keeping `v2.20` fingerprints immutable).
+  - **Query-centered search snippets:** `keyword_search` and `semantic_search` center the 300-char snippet window around the rarest/longest matched query term instead of blindly slicing `text[:300]`.
+  - **`read_scene` passage-ID auto-redirect:** When `read_scene` is given a passage ID instead of a `scene_id`, automatically opens that passage window instead of returning an error turn.
+  - **Lexical abstention guard:** `should_skip_abstention_synthesis` does not skip synthesis when collected evidence literally contains the question's core content terms (fixing `QA6` while still skipping genuine out-of-corpus questions like `QA33`/`QA34`/`QA35`).
+- **Targeted + Smoke (`QA5`, `QA6`, `QA18`, `QA28`, `18c55445`):**
+  - `QA5`: `34.82s` vs `47.26s` baseline (`-12.44s`, `-26.3%`), correctness **`1.000`** (up from `0.500` baseline / `0.075` Step 5!)
+  - `QA6`: `12.64s` vs `25.16s` baseline (`-12.52s`, **-49.8%**), 3 calls, correctness **`1.000`** (up from `0.000` Step 5!)
+  - `QA18`: `31.39s` vs `42.86s` (`-11.47s`, `1.000`)
+  - `QA28`: `33.00s` vs `42.61s` (`-9.61s`, `1.000`)
+  - **Mean correctness:** `1.000` (`4/4`, PASS)
+
+
+
 
 
 

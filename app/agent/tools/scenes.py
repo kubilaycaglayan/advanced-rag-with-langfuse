@@ -82,6 +82,10 @@ def _tool_read_scene(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     wanted = str(args.get("scene_id") or args.get("id") or "")
     point, error = scene_lookup(state.collection, state.config, wanted)
     if point is None:
+        from app.agent.latency import fallback_read_scene_as_passage
+        resolved = fallback_read_scene_as_passage(state, wanted)
+        if resolved is not None:
+            return resolved
         return {"error": error}
     rows = scene_member_rows(state.collection, [str(member) for member in (point.payload.get("members") or [])])
     state.remember(rows)
