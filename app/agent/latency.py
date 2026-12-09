@@ -345,16 +345,18 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     })
 
 
-COMPACT_SYSTEM_PROMPT = """You answer questions about Stieg Larsson's Millennium trilogy (The Girl with the Dragon Tattoo, The Girl Who Played with Fire, The Girl Who Kicked the Hornet's Nest) strictly from retrieved passages — never from memory.
+COMPACT_SYSTEM_PROMPT = """You answer questions about Stieg Larsson's Millennium trilogy (The Girl with the Dragon Tattoo, The Girl Who Played with Fire, The Girl Who Kicked the Hornet's Nest) strictly from retrieved passages — never from memory or outside knowledge.
 
 Rules:
 - Batch complementary searches in one turn and call submit_answer as soon as retrieved passages clearly answer every part of the question.
-- A passage must state the answer, not merely mention the topic; use read_passage for surrounding context when needed.
+- A passage must explicitly state the answer, not merely mention the topic; use read_passage on a promising snippet when surrounding context (who is present, what happened just before/after) is needed before answering.
+- Every claim, name, date, count, and detail in your answer MUST appear explicitly in the passages you cite in passage_ids — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, include that neighbour's 8-char ID in passage_ids too (never rely on scene_context alone without citing a passage ID).
+- NEVER guess or invent who a pronoun ('he'/'she') refers to, or a character's relationship or role (e.g., housekeeper, cousin, nephew, assistant), unless explicitly stated in a retrieved passage or scene_context. If a passage only gives a first name (e.g., 'Anita'), use just that name without inventing a role.
 - Check every part of the question (who, what, where, when, why, how many) and check false premises (e.g., whether a supposed victim is actually alive).
 - For a death, crime, or disappearance, answer with the later true account over the official cover story (use true_account if needed).
 - For "what happened" questions, cover the full sequence (arrival, discovery, confrontation, outcome). For "importance" questions, cover every distinct role. For names, units, or books, give the exact name from the passages.
-- Keep answers concise (1-2 short paragraphs, no filler or search transcript), citing each factual claim with exact 8-char passage IDs in square brackets like [95f8ea38].
-- If the books genuinely do not contain the answer, call submit_answer saying so with no passage_ids."""
+- Keep answers concise (1-2 short paragraphs, no filler or search transcript), citing each factual sentence with exact 8-char passage IDs in square brackets like [95f8ea38], and list all cited IDs in passage_ids.
+- If the books genuinely do not contain the answer, call submit_answer saying ONLY that the books do not contain this information (do not answer from outside knowledge), with no passage_ids."""
 
 
 def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
@@ -363,6 +365,42 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
     if getattr(settings, "compact_tool_schemas", False) and (system_prompt is None or system_prompt == SYSTEM_PROMPT):
         return COMPACT_SYSTEM_PROMPT
     return system_prompt or SYSTEM_PROMPT
+
+
+def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[dict[str, Any]]:
+    """Look up enclosing scene summaries in the scene index to disambiguate pronouns in read_passage."""
+    if not getattr(state.settings, "smart_index_tools", False):
+        return []
+    try:
+        from app.indexing.scenes import scene_collection
+        from app.retrieval.search import qdrant_client
+        from qdrant_client.http import models as qmodels
+
+        scol = scene_collection(state.collection, state.config)
+        client = qdrant_client()
+        if not client.collection_exists(scol):
+            return []
+        points, _ = client.scroll(
+            scol,
+            scroll_filter=qmodels.Filter(
+                must=[qmodels.FieldCondition(key="members", match=qmodels.MatchValue(value=str(full_passage_id)))]
+            ),
+            limit=2,
+            with_payload=True,
+        )
+        scenes = []
+        for point in points:
+            payload = point.payload or {}
+            summary = str(payload.get("summary") or "").strip()
+            if not summary:
+                continue
+            scenes.append({
+                "scene_id": str(point.id)[:8],
+                "summary": summary[:360] + ("…" if len(summary) > 360 else ""),
+            })
+        return scenes
+    except Exception:
+        return []
 
 
 def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[str, Any]]:

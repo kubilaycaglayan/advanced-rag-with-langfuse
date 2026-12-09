@@ -25,8 +25,16 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     window = section[max(0, (position or 0) - before): (position or 0) + after + 1] if position is not None else [row]
     state.remember(window)
     state.focus_on(window)
-    return {"passage": _passage(row, 1600),
-            "neighbours": [_passage(item, 500) for item in window if item["id"] != row["id"]]}
+    payload: dict[str, Any] = {
+        "passage": _passage(row, 1600),
+        "neighbours": [_passage(item, 500) for item in window if item["id"] != row["id"]],
+    }
+    if getattr(state.settings, "smart_index_tools", False):
+        from app.agent.latency import scene_context_for_passage
+        scenes = scene_context_for_passage(state, str(row["id"]))
+        if scenes:
+            payload["scene_context"] = scenes
+    return payload
 
 
 def _tool_read_chapter(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:

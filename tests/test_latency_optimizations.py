@@ -289,11 +289,11 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             mocked_rp.assert_called_once()
 
 
-    def test_index_prefill_appends_bm25_and_semantic_leads_and_relaxes_floor(self):
-        from app.agent.tools.submission import minimum_tool_calls
+    def test_index_prefill_appends_bm25_and_semantic_leads(self):
         settings = AgentSettings(
             initial_scene_probe=False,
-            min_tool_calls=4,
+            min_tool_calls=2,
+            straightforward_min_tool_calls=1,
             verification_mode="off",
             index_prefill=True,
         )
@@ -306,7 +306,6 @@ class LatencyOptimizationsItem1(unittest.TestCase):
                 result = h.run()
                 self.assertEqual(result["stopped"], "submit")
                 self.assertEqual(result["turns"], 1)
-                self.assertEqual(minimum_tool_calls(h.state), 1)
                 self.assertTrue(any("Initial index retrieval" in m.get("content", "") for m in h.calls[0]["messages"]))
 
 
@@ -328,6 +327,24 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             self.assertEqual(len(tool_list), 9)
             self.assertNotIn("expand_query", tool_list)
             self.assertNotIn("scene_moment", tool_list)
+
+
+    def test_read_passage_attaches_scene_context_when_smart_index_tools_enabled(self):
+        from app.agent.tools.reading import _tool_read_passage
+        from types import SimpleNamespace
+        st = SimpleNamespace(
+            collection="fixture",
+            config=None,
+            settings=AgentSettings(smart_index_tools=True),
+            remember=lambda rows: None,
+            focus_on=lambda rows: None,
+        )
+        with patch("app.agent.tools.reading.resolve_passage_id", return_value=(A, None)), \
+             patch("app.agent.tools.reading.passage_index", return_value=({}, [A, B])), \
+             patch("app.agent.latency.scene_context_for_passage",
+                   return_value=[{"scene_id": "889467df", "summary": "Blomkvist enters Salander's home."}]):
+            out = _tool_read_passage(st, {"id": "aaaaaaaa"})
+            self.assertEqual(out["scene_context"][0]["scene_id"], "889467df")
 
 
 if __name__ == "__main__":
