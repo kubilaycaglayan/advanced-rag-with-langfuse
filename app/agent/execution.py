@@ -26,6 +26,7 @@ from app.agent.submission import _search_progress_hint
 from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
+from app.agent.latency import tool_clip_limit_for
 from app.agent.tools.coverage import _coverage_gap
 from app.agent.tools.dispatch import _run_tool
 from app.agent.tools.scenes import _initial_scene_message
@@ -301,7 +302,7 @@ def process_reply_tools(state: ExecutionState, runtime: AgentRuntime) -> None:
             state.submitted_payload = payload
             state.route = "final"
             return
-        messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": _clip(payload)})
+        messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": _clip(payload, limit=tool_clip_limit_for(state))})
         if progress_hint:
             messages.append({"role": "user", "content": progress_hint})
             state.trace.append({"tool": "progress nudge", "arguments": {"query": arguments.get("query")},

@@ -28,7 +28,8 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
     if tools:
         payload["tools"] = tools
         if compact:
-            _compact(messages)
+            from app.agent.latency import compaction_budget_for
+            _compact(messages, budget=compaction_budget_for(settings))
     record_request(payload, messages, settings, "ollama")
     response = requests.post(base + "/api/chat", json=payload, timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds))
     response.raise_for_status()
@@ -46,7 +47,8 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is required for the OpenAI query agent")
     if tools and compact:
-        _compact(messages)
+        from app.agent.latency import compaction_budget_for
+        _compact(messages, budget=compaction_budget_for(settings))
     if settings.reasoning_effort != "none":
         response_input: list[dict[str, Any]] = []
         for item in messages:

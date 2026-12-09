@@ -161,5 +161,32 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
 
 
+    def test_preserve_kv_cache_compaction_avoids_midloop_mutation_and_clips_at_append(self):
+        from app.agent.latency import compaction_budget_for, tool_clip_limit_for
+        from app.context.conversation import _compact
+        legacy = AgentSettings()
+        self.assertIsNone(compaction_budget_for(legacy))
+        enabled = AgentSettings(preserve_kv_cache_compaction=True, context_length=16384)
+        budget = compaction_budget_for(enabled)
+        self.assertGreater(budget, 45000)
+
+        # 25k chars compacts under legacy (22k) but stays untouched under preserve_kv_cache_compaction
+        msgs_legacy = [{"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 3500} for i in range(8)]
+        msgs_preserved = deepcopy(msgs_legacy)
+        _compact(msgs_legacy, budget=compaction_budget_for(legacy))
+        _compact(msgs_preserved, budget=compaction_budget_for(enabled))
+        self.assertIn("compacted", msgs_legacy[0]["content"])
+        self.assertEqual(msgs_preserved[0]["content"], "x" * 3500)
+
+        # Append-time clip limit is active when enabled
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "q"})]),
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], settings=AgentSettings(initial_scene_probe=False, min_tool_calls=0,
+                                  preserve_kv_cache_compaction=True, verification_mode="off")) as h:
+            h.run()
+            self.assertEqual(tool_clip_limit_for(h.state), 4500)
+
+
 if __name__ == "__main__":
     unittest.main()

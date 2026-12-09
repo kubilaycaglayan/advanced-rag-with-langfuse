@@ -151,6 +151,20 @@ def draft_budget_answer_with_mode(
     return content, ids
 
 
+def compaction_budget_for(settings: Any) -> int | None:
+    """Return an emergency-only compaction budget when KV-cache-preserving compaction is enabled."""
+    if not getattr(settings, "preserve_kv_cache_compaction", False):
+        return None
+    return max(22000, int(getattr(settings, "context_length", 16384) * 3.1))
+
+
+def tool_clip_limit_for(state: AgentState) -> int | None:
+    """Bound individual tool payloads at append time to avoid mid-loop history mutation."""
+    if not getattr(state.settings, "preserve_kv_cache_compaction", False):
+        return None
+    return 4500
+
+
 def maybe_handle_verification(
     state: AgentState, answer: str, ids: list[str], extra_ids: list[str] | tuple[str, ...] = ()
 ) -> tuple[bool, str] | None:

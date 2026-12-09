@@ -43,3 +43,22 @@
   - **Total:** `187.13s` (`37.43s` avg) vs `207.18s` (`41.44s` avg) → **-20.05s (-9.7%)** (and `26.1s` of compaction cache busts now exposed for Item 3)
   - **Mean correctness:** `0.995` vs `0.995` (`0.000` delta, PASS)
 
+---
+
+## Step 3 — Prevent mid-loop compaction KV-cache busts (`preserve_kv_cache_compaction=true`)
+
+- **Changes:**
+  - Added opt-in `preserve_kv_cache_compaction` in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/models/agent.py`, `app/agent/execution.py` (keeping `v2.20` fingerprints immutable).
+  - Raises emergency compaction trigger from `22,000` chars to `int(context_length * 3.1)` (~`50,800` chars for `16,384` ctx) so earlier tool messages stay immutable in Ollama's KV cache.
+  - Bounds individual tool payloads at append time to `4,500` chars (eliminating both mid-loop compaction busts AND `num_ctx` context-shift spikes like `QA10` Turn 5 `15,900+750 > 16,384`).
+- **Smoke (`QA28`, `c3c30339`):** `33.40s` vs `42.61s` baseline (`-9.21s`, `-21.6%`), `1.000` correctness, `1.000` citation support; Turn 5 prefill dropped `6.82s → 3.09s`.
+- **Expanded (5 Qs, `046f39b8` + `QA10` clip=4500 `27a165de`):**
+  - `QA7`: `26.85s` vs `26.02s` (`1.000`)
+  - `QA8`: `38.15s` vs `46.92s` (`1.000`, `-8.77s`, Turn 5 prefill `2.25s`)
+  - `QA10`: `38.21s` vs `48.77s` (`1.000`, `1.000` cit, `-10.56s`, Turn 5 prefill `3.40s` vs `13.66s`)
+  - `QA18`: `24.07s` vs `42.86s` (`0.983`, `-18.79s`)
+  - `QA28`: `28.19s` vs `42.61s` (`1.000`, `-14.42s`, Turn 5 prefill `1.81s`)
+  - **Total:** `155.47s` (`31.09s` avg) vs `207.18s` (`41.44s` avg) → **-51.71s (-25.0%)**
+  - **Mean correctness:** `0.9967` vs `0.995` (`+0.0017`, PASS)
+
+
