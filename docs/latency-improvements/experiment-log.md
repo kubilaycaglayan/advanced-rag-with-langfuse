@@ -152,4 +152,33 @@ All 4 datasets were executed sequentially (one at a time, no concurrent runs) wi
   - `latency-final-step6d-set3-qm-2026-12-09.json` (`set3`)
   - `latency-final-step6d-right-set-3-qm-2026-12-09.json` (`right-set-3`)
 
+---
+
+## Released `v2.21` on OpenAI `gpt-6-luna` (`reasoning_effort="none"`) — All 4 Datasets + `qm_*`
+
+All 4 datasets were executed sequentially (1-by-1, no concurrent runs) with `--pipeline v2.21 --settings docs/latency-improvements/configs/v2.21-luna.json` (`derived-v2.21-f6a07e26`), followed sequentially by `qm_*` scoring (`qwen3.6:35b` judge against `retrieval-qrels.json`, written to Langfuse).
+
+| Dataset | Items | Execution ID | Langfuse Run ID | Avg Latency | Median Latency | Avg LLM Calls | Est. Cost | `answer_correctness_v2` | `citation_support_v1` |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `QA.csv` | 36 | `9e4f5b91-7a1b-49fc-b4f5-b1dcf1369b59` | `a10d85fe19a66d29` | `6.67s` | `6.06s` | `3.11` | `$0.0198` | `0.8449` | `0.6389` |
+| `Additional Questions` | 11 | `6c859ca6-81bb-4f73-8162-84bb243bd16f` | `e2ce4f0f1c304fd0` | `9.14s` | `10.31s` | `3.55` | `$0.0072` | `0.8000` | `0.8182` |
+| `set3` | 15 | `0bee943c-e081-4ba5-abf0-2373a31be838` | `8706b07b447b6f38` | `7.80s` | `8.25s` | `3.80` | `$0.0108` | `0.7717` | `0.6333` |
+| `right-set-3` | 28 | `faad03fa-1ac4-492f-abd7-c584ad0a3fa5` | `fcb211ffc2257524` | `5.77s` | `4.45s` | `2.79` | `$0.0151` | `0.8423` | `0.6250` |
+
+### `qm_*` Quality Metric Averages (`errors=0` across all 4 Luna runs)
+
+| Dataset | Scored (Skipped) | `qm_faithfulness_generation` | `qm_relevancy_generation` | `qm_recall_retrieval_context` | `qm_precision_retrieval_set` | `qm_precision_retrieval_at_5` | `qm_precision_retrieval_at_10` | `qm_hit_retrieval_at_5` / `@10` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `QA.csv` | 36 (0) | `0.8810` (`n=29`) | `0.8542` (`n=36`) | `0.3667` (`n=5`) | `0.1662` (`n=5`) | `0.2667` (`n=3`) | `0.1000` (`n=1`) | `1.0000` / `1.0000` (`n=1`) |
+| `Additional Questions` | 9 (2 not in qrels) | `0.7222` (`n=6`) | `0.8333` (`n=9`) | `0.3889` (`n=9`) | `0.0557` (`n=9`) | `0.0333` (`n=6`) | `0.1000` (`n=1`) | — |
+| `set3` | 15 (0) | `0.8790` (`n=14`) | `0.9407` (`n=15`) | `0.5385` (`n=13`) | `0.0485` (`n=13`) | `0.0857` (`n=7`) | `0.0667` (`n=3`) | — |
+| `right-set-3` | 28 (0) | `0.9010` (`n=20`) | `0.9643` (`n=28`) | `0.5652` (`n=23`) | `0.0941` (`n=24`) | `0.1545` (`n=11`) | `0.0000` (`n=2`) | — |
+
+- Saved JSON reports under `data/millennium/quality-evaluations/`:
+  - `v2.21-luna-qa-qm-2026-12-09.json` (`QA.csv`)
+  - `v2.21-luna-additional-qm-2026-12-09.json` (`Additional Questions`)
+  - `v2.21-luna-set3-qm-2026-12-09.json` (`set3`)
+  - `v2.21-luna-right-set-3-qm-2026-12-09.json` (`right-set-3`)
+
+
 
