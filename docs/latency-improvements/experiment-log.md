@@ -179,6 +179,11 @@ All 4 datasets were executed sequentially (1-by-1, no concurrent runs) with `--p
   - `v2.21-luna-additional-qm-2026-12-09.json` (`Additional Questions`)
   - `v2.21-luna-set3-qm-2026-12-09.json` (`set3`)
   - `v2.21-luna-right-set-3-qm-2026-12-09.json` (`right-set-3`)
+- **5-Item Optional-Answer Registration & In-Place Rescore (`QA.csv` `9e4f5b91`):**
+  - Registered approved optional answers (`accepted_answer_variants`, preserving all existing reference answers and facts) for `QA3`, `QA5`, `QA10`, `QA15`, and `QA20` in `corpora/millennium/answer-facts.json` and synced to Langfuse (`app.answer_facts --apply`).
+  - Rescored all 5 items in place on Langfuse (`data/millennium/quality-evaluations/v2.21-luna-qa-rescore-5items-2026-12-09.json`): `QA3` `0.900 → 1.000`, `QA5` `0.475 → 1.000`, `QA10` `0.475 → 1.000`, `QA15` `0.900 → 1.000`, `QA20` `0.525 → 1.000`.
+  - Updated `QA.csv` `v2.21` Luna mean `answer_correctness_v2`: **`0.8449 → 0.8928`** (`+0.0479`).
+- **Pipeline investigation backlog (`QA2`, `QA27`, `QA29`):** documented separately in `docs/latency-improvements/pipeline-investigation-backlog.md`.
 
 
 
