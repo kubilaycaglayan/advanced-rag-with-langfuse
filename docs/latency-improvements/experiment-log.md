@@ -94,3 +94,33 @@ All improvements are **compounded cumulatively** via opt-in overrides on immutab
 - **Langfuse Feedback Check (`25e6e6bd`):**
   - `QA7`: **`12.76s`** vs `26.02s` (**-51.0%**, 2 calls, **`1.000`** — correctly identifies Mikael Blomkvist, zero hallucination)
   - `QA9`: **`15.72s`** vs `48.80s` (**-67.8%**, 3 calls, **`1.000`** — refers accurately to Anita without inventing "housekeeper")
+
+---
+
+## Final Compounded Full 36-Item `QA.csv` Benchmark (`1d0fe355`, Langfuse `200afe5511ffdbdb`)
+
+- **Config:** `docs/latency-improvements/configs/final-compounded.json` (all 6 improvements + Step 6d grounding compounded on immutable `v2.20`)
+- **36-Question Averages vs Baseline (`012f4325`, Langfuse `c84bd5d6b5bf20ec`):**
+  - **Average latency:** **`17.43s`** vs `33.28s` (**-47.6%**)
+  - **Median latency:** **`16.84s`** vs `35.61s` (**-52.7%**)
+  - **Average LLM calls:** **`3.33`** vs `5.39` (**-38.2%**)
+  - **Faster items:** **`34 / 36`**
+  - **Correctness (`answer_correctness_v2`):** **`0.9525`** vs `0.8942` (**+0.0583**)
+  - **Citation support (`citation_support_v1`):** `0.7083` vs `0.8056` (`+0.0907` over Step 6c's `0.6176`)
+  - **Individual item regressions > 0.1:** **`0 / 36`** (PASS)
+- **5-Question Expanded Set Averages (from `1d0fe355`):**
+  - **Average latency:** **`20.36s`** vs `41.44s` (**-50.9%**)
+  - **Mean correctness:** **`0.9767`** vs `0.9950` (`-0.0183`, PASS ≤ 0.05)
+  - Per-question:
+    - `QA7`: `9.32s` vs `26.02s` (**-64.2%**, 2 calls, `1.000`, Mikael Blomkvist accurately named)
+    - `QA8`: `20.08s` vs `46.92s` (**-57.2%**, 3 calls, `0.975`)
+    - `QA10`: `30.30s` vs `48.77s` (**-37.9%**, 5 calls, `0.975`)
+    - `QA18`: `17.55s` vs `42.86s` (**-59.1%**, 3 calls, `0.933`)
+    - `QA28`: `24.56s` vs `42.61s` (**-42.4%**, 5 calls, `1.000`)
+- **Notable individual gains across the 36 items:**
+  - `QA2`: `54.43s → 33.70s` (`-38.1%`), correctness `0.500 → 1.000`
+  - `QA5`: `47.26s → 33.10s` (`-30.0%`), correctness `0.500 → 1.000`
+  - `QA29`: `46.21s → 25.05s` (`-45.8%`), correctness `0.033 → 1.000`
+  - `QA35`: `6.41s → 7.67s`, correctness `0.500 → 1.000`
+  - `QA34`: `30.44s → 5.44s` (**-82.1%**, `1.000`), `QA4`: `35.61s → 7.14s` (**-79.9%**), `QA25`: `44.47s → 12.68s` (**-71.5%**, `1.000`), `QA9`: `48.80s → 17.26s` (**-64.6%**, `0.975`, no "housekeeper" hallucination), `QA1`: `56.50s → 20.96s` (**-62.9%**, `0.950`).
+
