@@ -1,0 +1,6 @@
+{
+  "agent_provider": "ollama",
+  "agent_model": "qwen4:35b-a3b",
+  "final_turn_warning": false,
+  "budget_handoff_mode": "preserve_cache"
+}

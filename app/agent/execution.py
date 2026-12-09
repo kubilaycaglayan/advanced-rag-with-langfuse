@@ -24,6 +24,8 @@ from app.agent.submission import prepare_final_answer
 from app.agent.submission import draft_budget_answer
 from app.agent.submission import _search_progress_hint
 from app.agent.submission import _verify_submission
+from app.agent.latency import draft_budget_answer_with_mode
+from app.agent.latency import maybe_append_final_turn_warning
 from app.agent.tools.coverage import _coverage_gap
 from app.agent.tools.dispatch import _run_tool
 from app.agent.tools.scenes import _initial_scene_message
@@ -324,6 +326,7 @@ def decide_next_turn(state: ExecutionState, runtime: AgentRuntime) -> None:
         state.route = "budget"
         runtime.emit({"type": "timeout"})
         return
+    maybe_append_final_turn_warning(state)
     state.route = "select"
 
 
@@ -332,7 +335,10 @@ def draft_budget(state: ExecutionState, runtime: AgentRuntime) -> None:
     if state.budget_drafted:
         return
     with observation("forced answer", input={"reason": state.budget_reason}):
-        content, ids = draft_budget_answer(state, state.messages)
+        if state.settings.budget_handoff_mode == "legacy":
+            content, ids = draft_budget_answer(state, state.messages)
+        else:
+            content, ids = draft_budget_answer_with_mode(state, runtime)
     state.candidate_answer = content
     state.candidate_passage_ids = ids
     state.candidate_raw_answer = None

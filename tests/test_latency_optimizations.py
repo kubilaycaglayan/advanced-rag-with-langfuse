@@ -1,0 +1,112 @@
+"""Unit tests for opt-in latency optimization settings and helpers."""
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+import unittest
+from unittest.mock import patch
+
+from app.agent.execution import run_agent
+from app.agent.instructions import target_instruction_fingerprint
+from app.agent.state import AgentSettings
+from app.pipelines.catalog import load_catalog
+from app.pipelines.resolver import resolve
+from tests.test_agent_execution_contract import A, B, ExecutionHarness, call, reply, submit
+
+
+class LatencyOptimizationsItem1(unittest.TestCase):
+    def test_v2_20_fingerprints_unchanged(self):
+        released = load_catalog().get("v2.20")["agent"]
+        self.assertEqual(target_instruction_fingerprint(), released["instruction_fingerprint"])
+
+    def test_resolver_accepts_item1_overrides(self):
+        resolved = resolve("v2.20", {
+            "agent_provider": "ollama",
+            "agent_model": "qwen4:35b-a3b",
+            "final_turn_warning": True,
+            "budget_handoff_mode": "preserve_cache",
+        })
+        self.assertTrue(resolved.agent_settings.final_turn_warning)
+        self.assertEqual(resolved.agent_settings.budget_handoff_mode, "preserve_cache")
+        with self.assertRaises(ValueError):
+            resolve("v2.20", {"budget_handoff_mode": "invalid"})
+
+    def test_final_turn_warning_appended_on_last_turn_and_bypasses_min_calls(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=2,
+            min_tool_calls=4,
+            final_turn_warning=True,
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "report"})]),
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+            reply('{"supported":true,"reason":"stated"}'),
+        ], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual(result["turns"], 2)
+            # Turn 1 had no final-turn warning; Turn 2 did
+            self.assertNotIn("Final turn:", h.calls[0]["messages"][-1]["content"])
+            self.assertIn("Final turn:", h.calls[1]["messages"][-1]["content"])
+
+    def test_final_turn_drops_unknown_ids_when_valid_ids_present(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=2,
+            min_tool_calls=4,
+            final_turn_warning=True,
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "report"})]),
+            reply(calls=[submit("Ada wrote it [aaaaaaaa] [deadbeef].", ("aaaaaaaa", "deadbeef"))]),
+            reply('{"supported":true,"reason":"stated"}'),
+        ], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual(result["passage_ids"], ["aaaaaaaa"])
+            self.assertNotIn("deadbeef", result["answer"])
+
+    def test_preserve_cache_budget_handoff_keeps_tools_and_extracts_submit_answer(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=1,
+            min_tool_calls=0,
+            budget_handoff_mode="preserve_cache",
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "report"})]),
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], settings=settings) as h:
+            with patch("app.agent.latency._tracked_agent_chat") as mocked_chat:
+                mocked_chat.return_value = reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))])
+                result = h.run()
+                self.assertEqual(result["stopped"], "budget")
+                self.assertEqual(result["passage_ids"], ["aaaaaaaa"])
+                self.assertIn("[E1]", result["answer"])
+                # Verify tool specs were preserved and compact=False was passed
+                args, kwargs = mocked_chat.call_args
+                self.assertIsNotNone(args[2])  # runtime.tool_specs passed
+                self.assertEqual(args[3], "forced answer")
+                self.assertIs(kwargs.get("compact"), False)
+
+    def test_preserve_cache_budget_handoff_accepts_plain_text_citations(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=1,
+            min_tool_calls=0,
+            budget_handoff_mode="preserve_cache",
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "report"})]),
+        ], settings=settings) as h:
+            with patch("app.agent.latency._tracked_agent_chat") as mocked_chat:
+                mocked_chat.return_value = reply("Ada wrote the report [aaaaaaaa].")
+                result = h.run()
+                self.assertEqual(result["stopped"], "budget")
+                self.assertEqual(result["passage_ids"], ["aaaaaaaa"])
+                self.assertIn("[E1]", result["answer"])
+
+
+if __name__ == "__main__":
+    unittest.main()

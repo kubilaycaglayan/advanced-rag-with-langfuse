@@ -67,6 +67,8 @@ class AgentSettings:
     conditional_scene_search: bool = setting(False, 'boolean', 'Skip the initial scene probe for short, single-part fact questions classified from wording alone.', 'app/agent/execution.py')
     reasoning_effort: str = setting('none', 'effort', 'OpenAI none uses Chat Completions; other efforts use Responses.', 'app/models/agent.py', choices=('none', 'low', 'medium', 'high', 'xhigh', 'max'))
     disable_provider_prompt_cache: bool = setting(False, 'boolean', 'Use explicit-only provider prompt caching with no cache breakpoints, disabling provider prompt-cache reads and writes for controlled experiments.', 'app/models/agent.py')
+    final_turn_warning: bool = setting(False, 'boolean', 'Append a reminder on the final allowed model turn asking the agent to call submit_answer instead of running more searches.', 'app/agent/latency.py')
+    budget_handoff_mode: str = setting('legacy', 'mode', 'How budget-exit forced answers are drafted: legacy (tools=None + compact), preserve_cache (keep tool schemas and append-only prefix), or synthesize (compact evidence synthesis).', 'app/agent/latency.py', choices=('legacy', 'preserve_cache', 'synthesize'))
 
     def __post_init__(self) -> None:
         validate_settings(self)

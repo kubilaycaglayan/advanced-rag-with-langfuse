@@ -18,15 +18,17 @@ import requests
 logger = logging.getLogger(__name__)
 
 
-def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, settings: AgentSettings) -> dict[str, Any]:
+def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, settings: AgentSettings,
+                 *, compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
     base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
     payload: dict[str, Any] = {"model": settings.model, "messages": messages, "stream": False,
                                "think": settings.think,
                                "options": {"temperature": 0, "num_ctx": settings.context_length,
-                                           "num_predict": settings.num_predict}}
+                                           "num_predict": settings.num_predict if num_predict is None else num_predict}}
     if tools:
         payload["tools"] = tools
-        _compact(messages)
+        if compact:
+            _compact(messages)
     record_request(payload, messages, settings, "ollama")
     response = requests.post(base + "/api/chat", json=payload, timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds))
     response.raise_for_status()
@@ -34,16 +36,16 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
 
 
 def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
-                settings: AgentSettings) -> dict[str, Any]:
+                settings: AgentSettings, *, compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
     """Call the configured query-agent provider and normalize its response to the Ollama chat shape."""
     if settings.provider == "ollama":
-        return _ollama_chat(messages, tools, settings)
+        return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict)
     if settings.provider != "openai":
         raise ValueError(f"unsupported query-agent provider {settings.provider!r}")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is required for the OpenAI query agent")
-    if tools:
+    if tools and compact:
         _compact(messages)
     if settings.reasoning_effort != "none":
         response_input: list[dict[str, Any]] = []
@@ -212,6 +214,11 @@ def _record_agent_usage(state: AgentState, reply: dict[str, Any], purpose: str) 
               "endpoint": ("responses" if state.settings.provider == "openai" and state.settings.reasoning_effort != "none"
                            else "chat_completions" if state.settings.provider == "openai" else "ollama"),
               "estimated_cost_usd": cost}
+    if reply.get("total_duration") is not None:
+        detail["total_ms"] = round(int(reply.get("total_duration") or 0) / 1_000_000, 1)
+        detail["load_ms"] = round(int(reply.get("load_duration") or 0) / 1_000_000, 1)
+        detail["prompt_eval_ms"] = round(int(reply.get("prompt_eval_duration") or 0) / 1_000_000, 1)
+        detail["eval_ms"] = round(int(reply.get("eval_duration") or 0) / 1_000_000, 1)
     state.usage["call_details"].append(detail)
     if usage.get("provider") == "openai":
         logger.info("OpenAI query-agent usage purpose=%s model=%s input_tokens=%d output_tokens=%d cached_input_tokens=%d reasoning_tokens=%d estimated_cost_usd=%s",
@@ -221,7 +228,8 @@ def _record_agent_usage(state: AgentState, reply: dict[str, Any], purpose: str) 
 
 
 def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
-                        tools: list[dict[str, Any]] | None, purpose: str) -> dict[str, Any]:
+                        tools: list[dict[str, Any]] | None, purpose: str, *,
+                        compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
     with observation(f"query agent model: {purpose}", as_type="generation",
                      input=json.dumps(messages, ensure_ascii=False),
                      model=state.settings.model,
@@ -229,7 +237,7 @@ def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                                "reasoning_effort": state.settings.reasoning_effort,
                                "endpoint": "responses" if state.settings.provider == "openai" and state.settings.reasoning_effort != "none" else "chat_completions" if state.settings.provider == "openai" else "ollama"}) as generation:
         with measure_request(generation) as context_measurements:
-            reply = _agent_chat(messages, tools, state.settings)
+            reply = _agent_chat(messages, tools, state.settings, compact=compact, num_predict=num_predict)
         usage = _record_agent_usage(state, reply, purpose)
         message = reply.get("message") or {}
         update_observation(generation,
