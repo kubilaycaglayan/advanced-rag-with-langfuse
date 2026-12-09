@@ -61,7 +61,8 @@ def boundary_node(name: str):
             getattr(execution, BOUNDARIES[name])(agent, runtime.context)
             if name == 'prepare':
                 # Match the original preparation-before-schema-construction order.
-                runtime.context.tool_specs = execution._tool_specs()
+                from app.agent.latency import tool_specs_for
+                runtime.context.tool_specs = tool_specs_for(agent, execution._tool_specs)
             update(span, output=state_summary(agent))
         return {'agent': agent}
     return run

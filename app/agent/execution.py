@@ -27,6 +27,7 @@ from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
 from app.agent.latency import maybe_append_index_prefill
+from app.agent.latency import system_prompt_for
 from app.agent.latency import tool_clip_limit_for
 from app.agent.tools.coverage import _coverage_gap
 from app.agent.tools.dispatch import _run_tool
@@ -377,7 +378,7 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
     settings = settings or AgentSettings()
     state = ExecutionState(question=question, asked=question, collection=collection,
                            config=config or ResolvedPipelineConfig(), settings=settings,
-                           system_prompt=system_prompt or SYSTEM_PROMPT,
+                           system_prompt=system_prompt_for(settings, system_prompt),
                            pipeline_version=pipeline_version, started=time.perf_counter())
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph

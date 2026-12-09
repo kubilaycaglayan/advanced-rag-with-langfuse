@@ -345,6 +345,64 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     })
 
 
+COMPACT_SYSTEM_PROMPT = """You answer questions about Stieg Larsson's Millennium trilogy (The Girl with the Dragon Tattoo, The Girl Who Played with Fire, The Girl Who Kicked the Hornet's Nest) strictly from retrieved passages — never from memory.
+
+Rules:
+- Batch complementary searches in one turn and call submit_answer as soon as retrieved passages clearly answer every part of the question.
+- A passage must state the answer, not merely mention the topic; use read_passage for surrounding context when needed.
+- Check every part of the question (who, what, where, when, why, how many) and check false premises (e.g., whether a supposed victim is actually alive).
+- For a death, crime, or disappearance, answer with the later true account over the official cover story (use true_account if needed).
+- For "what happened" questions, cover the full sequence (arrival, discovery, confrontation, outcome). For "importance" questions, cover every distinct role. For names, units, or books, give the exact name from the passages.
+- Keep answers concise (1-2 short paragraphs, no filler or search transcript), citing each factual claim with exact 8-char passage IDs in square brackets like [95f8ea38].
+- If the books genuinely do not contain the answer, call submit_answer saying so with no passage_ids."""
+
+
+def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
+    """Return compact system prompt when compact_tool_schemas is enabled on the default Millennium prompt."""
+    from app.agent.prompts import SYSTEM_PROMPT
+    if getattr(settings, "compact_tool_schemas", False) and (system_prompt is None or system_prompt == SYSTEM_PROMPT):
+        return COMPACT_SYSTEM_PROMPT
+    return system_prompt or SYSTEM_PROMPT
+
+
+def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[str, Any]]:
+    """Return compact 9-tool schemas when compact_tool_schemas is enabled, else the full released catalog."""
+    if not getattr(state.settings, "compact_tool_schemas", False):
+        return default_specs_fn()
+
+    def spec(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": description,
+                "parameters": {"type": "object", "properties": properties, "required": required},
+            },
+        }
+
+    q = {"type": "string", "description": "search query"}
+    k = {"type": "integer", "description": "max hits (default 5, max 10)"}
+    return [
+        spec("keyword_search", "BM25 exact-word search for names, phrases, or rare terms.", {"query": q, "k": k}, ["query"]),
+        spec("semantic_search", "Dense passage search with cross-encoder reranking.", {"query": q, "k": k}, ["query"]),
+        spec("read_passage", "Read full passage by 8-char id with neighbours.",
+             {"id": {"type": "string"}, "before": {"type": "integer"}, "after": {"type": "integer"}}, ["id"]),
+        spec("search_scenes", "Search 6-passage scene summaries; pass people for two-person scenes, full=true for full passages.",
+             {"query": q, "people": {"type": "array", "items": {"type": "string"}},
+              "k": {"type": "integer"}, "full": {"type": "boolean"}}, []),
+        spec("read_scene", "Read all passages of one scene by 8-char scene_id.",
+             {"scene_id": {"type": "string"}}, ["scene_id"]),
+        spec("true_account", "Find the true reveal behind an official account of a death, crime, or disappearance.",
+             {"person": {"type": "string"}, "event": {"type": "string"}, "other_person": {"type": "string"}}, ["person"]),
+        spec("entity_card", "Character/entity card: spelling, ranked facts, and links.",
+             {"name": {"type": "string"}, "about": {"type": "string"}}, ["name"]),
+        spec("find_connections", "Entity-card facts and edges linking two people.",
+             {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
+        spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
+             {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
+    ]
+
+
 def should_skip_coverage_rewrite(
     state: AgentState, answer: str, ids: list[str], covered: set[str]
 ) -> bool:

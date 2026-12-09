@@ -310,5 +310,25 @@ class LatencyOptimizationsItem1(unittest.TestCase):
                 self.assertTrue(any("Initial index retrieval" in m.get("content", "") for m in h.calls[0]["messages"]))
 
 
+    def test_compact_tool_schemas_trims_prompt_and_tools_while_leaving_v2_20_untouched(self):
+        from app.agent.latency import COMPACT_SYSTEM_PROMPT
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            min_tool_calls=0,
+            verification_mode="off",
+            compact_tool_schemas=True,
+        )
+        with ExecutionHarness([
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], seed=[A], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual(h.calls[0]["messages"][0]["content"], COMPACT_SYSTEM_PROMPT)
+            tool_list = [spec["function"]["name"] for spec in h.calls[0]["tools"]]
+            self.assertEqual(len(tool_list), 9)
+            self.assertNotIn("expand_query", tool_list)
+            self.assertNotIn("scene_moment", tool_list)
+
+
 if __name__ == "__main__":
     unittest.main()

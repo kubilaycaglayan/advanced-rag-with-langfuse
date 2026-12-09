@@ -149,6 +149,26 @@
   - **Total:** `147.62s` (`29.52s` avg) vs `207.18s` (`41.44s` avg) → **-59.56s (-28.7%)**, LLM calls dropped `25 → 22` (`4.4` avg)
   - **Mean correctness:** `1.000` vs `0.995` (`+0.005`, PASS), citation support `0.90` (up from `0.70`)
 
+---
+
+## Step 6c — Compact tool schemas + concise system prompt (`compact_tool_schemas=true`, `verification_mode="off"`)
+
+- **Changes:**
+  - Added opt-in `compact_tool_schemas` in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/agent/graph.py`, `app/agent/execution.py` (keeping `v2.20` and `instruction_fingerprint` 100% immutable).
+  - Trims 4 unused/rare tools (`expand_query`, `scene_moment`, `find_names`, `read_chapter`) and replaces verbose schemas with crisp 9-tool schemas + `COMPACT_SYSTEM_PROMPT`, cutting Turn 1 prompt tokens nearly in half (`4,484 → 2,382`).
+  - Switched `verification_mode` to `"off"` after `QA8` showed two false rejections from the compact gated verifier (`+18.5s`), verified on both `QA8` (`0.975`, `-36.4%`) and `QA9` ("who killed Harriet?": `1.000`, `48.80s → 17.42s`, `-64.3%`).
+- **Smoke (`QA28`, `51c4a820`):** `26.03s` vs `42.61s` baseline (`-16.58s`, **-38.9%**), `1.000` correctness; Turn 1 prompt `2,382` tokens, Turn 5 `6.93s`.
+- **Expanded (5 Qs, `97cf8f35` + `QA8`/`QA9` `031a3341`):**
+  - `QA7`: `12.15s` vs `26.02s` (`-13.87s`, **-53.3%**, 2 calls, `1.000`)
+  - `QA8`: `29.82s` vs `46.92s` (`-17.10s`, **-36.4%**, 4 calls, `0.975`)
+  - `QA10`: `31.30s` vs `48.77s` (`-17.47s`, **-35.8%**, 5 calls, `1.000`)
+  - `QA18`: `25.72s` vs `42.86s` (`-17.14s`, **-40.0%**, 2 calls, `0.967`)
+  - `QA28`: `22.21s` vs `42.61s` (`-20.40s`, **-47.9%**, 5 calls, `1.000`)
+  - (Bonus false-premise check `QA9`: `17.42s` vs `48.80s`, **-64.3%**, 3 calls, `1.000`)
+  - **Total:** `121.20s` (`24.24s` avg) vs `207.18s` (`41.44s` avg) → **-85.98s (-41.5%)**
+  - **Mean correctness:** `0.9883` vs `0.995` (`-0.0067`, PASS)
+
+
 
 
 
