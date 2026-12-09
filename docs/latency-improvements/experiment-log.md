@@ -124,3 +124,32 @@ All improvements are **compounded cumulatively** via opt-in overrides on immutab
   - `QA35`: `6.41s → 7.67s`, correctness `0.500 → 1.000`
   - `QA34`: `30.44s → 5.44s` (**-82.1%**, `1.000`), `QA4`: `35.61s → 7.14s` (**-79.9%**), `QA25`: `44.47s → 12.68s` (**-71.5%**, `1.000`), `QA9`: `48.80s → 17.26s` (**-64.6%**, `0.975`, no "housekeeper" hallucination), `QA1`: `56.50s → 20.96s` (**-62.9%**, `0.950`).
 
+---
+
+## All 4 Datasets — Final Compounded (`final-compounded.json`) & `qm_*` Quality Metrics
+
+All 4 datasets were executed sequentially (one at a time, no concurrent runs) with `docs/latency-improvements/configs/final-compounded.json`, followed sequentially by `qm_*` scoring (`qwen3.6:35b` judge against `retrieval-qrels.json`, written to Langfuse).
+
+| Dataset | Items | Execution ID | Langfuse Run ID | Avg Latency | Median Latency | Avg LLM Calls | `answer_correctness_v2` | `citation_support_v1` |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `QA.csv` | 36 | `1d0fe355-50e7-44ca-a91d-7809e304e51c` | `200afe5511ffdbdb` | `17.43s` | `16.53s` | `3.33` | `0.9525` | `0.7083` |
+| `Additional Questions` | 11 | `c056c2e5-2396-4b80-8e62-8a62e87abdfe` | `53c304d191742814` | `29.83s` | `29.90s` | `4.27` | `0.6841` | `0.8182` |
+| `set3` | 15 | `46840550-11dc-4f47-84ad-cc97633e1d21` | `bace58409db6f42a` | `29.26s` | `29.57s` | `4.20` | `0.9477` | `0.8333` |
+| `right-set-3` | 28 | `b4dec4a3-942b-4200-bbc5-604951379375` | `88d515cb51d09b67` | `23.40s` | `20.46s` | `3.86` | `0.9406` | `0.8036` |
+
+### `qm_*` Quality Metric Averages (`errors=0` across all 4 datasets)
+
+| Dataset | Scored (Skipped) | `qm_faithfulness_generation` | `qm_relevancy_generation` | `qm_recall_retrieval_context` | `qm_precision_retrieval_set` | `qm_precision_retrieval_at_5` | `qm_precision_retrieval_at_10` | `qm_hit_retrieval_at_5` / `@10` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `QA.csv` | 36 (0) | `0.9453` (`n=27`) | `0.9043` (`n=36`) | `0.6433` (`n=5`) | `0.1620` (`n=5`) | `0.2800` (`n=3`) | `0.1867` (`n=3`) | `1.0000` / `1.0000` (`n=1`) |
+| `Additional Questions` | 9 (2 not in qrels) | `0.7869` (`n=6`) | `1.0000` (`n=9`) | `0.6111` (`n=9`) | `0.0489` (`n=9`) | `0.0500` (`n=5`) | `0.0417` (`n=3`) | — |
+| `set3` | 15 (0) | `0.9022` (`n=13`) | `1.0000` (`n=15`) | `0.5769` (`n=13`) | `0.0303` (`n=13`) | `0.0292` (`n=8`) | `0.0238` (`n=7`) | — |
+| `right-set-3` | 28 (0) | `0.8917` (`n=19`) | `1.0000` (`n=28`) | `0.5217` (`n=23`) | `0.0541` (`n=24`) | `0.0873` (`n=10`) | `0.0900` (`n=5`) | — |
+
+- Saved JSON reports under `data/millennium/quality-evaluations/`:
+  - `latency-final-step6d-qm-2026-12-09.json` (`QA.csv`)
+  - `latency-final-step6d-additional-qm-2026-12-09.json` (`Additional Questions`)
+  - `latency-final-step6d-set3-qm-2026-12-09.json` (`set3`)
+  - `latency-final-step6d-right-set-3-qm-2026-12-09.json` (`right-set-3`)
+
+
