@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from app.agent.protocol import _parse_text_tool
 from app.agent.state import AgentRuntime, AgentState, ExecutionState
-from app.agent.submission import _synthesize, draft_budget_answer
 from app.models.agent import _tracked_agent_chat
 from typing import Any
 import json
@@ -125,6 +124,7 @@ def draft_budget_answer_with_mode(
     state: ExecutionState, runtime: AgentRuntime
 ) -> tuple[str, list[str]]:
     """Draft a budget-exit answer according to state.settings.budget_handoff_mode."""
+    from app.agent.submission import _synthesize, draft_budget_answer
     mode = state.settings.budget_handoff_mode
     if mode == "legacy":
         return draft_budget_answer(state, state.messages)
@@ -163,6 +163,36 @@ def tool_clip_limit_for(state: AgentState) -> int | None:
     if not getattr(state.settings, "preserve_kv_cache_compaction", False):
         return None
     return 4500
+
+
+def should_skip_abstention_synthesis(
+    state: AgentState, answer: str, ids: list[str], stopped: str, cited: bool
+) -> bool:
+    """Skip redundant abstention synthesis for clean out-of-corpus abstentions and well-cited answers."""
+    if not getattr(state.settings, "skip_redundant_synthesis", False):
+        return False
+    from app.agent.submission import _looks_like_abstention
+    from app.evaluation.judges import is_explicit_abstention
+
+    if stopped == "submit" and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
+        return True
+    if len(ids) >= 2 and cited and len((answer or "").strip()) >= 200 and not is_explicit_abstention(answer):
+        return True
+    return False
+
+
+def should_skip_coverage_rewrite(
+    state: AgentState, answer: str, ids: list[str], covered: set[str]
+) -> bool:
+    """Skip redundant coverage rewrite when confrontation and outcome are already well-cited."""
+    if not getattr(state.settings, "skip_redundant_synthesis", False):
+        return False
+    return (
+        len(ids) >= 3
+        and "confrontation" in covered
+        and "outcome" in covered
+        and len((answer or "").strip()) >= 400
+    )
 
 
 def maybe_handle_verification(

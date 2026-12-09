@@ -92,13 +92,14 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     budget_handoff_mode = overrides.get("budget_handoff_mode")
     verification_mode = overrides.get("verification_mode")
     preserve_kv_cache_compaction = overrides.get("preserve_kv_cache_compaction")
+    skip_redundant_synthesis = overrides.get("skip_redundant_synthesis")
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
-                    "preserve_kv_cache_compaction", "entity_index"})
+                    "preserve_kv_cache_compaction", "skip_redundant_synthesis", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -115,7 +116,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "agent_max_turns", "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
-                           "preserve_kv_cache_compaction"}
+                           "preserve_kv_cache_compaction", "skip_redundant_synthesis"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -182,6 +183,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("preserve_kv_cache_compaction", preserve_kv_cache_compaction)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "preserve_kv_cache_compaction": preserve_kv_cache_compaction})
+    if skip_redundant_synthesis is not None:
+        validate_agent_value("skip_redundant_synthesis", skip_redundant_synthesis)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "skip_redundant_synthesis": skip_redundant_synthesis})
     if "automatic_scene_search" in overrides:
         validate_agent_value("initial_scene_probe", overrides["automatic_scene_search"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

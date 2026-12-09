@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from app.agent.prompts import _SYNTHESIS_SYSTEM
+from app.agent.latency import should_skip_abstention_synthesis
+from app.agent.latency import should_skip_coverage_rewrite
 from app.agent.state import AgentState
 from app.agent.tools.coverage import _WHAT_HAPPENED
 from app.agent.tools.coverage import _coverage_hint
@@ -206,7 +208,7 @@ def prepare_final_answer(state: AgentState, answer: str, ids: list[str], *, stop
         # The answer may look like it covers the sequence while stopping at the discovery. Add the later scenes'
         # passages, then rewrite when the answer is missing the confrontation or most of the sequence.
         covered = _covered_stages(answer)
-        if "confrontation" not in covered or len(covered) < 3:
+        if ("confrontation" not in covered or len(covered) < 3) and not should_skip_coverage_rewrite(state, answer, ids, covered):
             with observation("coverage rewrite", input=answer):
                 _coverage_hint(state, answer)
                 synthesized = _synthesize(state)
@@ -216,7 +218,7 @@ def prepare_final_answer(state: AgentState, answer: str, ids: list[str], *, stop
                 if "confrontation" in rewrite_stages and len(rewrite_stages) > len(covered):
                     answer, ids = rewrite, rewrite_ids
     cited = re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer)
-    if (not ids or _looks_like_abstention(answer) or not cited) and state.evidence:
+    if (not ids or _looks_like_abstention(answer) or not cited) and state.evidence and not should_skip_abstention_synthesis(state, answer, ids, stopped, bool(cited)):
         with observation("abstention synthesis", input=answer):
             synthesized = _synthesize(state)
         if synthesized:

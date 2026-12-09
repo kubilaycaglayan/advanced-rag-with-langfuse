@@ -71,6 +71,7 @@ class AgentSettings:
     budget_handoff_mode: str = setting('legacy', 'mode', 'How budget-exit forced answers are drafted: legacy (tools=None + compact), preserve_cache (keep tool schemas and append-only prefix), or synthesize (compact evidence synthesis).', 'app/agent/latency.py', choices=('legacy', 'preserve_cache', 'synthesize'))
     verification_mode: str = setting('always', 'mode', 'When to run LLM submission verification: always (v2.20 default), gated (only high-risk false-premise/contradiction cases with compact snippets), or off (skip verifier LLM call).', 'app/agent/latency.py', choices=('always', 'gated', 'off'))
     preserve_kv_cache_compaction: bool = setting(False, 'boolean', 'Bound tool payloads at append time and raise mid-loop compaction threshold to near context_length so earlier tool messages are not mutated in place to bust the KV cache.', 'app/agent/latency.py')
+    skip_redundant_synthesis: bool = setting(False, 'boolean', 'Skip redundant abstention synthesis on clean out-of-corpus submit_answer abstentions and substantive well-cited answers, and avoid redundant coverage rewrites when confrontation and outcome are already covered.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

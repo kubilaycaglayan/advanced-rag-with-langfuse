@@ -81,5 +81,27 @@
   - **Total:** `185.43s` (`37.09s` avg) vs `207.18s` (`41.44s` avg) → **-21.75s (-10.5%)** (4 non-bounced Qs averaged `28.1s`)
   - **Mean correctness:** `0.9933` vs `0.995` (`-0.0017`, PASS), citation support `0.90`
 
+---
+
+## Step 5 — Skip redundant `abstention synthesis` & final-turn `_coverage_gap` bounce (`skip_redundant_synthesis=true`)
+
+- **Changes:**
+  - Added opt-in `skip_redundant_synthesis` in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/agent/submission.py` (keeping `v2.20` fingerprints immutable).
+  - Skips redundant `abstention synthesis` on explicit out-of-corpus `submit_answer` abstentions (`passage_ids=[]`, `tool_calls>=2`) and substantive well-cited answers that only tripped `_ABSTAIN` on a nuanced phrase (e.g., `QA10`).
+  - Skips redundant `coverage rewrite` when confrontation + outcome are already well-cited, and skips `_coverage_gap` bouncing on the final turn when `final_turn_warning=true` (`app/agent/tools/coverage.py`).
+- **Smoke + Abstentions (`QA28`, `QA33`, `QA34`, `61dcb0f1`):**
+  - `QA28`: `32.97s` vs `42.61s` (`-9.64s`, `-22.6%`, `1.000` correctness, `1.000` cit)
+  - `QA33`: `6.56s` vs `12.36s` (`-5.80s`, `-46.9%`, `1.000` correctness)
+  - `QA34`: `7.35s` vs `30.44s` (`-23.09s`, **-75.9%**, `1.000` correctness, `1.000` cit)
+- **Expanded (5 Qs, `a29fd05e`):**
+  - `QA7`: `15.97s` vs `26.02s` (`-10.05s`, **-38.6%**, `1.000`)
+  - `QA8`: `37.10s` vs `46.92s` (`-9.82s`, **-20.9%**, `1.000`)
+  - `QA10`: `31.75s` vs `48.77s` (`-17.02s`, **-34.9%**, `1.000`)
+  - `QA18`: `21.51s` vs `42.86s` (`-21.35s`, **-49.8%**, `1.000`)
+  - `QA28`: `31.99s` vs `42.61s` (`-10.62s`, **-24.9%**, `1.000`)
+  - **Total:** `138.32s` (`27.66s` avg) vs `207.18s` (`41.44s` avg) → **-68.86s (-33.2%)**
+  - **Mean correctness:** `1.000` vs `0.995` (`+0.005`, PASS)
+
+
 
 

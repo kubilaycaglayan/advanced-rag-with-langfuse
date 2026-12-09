@@ -195,5 +195,47 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             resolve("v2.20", {"agent_min_tool_calls": -1})
 
 
+    def test_skip_redundant_synthesis_on_clean_abstention_and_well_cited_answer(self):
+        # 1. Clean out-of-corpus submit_answer abstention skips _synthesize
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            min_tool_calls=2,
+            verification_mode="off",
+            skip_redundant_synthesis=True,
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "Mona Lisa"}),
+                         submit("The books do not contain information about who painted the Mona Lisa.", ())]),
+        ], seed=[A], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
+
+        # 2. Nuanced well-cited answer mentioning "do not state" skips _synthesize
+        long_answer = (
+            "The books do not state the exact phrase 'savior complex', however the passages repeatedly show "
+            "Ada writing reports and Bea reading them while protecting vulnerable colleagues across multiple scenes "
+            "in the trilogy [aaaaaaaa] [bbbbbbbb]."
+        )
+        with ExecutionHarness([
+            reply(calls=[call("semantic_search", {"query": "savior"}),
+                         submit(long_answer, ("aaaaaaaa", "bbbbbbbb"))]),
+        ], seed=[A, B], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
+
+    def test_final_turn_skips_coverage_gap_bounce(self):
+        from app.agent.tools.coverage import _coverage_gap
+        from types import SimpleNamespace
+        st = SimpleNamespace(
+            question="what happened to Martin Vanger?",
+            coverage_checks=0,
+            turns=5,
+            settings=AgentSettings(final_turn_warning=True, max_turns=5),
+        )
+        self.assertIsNone(_coverage_gap(st, "Martin crashed his car."))
+
+
 if __name__ == "__main__":
     unittest.main()

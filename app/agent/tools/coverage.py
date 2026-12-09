@@ -170,6 +170,10 @@ def _coverage_gap(state: AgentState, answer: str) -> dict[str, Any] | None:
     """A rejection for a what-happened answer that stops after one stage; checked once per run."""
     if not _WHAT_HAPPENED.search(state.question) or state.coverage_checks >= 1:
         return None
+    if (getattr(state.settings, "final_turn_warning", False)
+            and getattr(state.settings, "max_turns", 0) > 0
+            and getattr(state, "turns", 0) >= state.settings.max_turns):
+        return None
     covered = _covered_stages(answer)
     # Discovery and arrival alone are the first hit; a "what happened" answer needs the confrontation itself.
     if len(covered) >= 2 and "confrontation" in covered:
