@@ -188,5 +188,12 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             self.assertEqual(tool_clip_limit_for(h.state), 4500)
 
 
+    def test_agent_min_tool_calls_override_resolves_and_validates(self):
+        resolved = resolve("v2.20", {"agent_min_tool_calls": 2})
+        self.assertEqual(resolved.agent_settings.min_tool_calls, 2)
+        with self.assertRaises(ValueError):
+            resolve("v2.20", {"agent_min_tool_calls": -1})
+
+
 if __name__ == "__main__":
     unittest.main()

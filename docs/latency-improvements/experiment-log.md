@@ -61,4 +61,25 @@
   - **Total:** `155.47s` (`31.09s` avg) vs `207.18s` (`41.44s` avg) → **-51.71s (-25.0%)**
   - **Mean correctness:** `0.9967` vs `0.995` (`+0.0017`, PASS)
 
+---
+
+## Step 4 — Lower `min_tool_calls` floor (`agent_min_tool_calls=2`)
+
+- **Changes:**
+  - Exposed opt-in `agent_min_tool_calls` override in `app/pipelines/resolver.py` (keeping `v2.20`'s default `min_tool_calls=4` immutable).
+  - Setting `agent_min_tool_calls=2` requires at least 1 retrieval/read tool call plus `submit_answer`, eliminating all 6 wasted rejection turns on `QA3`, `QA15` (2x), `QA16`, `QA17`, `QA34`.
+- **Smoke + Targeted (`QA15`, `QA16`, `QA28`, `ef17bf9a`):**
+  - `QA15`: `8.79s` vs `19.32s` baseline (**-54.5%**, 2 calls, `1.000` correctness, `1.000` citation support)
+  - `QA16`: `19.56s` vs `26.52s` baseline (**-26.2%**, 3 calls, `1.000` correctness, `1.000` citation support)
+  - `QA28`: `36.12s` vs `42.61s` baseline (**-15.2%**, 5 calls, `1.000` correctness, `1.000` citation support)
+- **Expanded (5 Qs, `e4b6a873`):**
+  - `QA7`: `22.56s` vs `26.02s` (`1.000`, `-3.46s`)
+  - `QA8`: `72.89s` vs `46.92s` (`1.000`; exposed a final-turn `_coverage_gap` bounce that triggered `+22.5s` `forced answer` context-shift + `+10.7s` `answer synthesis` -> fixed in Step 5)
+  - `QA10`: `42.22s` vs `48.77s` (`1.000`, `-6.55s`)
+  - `QA18`: `22.02s` vs `42.86s` (`0.967`, `-20.84s`, **-48.6%**)
+  - `QA28`: `25.74s` vs `42.61s` (`1.000`, `-16.87s`, **-39.6%**)
+  - **Total:** `185.43s` (`37.09s` avg) vs `207.18s` (`41.44s` avg) → **-21.75s (-10.5%)** (4 non-bounced Qs averaged `28.1s`)
+  - **Mean correctness:** `0.9933` vs `0.995` (`-0.0017`, PASS), citation support `0.90`
+
+
 

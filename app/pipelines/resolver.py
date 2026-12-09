@@ -85,6 +85,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_context_length = overrides.get("agent_context_length")
     scene_candidate_count = overrides.get("scene_candidate_count")
     agent_max_turns = overrides.get("agent_max_turns")
+    agent_min_tool_calls = overrides.get("agent_min_tool_calls")
     agent_straightforward_min_tool_calls = overrides.get("agent_straightforward_min_tool_calls")
     agent_disable_provider_prompt_cache = overrides.get("agent_disable_provider_prompt_cache")
     final_turn_warning = overrides.get("final_turn_warning")
@@ -94,9 +95,9 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
-                    "agent_straightforward_min_tool_calls", "conditional_scene_search",
-                    "agent_disable_provider_prompt_cache", "final_turn_warning",
-                    "budget_handoff_mode", "verification_mode",
+                    "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
+                    "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                    "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
@@ -111,7 +112,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         overrides["generation"] = {**values["generation"], **overrides["generation"]}
     agent_override_keys = {"agent_provider", "agent_model", "agent_think", "agent_context_length",
                            "automatic_scene_search", "agent_reasoning_effort", "scene_candidate_count",
-                           "agent_max_turns", "agent_straightforward_min_tool_calls",
+                           "agent_max_turns", "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction"}
@@ -150,6 +151,9 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     if agent_max_turns is not None:
         validate_agent_value("max_turns", agent_max_turns)
         agent_settings = AgentSettings(**{**agent_settings.__dict__, "max_turns": agent_max_turns})
+    if agent_min_tool_calls is not None:
+        validate_agent_value("min_tool_calls", agent_min_tool_calls)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__, "min_tool_calls": agent_min_tool_calls})
     if agent_straightforward_min_tool_calls is not None:
         validate_agent_value("straightforward_min_tool_calls", agent_straightforward_min_tool_calls)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
