@@ -17,12 +17,15 @@ python frontends/index-visualization/server.py
 Open [Index Visualization](http://127.0.0.1:8765). The home page links to [Entity cards](http://127.0.0.1:8765/entity-cards) [Passage Embeddings](http://127.0.0.1:8765/passage-embeddings), and [Scene Summary Embeddings](http://127.0.0.1:8765/scene-summary-embeddings). The entity-card explorer uses the card file and Qdrant collection verified against Millennium v2.20. It loads the catalog at startup and reads from Qdrant without changing the index. It needs neither the question-answering backend nor the Millennium frontend.
 
 - Search by name or alias and filter by entity type.
+- Choose Current index or a registered build from the Index selector. The selection is part of the URL, and card, passage, and relationship links keep it.
 - Open a card to see extracted claims, relationship evidence, and passages grouped by book.
 - Use Graph to browse the current entity’s immediate neighbors.
 - Open source passages, read adjacent passages in EPUB reading order, and follow links back to cards.
 - Bookmark card and passage URLs. Existing bookmarks on the home URL open in the Entity cards explorer. Use the Data source panel to see the exact snapshot and collection.
 
 The default Qdrant address is `http://127.0.0.1:6334`. Use `--qdrant URL` if the address differs and `--port PORT` if 8765 is occupied. To switch snapshots, pass `--cards PATH` and, if needed, the matching extraction cache with `--cache PATH`. Use `--books DIRECTORY` if the source EPUBs are stored outside the corpus directory. The server derives the collection from the card filename and checks that all referenced passages exist. Source windows are shown when the extraction cache provides matching evidence.
+
+To compare the current card file with a registered v2 artifact in the same page, pass `--compare-entity-index ARTIFACT_ID`; the Index selector then offers both, and the default stays the current card file. `--entity-index ARTIFACT_ID` still serves a single artifact instead of the card file. Compose starts the comparison server with the qwen4 build; remove the `command` from the `index-visualization` service to serve only the current snapshot. Both catalogs are read-only and load at startup.
 
 ## Passage Embeddings
 

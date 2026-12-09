@@ -400,6 +400,17 @@ def test_visualization_ranges_topics_and_support(scenario):
     assert any('alleges' in r['qualification'] for r in payload['relationships'])
 
 
+def test_visualization_selects_requested_entity_index():
+    spec=importlib.util.spec_from_file_location('entity_visualization',Path('frontends/index-visualization/server.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    current,artifact=object(),object()
+    key='ec2_'+'a'*64;catalogs={'current':current,key:artifact}
+    assert module.select_catalog(catalogs,'current','')==('current',current)
+    assert module.select_catalog(catalogs,'current','index='+key)==(key,artifact)
+    with pytest.raises(module.UnknownIndex):
+        module.select_catalog(catalogs,'current','index=missing')
+
+
 def test_selected_artifact_cannot_trigger_general_index_builder():
     from app.indexing.passages import build_index
     from app.pipelines.config import ResolvedPipelineConfig

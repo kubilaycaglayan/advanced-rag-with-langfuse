@@ -6,6 +6,8 @@ const reader = $("#reader");
 const search = $("#search");
 const type = $("#type");
 const sort = $("#sort");
+const indexSelect = $("#index");
+const indexFilter = $("#index-filter");
 const more = $("#more");
 const pageSize = 60;
 const tabs = ["Claims", "Relationships", "Passages", "Graph"];
@@ -13,9 +15,13 @@ const number = new Intl.NumberFormat();
 const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 
 let catalog;
+let defaultIndex = "current";
+let loadedIndex = "";
+let indexOptions = [];
 let resultLimit = pageSize;
 let shownCard;
 let shownReader;
+let catalogToken = 0;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -27,12 +33,23 @@ function el(tag, text, className) {
 function state() {
   const params = new URLSearchParams(location.hash.slice(1));
   return {
+    index: params.get("index") || "",
     card: params.get("card") || "",
     passage: params.get("passage") || "",
     evidence: params.get("evidence") || "",
     tab: tabs.find((tab) => tab === params.get("tab")) || tabs[0],
     pane: params.get("pane") || (params.has("passage") ? "reader" : params.has("card") ? "card" : "directory"),
   };
+}
+
+function effectiveIndex() {
+  const requested = state().index;
+  if (requested && (!indexOptions.length || indexOptions.some((option) => option.id === requested))) return requested;
+  return defaultIndex;
+}
+
+function api(path) {
+  return path + (path.includes("?") ? "&" : "?") + "index=" + encodeURIComponent(effectiveIndex());
 }
 
 function href(next) {
@@ -236,7 +253,7 @@ function relationshipsView(card, graph = false) {
 }
 
 async function renderCard(route) {
-  const key = JSON.stringify([route.card, route.tab]);
+  const key = JSON.stringify([loadedIndex, route.card, route.tab]);
   if (shownCard === key) return;
   shownCard = key;
   if (!route.card) {
@@ -246,7 +263,7 @@ async function renderCard(route) {
   cardPane.scrollTop = 0;
   cardPane.replaceChildren(el("p", "Loading entity…", "muted"));
   try {
-    const card = await get("/api/card/" + encodeURIComponent(route.card));
+    const card = await get(api("/api/card/" + encodeURIComponent(route.card)));
     if (shownCard !== key) return;
     const header = el("header", undefined, "entity-header");
     header.append(el("p", card.types.join(" · "), "eyebrow"), el("h2", card.name),
@@ -288,7 +305,7 @@ function passageNavigation(row, evidence) {
 }
 
 async function renderReader(route) {
-  const key = JSON.stringify([route.passage, route.evidence, route.card, route.tab]);
+  const key = JSON.stringify([loadedIndex, route.passage, route.evidence, route.card, route.tab]);
   if (shownReader === key) return;
   shownReader = key;
   const title = el("h2", "Passage reader");
@@ -299,7 +316,7 @@ async function renderReader(route) {
   reader.scrollTop = 0;
   reader.replaceChildren(title, el("p", "Loading passage…", "muted"));
   try {
-    const row = await get("/api/passage/" + encodeURIComponent(route.passage));
+    const row = await get(api("/api/passage/" + encodeURIComponent(route.passage)));
     if (shownReader !== key) return;
     const article = el("article", undefined, "original");
     article.append(el("h3", row.book), el("p", locationLabel(row), "muted"),
@@ -334,12 +351,64 @@ async function renderReader(route) {
   }
 }
 
-function render() {
+async function loadIndexes() {
+  const meta = await get("/api/indexes");
+  defaultIndex = meta.default || "current";
+  indexOptions = meta.indexes || [];
+  if (indexOptions.length < 2) {
+    indexFilter.hidden = true;
+    indexSelect.replaceChildren();
+    return;
+  }
+  indexSelect.replaceChildren(...indexOptions.map((option) => {
+    const node = new Option(`${option.label} · ${number.format(option.cards)} entities`, option.id);
+    node.title = `${number.format(option.relationships)} relationships · ${option.snapshot}`;
+    return node;
+  }));
+  const requested = state().index;
+  indexSelect.value = requested && indexOptions.some((option) => option.id === requested) ? requested : defaultIndex;
+  indexFilter.hidden = false;
+}
+
+async function loadCatalog() {
+  const token = ++catalogToken;
+  const data = await get(api("/api/index"));
+  if (token !== catalogToken) return;
+  catalog = data;
+  loadedIndex = data.index || effectiveIndex();
+  if (indexSelect.options.length) indexSelect.value = loadedIndex;
+  const currentType = type.value;
+  const types = [...new Set(catalog.cards.flatMap((card) => card.types))].sort(collator.compare);
+  type.replaceChildren(new Option("All types", ""));
+  for (const name of types) type.add(new Option(name, name));
+  type.value = types.includes(currentType) ? currentType : "";
+  resultLimit = pageSize;
+  const active = indexOptions.find((option) => option.id === loadedIndex);
+  $("#source-info").replaceChildren(
+    el("p", `${number.format(catalog.cards.length)} entities · ${number.format(catalog.relationshipCount)} relationships · ${number.format(catalog.passageCount)} linked passages`),
+    el("h2", "Index"), el("code", active ? `${active.label} · ${active.snapshot}` : catalog.snapshot),
+    el("h2", "Passage collection"), el("code", catalog.collection)
+  );
+}
+
+async function ensureCatalog() {
+  if (catalog && loadedIndex === effectiveIndex()) return true;
+  try {
+    await loadCatalog();
+    return true;
+  } catch (error) {
+    $("#result-count").textContent = error.message;
+    return false;
+  }
+}
+
+async function render() {
   const route = state();
   workspace.dataset.pane = ["directory", "card", "reader"].includes(route.pane) ? route.pane : "directory";
   for (const button of document.querySelectorAll(".mobile-nav button")) {
     button.setAttribute("aria-pressed", String(button.dataset.pane === workspace.dataset.pane));
   }
+  if (!(await ensureCatalog())) return;
   renderDirectory();
   renderCard(route);
   renderReader(route);
@@ -357,6 +426,12 @@ $(".mobile-nav").addEventListener("click", (event) => {
   const pane = event.target.closest("button")?.dataset.pane;
   if (pane) location.hash = href({ ...state(), pane });
 });
+indexSelect.addEventListener("change", () => {
+  const route = state();
+  const changes = { index: indexSelect.value === defaultIndex ? "" : indexSelect.value, card: "" };
+  if (route.pane === "card") changes.pane = "directory";
+  location.hash = href({ ...route, ...changes });
+});
 for (const [control, event] of [[search, "input"], [type, "change"], [sort, "change"]]) {
   control.addEventListener(event, () => {
     resultLimit = pageSize;
@@ -369,18 +444,10 @@ more.addEventListener("click", () => {
   renderDirectory();
 });
 window.addEventListener("hashchange", render);
-render();
 
 try {
-  catalog = await get("/api/index");
-  const types = [...new Set(catalog.cards.flatMap((card) => card.types))].sort(collator.compare);
-  for (const name of types) type.add(new Option(name, name));
-  $("#source-info").append(
-    el("p", `${number.format(catalog.cards.length)} cards · ${number.format(catalog.relationshipCount)} relationships · ${number.format(catalog.passageCount)} linked passages`),
-    el("h2", "Card file"), el("code", catalog.snapshot),
-    el("h2", "Passage collection"), el("code", catalog.collection)
-  );
-  renderDirectory();
+  await loadIndexes();
+  await render();
 } catch (error) {
   $("#result-count").textContent = error.message;
 }

@@ -79,6 +79,7 @@ services:
       - qdrant
     restart: unless-stopped
     network_mode: host
+    command: ["python", "server.py", "--compare-entity-index", "ec2_b84f61c1b103b1881af72a540945605df1c0048cfbdcd10b58628ddf4360a3ce"]
     volumes:
       - ./data/millennium:/workspace/data/millennium:ro
       - ./corpora/millennium:/workspace/corpora/millennium:ro

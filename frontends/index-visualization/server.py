@@ -246,6 +246,7 @@ class ArtifactCatalog(Catalog):
         corpus_hash = digest([{"path": p.name, "sha256": __import__("hashlib").sha256(p.read_bytes()).hexdigest()}
                               for p in sorted(books.glob("*.epub"))])
         manifest, data = load_artifact(artifact_id, corpus_checksum=corpus_hash)
+        self.model = manifest["contract"]["model"]["name"]
         self.projected = project(manifest, data)
         self.qdrant = qdrant.rstrip("/")
         self.collection = manifest["collection"]
@@ -391,7 +392,25 @@ class EventCatalog:
                 "events": rows[start:start + EVENT_PAGE_SIZE], "chapters": list(chapters.values())}
 
 
-def handler_for(catalog, app_url="http://127.0.0.1:8001"):
+class UnknownIndex(ValueError):
+    """The request named an entity index this server does not expose."""
+
+
+def select_catalog(catalogs, default, query):
+    key = parse_qs(query).get("index", [default])[0]
+    if key not in catalogs:
+        raise UnknownIndex(key)
+    return key, catalogs[key]
+
+
+def describe_index(key, catalog, label):
+    index = catalog.index
+    return {"id": key, "label": label, "snapshot": index["snapshot"], "collection": index["collection"],
+            "cards": len(index["cards"]), "relationships": index["relationshipCount"],
+            "passages": index["passageCount"]}
+
+
+def handler_for(catalogs, *, default="current", indexes=None, app_url="http://127.0.0.1:8001"):
     class Handler(BaseHTTPRequestHandler):
         def send(self, content, content_type, status=200):
             self.send_response(status)
@@ -406,6 +425,7 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
             self.send(json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
 
         def do_POST(self):
+            catalog = catalogs[default]
             route = self.path.removeprefix("/api/")
             if self.path != f"/api/{route}" or route not in {
                 "semantic-search", "scene-search", "keyword-search", "name-lookup", "question-names",
@@ -468,6 +488,7 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
         def do_GET(self):
             route = urlsplit(self.path)
             path = route.path
+            catalog = catalogs[default]
             assets = {
                 "/": ("index.html", "text/html"),
                 "/entity-cards": ("entity-cards.html", "text/html"),
@@ -493,8 +514,17 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                     return
 
             try:
-                if path == "/api/index":
-                    result = catalog.index
+                if path == "/api/indexes":
+                    result = {"default": default, "indexes": indexes or []}
+                elif path == "/api/index":
+                    key, catalog = select_catalog(catalogs, default, route.query)
+                    result = {**catalog.index, "index": key}
+                elif path.startswith("/api/card/"):
+                    _, catalog = select_catalog(catalogs, default, route.query)
+                    result = catalog.card(unquote(path.removeprefix("/api/card/")))
+                elif path.startswith("/api/passage/"):
+                    _, catalog = select_catalog(catalogs, default, route.query)
+                    result = catalog.passage(unquote(path.removeprefix("/api/passage/")))
                 elif path == "/api/events":
                     result = catalog.events.search(parse_qs(route.query))
                 elif path == "/api/events/catalog":
@@ -515,12 +545,11 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
                     scene = unquote(path.removeprefix("/api/scene-neighbors/"))
                     hide_overlaps = parse_qs(route.query).get("hide_overlaps") == ["1"]
                     result = catalog.similar_scenes(scene, hide_overlaps)
-                elif path.startswith("/api/card/"):
-                    result = catalog.card(unquote(path.removeprefix("/api/card/")))
-                elif path.startswith("/api/passage/"):
-                    result = catalog.passage(unquote(path.removeprefix("/api/passage/")))
                 else:
                     raise KeyError(path)
+            except UnknownIndex:
+                self.send_json({"error": "Unknown entity index."}, 400)
+                return
             except KeyError:
                 self.send(b'{"error":"Not found"}', "application/json", 404)
                 return
@@ -537,7 +566,8 @@ def handler_for(catalog, app_url="http://127.0.0.1:8001"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--entity-index", help="Immutable registered entity artifact ID; never builds")
+    parser.add_argument("--entity-index", help="Immutable registered entity artifact ID; serve it instead of the legacy snapshot")
+    parser.add_argument("--compare-entity-index", help="Immutable entity artifact ID to offer next to the legacy snapshot")
     parser.add_argument("--cards", type=Path, default=DATA / "entity-cards" / DEFAULT_CARDS)
     parser.add_argument("--cache", type=Path, default=DATA / "entities.jsonl")
     parser.add_argument("--books", type=Path, default=BOOKS)
@@ -546,12 +576,29 @@ def main():
     parser.add_argument("--scenes", help="Scene collection paired with the passage snapshot")
     parser.add_argument("--events", type=Path, help="Event snapshot to pair with the passage collection")
     args = parser.parse_args()
+    if args.entity_index and args.compare_entity_index:
+        parser.error("--entity-index and --compare-entity-index are mutually exclusive")
     try:
         scenes = args.scenes or (DEFAULT_SCENES if args.cards.name == DEFAULT_CARDS else None)
         events = args.events or (DATA / "entity-cards" / DEFAULT_EVENTS if args.cards.name == DEFAULT_CARDS else None)
-        catalog = (ArtifactCatalog(args.entity_index, args.qdrant, args.books, args.scenes) if args.entity_index
-                   else Catalog(args.cards, args.cache, args.qdrant, args.books, scenes, events))
-        with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(catalog, args.app_url)) as server:
+        catalogs, indexes = {}, []
+        if args.entity_index:
+            catalog = ArtifactCatalog(args.entity_index, args.qdrant, args.books, args.scenes)
+            catalogs[args.entity_index] = catalog
+            indexes.append(describe_index(args.entity_index, catalog, catalog.model))
+            default = args.entity_index
+        else:
+            catalog = Catalog(args.cards, args.cache, args.qdrant, args.books, scenes, events)
+            catalogs["current"] = catalog
+            indexes.append(describe_index("current", catalog, "Current index"))
+            default = "current"
+            if args.compare_entity_index:
+                compared = ArtifactCatalog(args.compare_entity_index, args.qdrant, args.books, args.scenes)
+                catalogs[args.compare_entity_index] = compared
+                indexes.append(describe_index(args.compare_entity_index, compared,
+                                              f"{compared.model} (new)"))
+        handler = handler_for(catalogs, default=default, indexes=indexes, app_url=args.app_url)
+        with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as exc:
