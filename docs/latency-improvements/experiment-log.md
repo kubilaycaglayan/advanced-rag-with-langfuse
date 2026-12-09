@@ -131,6 +131,25 @@
   - `QA28`: `33.00s` vs `42.61s` (`-9.61s`, `1.000`)
   - **Mean correctness:** `1.000` (`4/4`, PASS)
 
+---
+
+## Step 6b — Pre-Turn-1 Index Prefill (`index_prefill=true`)
+
+- **Changes:**
+  - Added opt-in `index_prefill` in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/agent/execution.py`, `app/agent/tools/submission.py` (keeping `v2.20` fingerprints immutable).
+  - Runs fast local BM25 (`keyword_search`, top 3), dense `semantic_search` (top 3, deduplicated), and question-matched entity-card facts before Turn 1 (~0.25s total local index work, 0 LLM calls), formatted with `[id] book | chapter | <query-centered snippet>`.
+  - Relaxes `min_tool_calls` to `1` when prefilled evidence is already present so straightforward questions can answer in 1–2 turns.
+- **Smoke (`QA28`, `939e6646`):** `28.73s` vs `42.61s` baseline (`-13.88s`, **-32.6%**), `1.000` correctness, `1.000` citation support.
+- **Expanded (5 Qs, `4ad391aa`):**
+  - `QA7`: `22.38s` vs `26.02s` (`-3.64s`, 3 calls, `1.000`)
+  - `QA8`: `42.70s` vs `46.92s` (`-4.22s`, 6 calls, `1.000`)
+  - `QA10`: `33.71s` vs `48.77s` (`-15.06s`, 5 calls, `1.000`)
+  - `QA18`: `18.53s` vs `42.86s` (`-24.33s`, **-56.8%**, 3 calls, `1.000`)
+  - `QA28`: `30.30s` vs `42.61s` (`-12.31s`, **-28.9%**, 5 calls, `1.000`)
+  - **Total:** `147.62s` (`29.52s` avg) vs `207.18s` (`41.44s` avg) → **-59.56s (-28.7%)**, LLM calls dropped `25 → 22` (`4.4` avg)
+  - **Mean correctness:** `1.000` vs `0.995` (`+0.005`, PASS), citation support `0.90` (up from `0.70`)
+
+
 
 
 

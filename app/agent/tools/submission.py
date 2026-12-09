@@ -15,6 +15,8 @@ def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> in
             and getattr(state, "turns", 0) >= state.settings.max_turns):
         return 0
     minimum = state.settings.min_tool_calls
+    if getattr(state.settings, "index_prefill", False) and len(getattr(state, "evidence", ())) >= 2:
+        minimum = min(minimum, 1)
     if (is_straightforward_question(state.question)
             and state.settings.straightforward_min_tool_calls < minimum):
         minimum = state.settings.straightforward_min_tool_calls

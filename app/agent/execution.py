@@ -26,6 +26,7 @@ from app.agent.submission import _search_progress_hint
 from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
+from app.agent.latency import maybe_append_index_prefill
 from app.agent.latency import tool_clip_limit_for
 from app.agent.tools.coverage import _coverage_gap
 from app.agent.tools.dispatch import _run_tool
@@ -116,6 +117,7 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
         messages.append({"role": "user", "content": premise_message})
         state.trace.append({"tool": "premise probe", "arguments": {"question": state.question},
                             "seconds": 0.0, "error": None, "result_ids": state.premise_evidence})
+    maybe_append_index_prefill(state)
     state.route = "decide"
 
 

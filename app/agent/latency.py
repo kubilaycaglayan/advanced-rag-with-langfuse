@@ -257,6 +257,94 @@ def fallback_read_scene_as_passage(state: AgentState, wanted: str) -> dict[str, 
     }
 
 
+def maybe_append_index_prefill(state: ExecutionState) -> None:
+    """Pre-retrieve fast BM25, dense semantic, and question-matched entity-card leads before Turn 1."""
+    if not getattr(state.settings, "index_prefill", False):
+        return
+    import time
+    from app.agent.tools.search import _semantic_rows
+    from app.entity_cards.readers import selected_cards
+    from app.retrieval.entities import rank_facts
+    from app.retrieval.search import entity_anchors, keyword_search, keywords
+
+    started = time.perf_counter()
+    existing = set(state.evidence)
+    added_rows: list[dict[str, Any]] = []
+    seen_new: set[str] = set()
+
+    try:
+        kw_rows = keyword_search(state.question, state.collection, 3)
+    except Exception:
+        kw_rows = []
+    for row in kw_rows:
+        row["score"] = row.get("keyword_score")
+        short = str(row["id"])[:8]
+        if short not in existing and short not in seen_new:
+            seen_new.add(short)
+            added_rows.append(row)
+
+    try:
+        sem_rows = _semantic_rows(state, state.question, 3)
+    except Exception:
+        sem_rows = []
+    for row in sem_rows:
+        short = str(row["id"])[:8]
+        if short not in existing and short not in seen_new:
+            seen_new.add(short)
+            added_rows.append(row)
+
+    if added_rows:
+        state.remember(added_rows, query=state.question)
+
+    # Pull only high-signal entity-card facts that overlap with non-name question words.
+    entity_lines: list[str] = []
+    try:
+        data = selected_cards(state.collection, state.config)
+        if data and data.get("format") != "entity-claims-v2":
+            anchors = sorted(entity_anchors(state.question, data))
+            anchor_words = {w for a in anchors for w in keywords(a)}
+            q_non_name = {w for w in keywords(state.question) if len(w) >= 4 and w not in anchor_words}
+            if q_non_name:
+                by_key = {card["key"]: card for card in data.get("cards", [])}
+                for key in anchors[:2]:
+                    card = by_key.get(key)
+                    if not card:
+                        continue
+                    for fact in rank_facts(card.get("facts", []), state.question)[:8]:
+                        if any(w in keywords(fact) for w in q_non_name):
+                            entity_lines.append(f"- ({key}) {fact}")
+                            if len(entity_lines) >= 3:
+                                break
+                    if len(entity_lines) >= 3:
+                        break
+    except Exception:
+        entity_lines = []
+
+    if not added_rows and not entity_lines:
+        return
+
+    lines = [
+        "Initial index retrieval (BM25 + semantic + entity cards) before Turn 1. "
+        "If these passages already completely and unambiguously answer every part of the question, "
+        "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
+        "or run targeted searches for any missing details."
+    ]
+    for row in added_rows[:5]:
+        p = query_centered_passage(row, 340, state.question)
+        lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
+    if entity_lines:
+        lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
+
+    state.messages.append({"role": "user", "content": "\n\n".join(lines)})
+    state.trace.append({
+        "tool": "index prefill",
+        "arguments": {"question": state.question},
+        "seconds": round(time.perf_counter() - started, 2),
+        "error": None,
+        "result_ids": [str(row["id"])[:8] for row in added_rows[:5]],
+    })
+
+
 def should_skip_coverage_rewrite(
     state: AgentState, answer: str, ids: list[str], covered: set[str]
 ) -> bool:

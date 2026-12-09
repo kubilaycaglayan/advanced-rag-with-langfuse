@@ -1,0 +1,12 @@
+{
+  "agent_provider": "ollama",
+  "agent_model": "qwen4:35b-a3b",
+  "final_turn_warning": true,
+  "budget_handoff_mode": "preserve_cache",
+  "verification_mode": "gated",
+  "preserve_kv_cache_compaction": true,
+  "agent_min_tool_calls": 2,
+  "skip_redundant_synthesis": true,
+  "smart_index_tools": true,
+  "index_prefill": true
+}

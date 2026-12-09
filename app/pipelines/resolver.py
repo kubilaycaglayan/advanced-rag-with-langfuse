@@ -94,6 +94,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     preserve_kv_cache_compaction = overrides.get("preserve_kv_cache_compaction")
     skip_redundant_synthesis = overrides.get("skip_redundant_synthesis")
     smart_index_tools = overrides.get("smart_index_tools")
+    index_prefill = overrides.get("index_prefill")
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
@@ -101,7 +102,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                    "smart_index_tools", "entity_index"})
+                    "smart_index_tools", "index_prefill", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -119,7 +120,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                           "smart_index_tools"}
+                           "smart_index_tools", "index_prefill"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -194,6 +195,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("smart_index_tools", smart_index_tools)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "smart_index_tools": smart_index_tools})
+    if index_prefill is not None:
+        validate_agent_value("index_prefill", index_prefill)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "index_prefill": index_prefill})
     if "automatic_scene_search" in overrides:
         validate_agent_value("initial_scene_probe", overrides["automatic_scene_search"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

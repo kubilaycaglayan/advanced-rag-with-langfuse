@@ -289,5 +289,26 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             mocked_rp.assert_called_once()
 
 
+    def test_index_prefill_appends_bm25_and_semantic_leads_and_relaxes_floor(self):
+        from app.agent.tools.submission import minimum_tool_calls
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            min_tool_calls=4,
+            verification_mode="off",
+            index_prefill=True,
+        )
+        with ExecutionHarness([
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], settings=settings) as h:
+            with patch("app.retrieval.search.keyword_search", return_value=[dict(A, keyword_score=5.0)]), \
+                 patch("app.agent.tools.search._semantic_rows", return_value=[dict(B, score=0.9)]), \
+                 patch("app.entity_cards.readers.selected_cards", return_value=None):
+                result = h.run()
+                self.assertEqual(result["stopped"], "submit")
+                self.assertEqual(result["turns"], 1)
+                self.assertEqual(minimum_tool_calls(h.state), 1)
+                self.assertTrue(any("Initial index retrieval" in m.get("content", "") for m in h.calls[0]["messages"]))
+
+
 if __name__ == "__main__":
     unittest.main()
