@@ -19,6 +19,37 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         released = load_catalog().get("v2.20")["agent"]
         self.assertEqual(target_instruction_fingerprint(), released["instruction_fingerprint"])
 
+    def test_v2_21_default_and_luna_override_resolve(self):
+        default_run = resolve()
+        self.assertEqual(default_run.version, "v2.21")
+        self.assertFalse(default_run.derived)
+        s = default_run.agent_settings
+        self.assertEqual(s.provider, "ollama")
+        self.assertEqual(s.model, "qwen4:35b-a3b")
+        self.assertEqual(s.max_turns, 5)
+        self.assertEqual(s.min_tool_calls, 2)
+        self.assertTrue(s.final_turn_warning)
+        self.assertEqual(s.budget_handoff_mode, "preserve_cache")
+        self.assertEqual(s.verification_mode, "off")
+        self.assertTrue(s.preserve_kv_cache_compaction)
+        self.assertTrue(s.skip_redundant_synthesis)
+        self.assertTrue(s.smart_index_tools)
+        self.assertTrue(s.index_prefill)
+        self.assertTrue(s.compact_tool_schemas)
+
+        luna_run = resolve("v2.21", {"agent_provider": "openai"})
+        self.assertEqual(luna_run.version, "v2.21")
+        self.assertTrue(luna_run.derived)
+        ls = luna_run.agent_settings
+        self.assertEqual(ls.provider, "openai")
+        self.assertEqual(ls.model, "gpt-6-luna")
+        self.assertEqual(ls.reasoning_effort, "none")
+        self.assertEqual(ls.min_tool_calls, 2)
+        self.assertEqual(ls.budget_handoff_mode, "preserve_cache")
+        self.assertEqual(ls.verification_mode, "off")
+        self.assertTrue(ls.index_prefill)
+        self.assertTrue(ls.compact_tool_schemas)
+
     def test_resolver_accepts_item1_overrides(self):
         resolved = resolve("v2.20", {
             "agent_provider": "ollama",

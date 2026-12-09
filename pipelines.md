@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.20, the released LangGraph pipeline with the combined Luna speed settings and expanded-answer prompt.
+The default is v2.21, the released LangGraph pipeline with local Ollama `qwen4:35b-a3b` and compounded latency and grounding optimizations.
 
 ```json
 {
-  "default": "v2.20"
+  "default": "v2.21"
 }
 ```
 
@@ -737,5 +737,127 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default pipeline on 2026-12-02. Uses GPT-6 Luna with a five-turn ceiling, no reasoning effort, and a one-tool-call floor for wording-classified single-atomic-fact questions; the general minimum remains four calls."
+}
+```
+
+## Version 2.21 — Qwen4 compounded latency and grounding optimizations
+
+```json
+{
+  "id": "v2.21",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "bdcdd25df1a26ca033b96cf99dfc8bc03aafaa2fad70287d75c87ffe84c26fce",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "generation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    }
+  },
+  "notes": "Released as the default pipeline on 2026-12-09. Uses local Ollama qwen4:35b-a3b with compounded KV-cache preservation, pre-Turn-1 index prefill, compact 9-tool schemas, query-centered index tools with Qdrant scene-context disambiguation, min_tool_calls=2, verification_mode=off, and skip_redundant_synthesis. OpenAI GPT-6 Luna remains selectable via agent_provider=openai."
 }
 ```

@@ -95,8 +95,8 @@ class CurrentContract(TestCase):
     def test_current_identity_and_source_fingerprints_track_changes(self):
         import tempfile
         from app.identity import source_manifest
-        self.assertEqual(resolve().version, "v2.20")
-        self.assertEqual(resolve().pipeline_id, resolve("v2.20").pipeline_id)
+        self.assertEqual(resolve().version, "v2.21")
+        self.assertEqual(resolve().pipeline_id, resolve("v2.21").pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
                             resolve(overrides={"agent_provider": "openai"}).pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
@@ -171,7 +171,7 @@ class CurrentContract(TestCase):
         from unittest.mock import patch
         from app.agent.state import AgentState
         from app.agent.submission import _verify_submission
-        current = resolve(overrides={"agent_provider": "ollama"})
+        current = resolve("v2.20", overrides={"agent_provider": "ollama"})
         state = AgentState(question="Question?", collection="fixture", config=current.config,
                            settings=current.agent_settings, started=0)
         with patch("app.agent.submission.passage_index", return_value=({}, [])),              patch("app.agent.submission._tracked_agent_chat", return_value={"message": {"content": "malformed verdict"}}):

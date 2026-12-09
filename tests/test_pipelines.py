@@ -35,11 +35,11 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.20")
+        self.assertEqual(base.version, "v2.21")
         self.assertEqual(base.engine, "agent")
         self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.20-"))
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.21-"))
         derived = resolve("v2.19", {"passage_chars": 600})
         self.assertTrue(derived.derived)
         self.assertTrue(derived.pipeline_id.startswith("derived-v2.19-"))
@@ -60,7 +60,7 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.20")
+        self.assertEqual(resolve(engine="agent").version, "v2.21")
 
     def test_catalog_matches_graph_nodes(self):
         declared = {step["name"] for step in load_catalog().get("v2.19")["flow"]}
@@ -177,8 +177,8 @@ class PipelineVersions(TestCase):
 class SupportedCatalog(TestCase):
     def test_current_release_is_the_only_catalog_entry(self):
         catalog = load_catalog()
-        self.assertEqual(set(catalog.versions), {"v2.19"})
-        self.assertEqual(set(catalog.releases), {"v2.19"})
+        self.assertEqual(set(catalog.versions), {"v2.19", "v2.20", "v2.21"})
+        self.assertEqual(set(catalog.releases), {"v2.19", "v2.20", "v2.21"})
         for version in ("v1", "v2", *(f"v2.{i}" for i in range(2, 19)), "v2.171"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "unknown pipeline"):
                 resolve(version)
