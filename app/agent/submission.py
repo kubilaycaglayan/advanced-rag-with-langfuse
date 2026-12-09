@@ -24,6 +24,10 @@ import time
 
 def _verify_submission(state: AgentState, answer: str, ids: list[str], extra_ids: list[str] = ()) -> tuple[bool, str]:
     """Ask the model whether the cited passages (or a passage a tool read on purpose) state the proposed answer."""
+    from app.agent.latency import maybe_handle_verification
+    handled = maybe_handle_verification(state, answer, ids, extra_ids)
+    if handled is not None:
+        return handled
     blocks = []
     by_section: dict[tuple, list[dict[str, Any]]] = {}
     _, rows = passage_index(state.collection)

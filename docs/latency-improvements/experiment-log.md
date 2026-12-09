@@ -23,3 +23,23 @@
   - `QA28`: `33.70s` vs `42.61s` (`1.000`, `forced answer` prefill `2.71s`)
   - **Total:** `174.47s` (`34.89s` avg) vs `207.18s` (`41.44s` avg) → **-32.71s (-15.8%)**
   - **Mean correctness:** `0.9934` vs `0.995` (`-0.0016`, PASS)
+
+---
+
+## Step 2 — Gated compact `submission verification` + plain-text `final_turn_warning`
+
+- **Changes:**
+  - Added opt-in `verification_mode` (`always` | `gated` | `off`) in `app/settings_definitions.py`, `app/pipelines/resolver.py`, `app/agent/latency.py`, `app/agent/submission.py` (keeping `v2.20` fingerprints immutable).
+  - `gated` skips LLM verification on low-risk answers and abstentions, and runs a compact single-passage check (~1.6k–1.8k tokens, ~3.4–3.8s vs ~7–10s) only when `premise_evidence` is present.
+  - Enabled `final_turn_warning=true` requesting direct plain-text cited answers on the final turn (avoiding `submit_answer` JSON overhead and eliminating Turn 6 `forced answer`).
+  - Raised final-turn `num_predict` ceiling from `550` to `750` after `QA18` hit `550` mid-answer and fell back to `forced answer`.
+- **Smoke (`QA28`, `b8c0cc54`):** `36.72s` vs `42.61s` baseline (`-5.89s`), `1.000` correctness, `1.000` citation support, 5 LLM calls (`stopped: content`).
+- **Expanded (5 Qs, `a1920dcf`):**
+  - `QA7`: `25.23s` vs `26.02s` (`1.000`, 5 calls, 0 verification)
+  - `QA8`: `41.34s` vs `46.92s` (`1.000`, compact gated verification `3.85s`)
+  - `QA10`: `53.50s` vs `48.77s` (`1.000`, 5 calls; `17.49s` spent on 2 mid-loop compaction busts -> Item 3)
+  - `QA18`: `34.02s` vs `42.86s` (`1.000`, truncated at `550` -> bumped to `750`)
+  - `QA28`: `33.04s` vs `42.61s` (`0.975`, 5 calls, `6.17s` Turn 5 compaction bust -> Item 3)
+  - **Total:** `187.13s` (`37.43s` avg) vs `207.18s` (`41.44s` avg) → **-20.05s (-9.7%)** (and `26.1s` of compaction cache busts now exposed for Item 3)
+  - **Mean correctness:** `0.995` vs `0.995` (`0.000` delta, PASS)
+

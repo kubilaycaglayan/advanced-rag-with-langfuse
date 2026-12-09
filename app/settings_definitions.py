@@ -69,6 +69,7 @@ class AgentSettings:
     disable_provider_prompt_cache: bool = setting(False, 'boolean', 'Use explicit-only provider prompt caching with no cache breakpoints, disabling provider prompt-cache reads and writes for controlled experiments.', 'app/models/agent.py')
     final_turn_warning: bool = setting(False, 'boolean', 'Append a reminder on the final allowed model turn asking the agent to call submit_answer instead of running more searches.', 'app/agent/latency.py')
     budget_handoff_mode: str = setting('legacy', 'mode', 'How budget-exit forced answers are drafted: legacy (tools=None + compact), preserve_cache (keep tool schemas and append-only prefix), or synthesize (compact evidence synthesis).', 'app/agent/latency.py', choices=('legacy', 'preserve_cache', 'synthesize'))
+    verification_mode: str = setting('always', 'mode', 'When to run LLM submission verification: always (v2.20 default), gated (only high-risk false-premise/contradiction cases with compact snippets), or off (skip verifier LLM call).', 'app/agent/latency.py', choices=('always', 'gated', 'off'))
 
     def __post_init__(self) -> None:
         validate_settings(self)

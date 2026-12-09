@@ -89,12 +89,13 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_disable_provider_prompt_cache = overrides.get("agent_disable_provider_prompt_cache")
     final_turn_warning = overrides.get("final_turn_warning")
     budget_handoff_mode = overrides.get("budget_handoff_mode")
+    verification_mode = overrides.get("verification_mode")
     allowed = set(block["settings"])
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_straightforward_min_tool_calls", "conditional_scene_search",
                     "agent_disable_provider_prompt_cache", "final_turn_warning",
-                    "budget_handoff_mode", "entity_index"})
+                    "budget_handoff_mode", "verification_mode", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -110,7 +111,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "automatic_scene_search", "agent_reasoning_effort", "scene_candidate_count",
                            "agent_max_turns", "agent_straightforward_min_tool_calls",
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
-                           "final_turn_warning", "budget_handoff_mode"}
+                           "final_turn_warning", "budget_handoff_mode", "verification_mode"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -166,6 +167,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("budget_handoff_mode", budget_handoff_mode)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "budget_handoff_mode": budget_handoff_mode})
+    if verification_mode is not None:
+        validate_agent_value("verification_mode", verification_mode)
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "verification_mode": verification_mode})
     if "automatic_scene_search" in overrides:
         validate_agent_value("initial_scene_probe", overrides["automatic_scene_search"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

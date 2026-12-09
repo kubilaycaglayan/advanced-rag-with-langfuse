@@ -230,6 +230,10 @@ def _record_agent_usage(state: AgentState, reply: dict[str, Any], purpose: str) 
 def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                         tools: list[dict[str, Any]] | None, purpose: str, *,
                         compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
+    if (num_predict is None and purpose == "tool selection and answer"
+            and getattr(state.settings, "final_turn_warning", False)
+            and state.settings.max_turns > 1 and state.turns == state.settings.max_turns):
+        num_predict = min(state.settings.num_predict, 750)
     with observation(f"query agent model: {purpose}", as_type="generation",
                      input=json.dumps(messages, ensure_ascii=False),
                      model=state.settings.model,

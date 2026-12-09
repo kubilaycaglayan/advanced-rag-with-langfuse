@@ -108,5 +108,58 @@ class LatencyOptimizationsItem1(unittest.TestCase):
                 self.assertIn("[E1]", result["answer"])
 
 
+    def test_verification_mode_gated_skips_low_risk_and_verifies_premise(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=2,
+            min_tool_calls=0,
+            verification_mode="gated",
+        )
+        # Low-risk submission (no premise_evidence): no verifier LLM call is made.
+        with ExecutionHarness([
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], seed=[A], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
+
+        # High-risk submission (premise_evidence present): compact verifier runs.
+        with ExecutionHarness([
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], seed=[A, B], settings=settings) as h:
+            with patch("app.agent.latency._tracked_agent_chat") as mocked_verify:
+                mocked_verify.return_value = reply('{"supported":true,"reason":"consistent"}')
+                # Inject premise_evidence via tool handler or seed? Patch _premise_probe? Easier: set on state via tool.
+                def tool_with_premise(state, name, arguments):
+                    if name == "semantic_search":
+                        state.premise_evidence = ["bbbbbbbb"]
+                        return {"hits": [{"id": "bbbbbbbb"}]}, False
+                    from app.agent.tools.submission import _tool_submit_answer
+                    return _tool_submit_answer(state, arguments)
+                h.tool_handler = tool_with_premise
+                h.replies = iter([
+                    reply(calls=[call("semantic_search", {"query": "q"}),
+                                 submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+                ])
+                result = h.run()
+                self.assertEqual(result["stopped"], "submit")
+                mocked_verify.assert_called_once()
+                self.assertEqual(mocked_verify.call_args.args[3], "submission verification")
+
+    def test_verification_mode_off_skips_even_with_premise_evidence(self):
+        settings = AgentSettings(
+            initial_scene_probe=False,
+            max_turns=2,
+            min_tool_calls=0,
+            verification_mode="off",
+        )
+        with ExecutionHarness([
+            reply(calls=[submit("Ada wrote it [aaaaaaaa].", ("aaaaaaaa",))]),
+        ], seed=[A], settings=settings) as h:
+            result = h.run()
+            self.assertEqual(result["stopped"], "submit")
+            self.assertEqual([c["purpose"] for c in h.calls], ["tool selection and answer"])
+
+
 if __name__ == "__main__":
     unittest.main()

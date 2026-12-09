@@ -11,10 +11,11 @@ import re
 
 
 _FINAL_TURN_WARNING = (
-    "Final turn: this is your last step before the budget limit. Do not run more searches. "
-    "Call submit_answer now with a concise, complete answer (1 short paragraph, 3-5 sentences covering all key facts "
-    "and people) using the evidence already gathered. Cite only exact 8-character passage IDs from the tool results "
-    "above in square brackets [xxxxxxxx]. If the passages do not contain the answer, call submit_answer saying so with no passage_ids."
+    "Final turn: this is your last step. Do not run more searches. "
+    "Reply directly in plain text (do NOT call submit_answer unless the books do not contain the answer at all). "
+    "Write a concise, complete answer (1-2 short paragraphs covering every part of the question, key people, and full "
+    "sequence of events) from the evidence already gathered, citing supporting 8-character passage IDs in square brackets "
+    "[xxxxxxxx]. Only if the passages do not contain the answer, call submit_answer saying so with no passage_ids."
 )
 
 _PRESERVE_CACHE_BUDGET_PROMPT = (
@@ -39,12 +40,23 @@ def maybe_append_final_turn_warning(state: ExecutionState) -> None:
 
 
 def is_final_turn_submission_bypass(state: AgentState) -> bool:
-    """Allow submit_answer on the final turn without failing min_tool_calls."""
+    """Allow answering on the final turn without failing min_tool_calls."""
     return (
         state.settings.final_turn_warning
         and state.settings.max_turns > 0
         and state.turns >= state.settings.max_turns
     )
+
+
+def final_turn_chat_kwargs(state: AgentState) -> dict[str, Any]:
+    """Keep final-turn answers concise without altering earlier tool-selection turns."""
+    if (
+        state.settings.final_turn_warning
+        and state.settings.max_turns > 1
+        and state.turns == state.settings.max_turns
+    ):
+        return {"num_predict": min(state.settings.num_predict, 550)}
+    return {}
 
 
 def _extract_budget_reply(state: AgentState, reply: dict[str, Any]) -> tuple[str, list[str]]:
@@ -137,3 +149,64 @@ def draft_budget_answer_with_mode(
         if synthesized:
             return synthesized
     return content, ids
+
+
+def maybe_handle_verification(
+    state: AgentState, answer: str, ids: list[str], extra_ids: list[str] | tuple[str, ...] = ()
+) -> tuple[bool, str] | None:
+    """Short-circuit or run compact gated verification according to state.settings.verification_mode.
+
+    Returns None to fall through to the legacy _verify_submission implementation.
+    """
+    mode = getattr(state.settings, "verification_mode", "always")
+    if mode == "always":
+        return None
+    if mode == "off":
+        return True, "verification skipped (off)"
+
+    # mode == "gated": skip verification for ordinary answers and explicit abstentions;
+    # only verify high-risk false-premise/contradiction cases using compact single-passage snippets.
+    from app.agent.submission import _looks_like_abstention
+    if _looks_like_abstention(answer):
+        return True, "verification skipped (abstention)"
+    if not state.premise_evidence:
+        return True, "verification skipped (low risk)"
+
+    checked = list(dict.fromkeys([*ids[:4], *list(extra_ids)[:2]]))
+    blocks = []
+    for position, short in enumerate(checked, 1):
+        row = state.evidence.get(short)
+        if not row:
+            continue
+        blocks.append(
+            f"[E{position}] id={short} | {row.get('book')} | {row.get('chapter')}\n"
+            f"{(row.get('text') or '')[:700]}"
+        )
+    if not blocks:
+        return True, "verification skipped (no passages)"
+    prompt = (
+        f"Question: {state.question}\n\nProposed answer: {answer}\n\nPassages:\n"
+        + "\n\n".join(blocks)
+        + "\n\nCheck for contradictions or false premises (e.g. claiming someone was killed if a passage shows "
+          "they are alive). Reply with JSON only: {\"supported\": true or false, \"reason\": \"one sentence\"}"
+    )
+    try:
+        reply = _tracked_agent_chat(
+            state,
+            [{"role": "system", "content": "You check whether evidence contradicts or fails to support an answer."},
+             {"role": "user", "content": prompt}],
+            None,
+            "submission verification",
+            num_predict=120,
+        )
+        content = ((reply.get("message") or {}).get("content") or "").strip()
+        match = re.search(r"\{.*\}", content, re.S)
+        verdict = json.loads(match.group(0)) if match else {}
+        return bool(verdict.get("supported", False)), str(verdict.get("reason") or "")
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False, "verifier reply could not be parsed"
+    except Exception as exc:
+        if state.settings.provider == "openai":
+            raise
+        return False, f"verifier failed: {type(exc).__name__}"
+

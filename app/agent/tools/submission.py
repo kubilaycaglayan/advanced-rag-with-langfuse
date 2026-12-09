@@ -10,8 +10,9 @@ import re
 
 def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> int:
     """Effective investigation floor, with an optional wording-based simple path."""
-    if (for_submission and state.settings.final_turn_warning
-            and state.settings.max_turns > 0 and state.turns >= state.settings.max_turns):
+    if (getattr(state.settings, "final_turn_warning", False)
+            and getattr(state.settings, "max_turns", 0) > 0
+            and getattr(state, "turns", 0) >= state.settings.max_turns):
         return 0
     minimum = state.settings.min_tool_calls
     if (is_straightforward_question(state.question)
