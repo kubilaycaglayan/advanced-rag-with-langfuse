@@ -262,8 +262,9 @@ def _sequence_precheck(state: AgentState) -> dict[str, Any] | None:
 def _sequence_message(check: dict[str, Any]) -> str:
     lines = ["Sequence search: a what happened answer covers arrival, discovery, confrontation and outcome. The "
              "first search usually finds arrival and discovery; these are later scenes of the same event, all in the "
-             "same chapter and section as the arrival at the place the question names. The passages may call the place "
-             "by another name (a factory can be a brickworks); that is not a different event. Read the passage that "
+             "same chapter and section as the arrival at the place the question names. The passages may refer to a "
+             "place, object, group, or event by a different or more specific term than the question uses; treat "
+             "those as the same event when the people and context match. Read the passage that "
              "states what happened there, then answer with the whole sequence, not only the first find."]
     for row in (check.get("scene_passages") or [])[:8]:
         lines.append(f"[{row['id'][:8]}] {row.get('text', '')[:400]}")

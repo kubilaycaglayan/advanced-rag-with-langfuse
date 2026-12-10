@@ -27,7 +27,7 @@ _STAGE_WORDS = {
     "discovery": frozenset("find finds found discover discovers discovered discovery body evidence search searched "
                            "examine examined investigate".split()),
     "confrontation": frozenset("confront confronted confronts attack attacked attacks fight fought fights struggle "
-                               "struggled shoot shoots shot hit hits kick kicks nailed nails threatened threaten".split()),
+                               "struggled shoot shoots shot hit hits kick kicks trapped subdued threatened threaten".split()),
     "outcome": frozenset("kill killed kills die died dies death murder murdered arrest arrested capture captured "
                          "escape escaped survive survived convicted sentenced".split()),
 }
@@ -133,7 +133,7 @@ def _coverage_hint(state: AgentState, answer: str) -> dict[str, Any]:
         else:
             names = " ".join(" ".join(part) for part in parts)
         scenes: dict[str, tuple[Any, float]] = {}
-        for query in (f"{names} what happened", f"{names} attack fight weapon", f"{names} weapon floor"):
+        for query in (f"{names} what happened", f"{names} confrontation turning point", f"{names} outcome aftermath"):
             ranked, error = _scene_points(state, query, 6)
             if error:
                 break

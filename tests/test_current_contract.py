@@ -12,7 +12,7 @@ from app.prompt_templates import PROMPT_TEMPLATES
 class CurrentContract(TestCase):
 
     def test_provider_and_supported_options(self):
-        current = resolve("v2.19", {"agent_provider": "openai", "agent_reasoning_effort": "high"})
+        current = resolve("v2.22", {"agent_provider": "openai", "agent_reasoning_effort": "high"})
         self.assertEqual(current.agent_settings.provider, "openai")
         self.assertEqual(current.agent_settings.model, "gpt-6-luna")
         self.assertEqual(current.agent_settings.reasoning_effort, "high")
@@ -63,9 +63,10 @@ class CurrentContract(TestCase):
         from dataclasses import replace
         from unittest.mock import patch
         from app.agent.execution import run_agent
-        base = resolve("v2.19")
+        base = resolve("v2.22")
         for reason in ("timeout", "tool_budget", "turn_budget"):
-            settings = replace(base.agent_settings, initial_scene_probe=False, min_tool_calls=0,
+            settings = replace(base.agent_settings, initial_scene_probe=False, index_prefill=False,
+                               budget_handoff_mode="legacy", min_tool_calls=0,
                                max_turns=1, max_tool_calls=1 if reason == "tool_budget" else 16,
                                timeout_seconds=0 if reason == "timeout" else 900)
             with self.subTest(reason=reason), ExitStack() as stack:
@@ -95,8 +96,8 @@ class CurrentContract(TestCase):
     def test_current_identity_and_source_fingerprints_track_changes(self):
         import tempfile
         from app.identity import source_manifest
-        self.assertEqual(resolve().version, "v2.21")
-        self.assertEqual(resolve().pipeline_id, resolve("v2.21").pipeline_id)
+        self.assertEqual(resolve().version, "v2.22")
+        self.assertEqual(resolve().pipeline_id, resolve("v2.22").pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
                             resolve(overrides={"agent_provider": "openai"}).pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
@@ -171,7 +172,7 @@ class CurrentContract(TestCase):
         from unittest.mock import patch
         from app.agent.state import AgentState
         from app.agent.submission import _verify_submission
-        current = resolve("v2.20", overrides={"agent_provider": "ollama"})
+        current = resolve("v2.22", overrides={"agent_provider": "ollama", "verification_mode": "always"})
         state = AgentState(question="Question?", collection="fixture", config=current.config,
                            settings=current.agent_settings, started=0)
         with patch("app.agent.submission.passage_index", return_value=({}, [])),              patch("app.agent.submission._tracked_agent_chat", return_value={"message": {"content": "malformed verdict"}}):

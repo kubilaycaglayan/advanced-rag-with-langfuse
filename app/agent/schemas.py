@@ -30,7 +30,7 @@ def _tool_specs() -> list[dict[str, Any]]:
              {"question": {"type": "string", "description": "the question or the moment (default: the user's question)"}}, []),
         spec("true_account", "After the books give an official account of a death, a crime or a disappearance, find the true account: searches for the other person doing the event ('Harriet drowned her father') and returns the scene and passages that reveal what really happened. Pass who else was there when you know; otherwise the entity cards suggest them.",
              {"person": {"type": "string", "description": "the person the event happened to (or the event's subject)"},
-              "event": {"type": "string", "description": "the event verb or words from the question (died, drowned, shot, nail gun, factory); derived from the question when omitted"},
+              "event": {"type": "string", "description": "the event verb or words from the question (died, drowned, shot, attacked, trapped, injured); derived from the question when omitted"},
               "other_person": {"type": "string", "description": "who else was there or who did it (optional)"}},
              ["person"]),
         spec("entity_card", "A person's entity card: how the books spell the name, facts about them, and their links to other names and things (aliases, nicknames, belongings). Facts are ranked by the question, or by `about` when given.",

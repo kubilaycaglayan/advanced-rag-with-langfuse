@@ -70,17 +70,17 @@ class SettingsDefinitions(unittest.TestCase):
     def test_catalog_and_omitted_released_setting_override_moving_defaults(self):
         actual = AgentSettings
         def moving_defaults(**values):
-            return actual(**{'max_turns': 77, 'reasoning_effort': 'high', **values})
+            return actual(**{'max_turns': 77, 'conditional_scene_search': True, **values})
         with patch('app.pipelines.resolver.AgentSettings', side_effect=moving_defaults):
-            current = resolve('v2.19')
-        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.19')['agent']['max_turns'])
-        self.assertEqual(current.agent_settings.reasoning_effort, 'high')
+            current = resolve('v2.22')
+        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.22')['agent']['max_turns'])
+        self.assertTrue(current.agent_settings.conditional_scene_search)
         overridden = resolve(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertEqual(overridden.agent_settings.reasoning_effort, 'high')
         self.assertEqual(overridden.agent_settings.model, 'gpt-6-luna')
 
     def test_resolver_accepts_experiment_only_speed_overrides(self):
-        resolved = resolve('v2.19', {
+        resolved = resolve('v2.22', {
             'agent_max_turns': 5,
             'agent_straightforward_min_tool_calls': 1,
             'conditional_scene_search': True,
@@ -162,14 +162,14 @@ class SettingsDefinitions(unittest.TestCase):
 
     def test_generated_document_matches_and_override_example_is_explicit(self):
         self.assertEqual(REFERENCE.read_text(), render_reference())
-        other = render_reference('v2.19', overrides={'agent_provider': 'ollama'})
-        self.assertIn('| `model` | `"qwen3.6:35b"` | `"gpt-6-luna"` | `"qwen3.6:35b"` |', other)
+        other = render_reference('v2.22', overrides={'agent_provider': 'openai'})
+        self.assertIn('| `model` | `"qwen3.6:35b"` | `"qwen4:35b-a3b"` | `"gpt-6-luna"` |', other)
         self.assertIn('approximately 5,500 tokens', other)
         self.assertIn('approximately 2,250 tokens', other)
         self.assertIn('| `compaction_chars` | `22000` | `22000` | characters |', other)
 
     def test_released_instruction_and_protected_handoff_identity_are_unchanged(self):
-        released = load_catalog().get('v2.19')['agent']
+        released = load_catalog().get('v2.22')['agent']
         self.assertEqual(target_instruction_fingerprint(), released['instruction_fingerprint'])
         self.assertEqual(hashlib.sha256(Path('app/context/agent_final_handoff.py').read_bytes()).hexdigest(),
                          released['conversation_handoff_fingerprint'])

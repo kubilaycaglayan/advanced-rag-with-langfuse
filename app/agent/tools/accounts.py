@@ -25,11 +25,15 @@ _DEATH_WORDS = re.compile(r"\b(died?|death|dead|deceased)\b", re.I)
 
 _EVENT_WORDS = re.compile(r"\b(died?|death|dead|killed|murder\w*|drown\w*|shot|strangl\w*|poison\w*|hang\w*|burn\w*|"
                           r"stab\w*|beat\w*|beaten|disappear\w*|suicid\w*|accident\w*|confront\w*|attack\w*|fight\w*|"
-                          r"nail gun|factory|brickworks)\b", re.I)
+                          r"injur\w*|wound\w*|assault\w*|trap\w*|escap\w*|arrest\w*|kidnap\w*|abduct\w*|"
+                          r"betray\w*|frame\w*|sabotag\w*|stole|stolen|theft|fraud|collaps\w*|crash\w*|incident)\b", re.I)
 
 
 _REVEAL_CUES = re.compile(r"\b(kill\w*|murder\w*|drown\w*|shot|strangl\w*|stab\w*|poison\w*|held (?:him|her) under|"
-                          r"push\w*|confess\w*|admit\w*|reveal\w*|attack\w*|fight\w*|nail gun|pinned|pinning)\b", re.I)
+                          r"push\w*|confess\w*|admit\w*|reveal\w*|attack\w*|fight\w*|"
+                          r"truth|actually|really|responsible|staged|covered up|cover-up|framed|"
+                          r"evidence|proved|proves|discovered|exposed|orchestrat\w*|behind it|"
+                          r"subdu\w*|trapp\w*|escap\w*|conspir\w*)\b", re.I)
 
 
 _OFFICIAL_CUES = re.compile(r"\b(accident\w*|officially|believed|supposed\w*|rumou?r\w*|assumed|presumed|allegedly|"
