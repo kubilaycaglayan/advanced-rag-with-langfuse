@@ -113,7 +113,7 @@ class AgentGraph(unittest.TestCase):
         from app.pipelines.catalog import load_catalog
         source = render_reference()
         self.assertEqual(REFERENCE.read_text(), source)
-        self.assertIn('v2.25 released default', source)
+        self.assertIn('v2.26 released default', source)
         topology = graph.build_graph().get_graph()
         self.assertEqual(set(topology.nodes), {'__start__', '__end__', *graph.BOUNDARIES})
         for edge in topology.edges:

@@ -12,7 +12,7 @@ from app.prompt_templates import PROMPT_TEMPLATES
 class CurrentContract(TestCase):
 
     def test_provider_and_supported_options(self):
-        current = resolve("v2.25", {"agent_provider": "openai", "agent_reasoning_effort": "high"})
+        current = resolve("v2.26", {"agent_provider": "openai", "agent_reasoning_effort": "high"})
         self.assertEqual(current.agent_settings.provider, "openai")
         self.assertEqual(current.agent_settings.model, "gpt-6-luna")
         self.assertEqual(current.agent_settings.reasoning_effort, "high")
@@ -63,7 +63,7 @@ class CurrentContract(TestCase):
         from dataclasses import replace
         from unittest.mock import patch
         from app.agent.execution import run_agent
-        base = resolve("v2.25")
+        base = resolve("v2.26")
         for reason in ("timeout", "tool_budget", "turn_budget"):
             settings = replace(base.agent_settings, initial_scene_probe=False, index_prefill=False,
                                budget_handoff_mode="legacy", min_tool_calls=0,
@@ -96,8 +96,8 @@ class CurrentContract(TestCase):
     def test_current_identity_and_source_fingerprints_track_changes(self):
         import tempfile
         from app.identity import source_manifest
-        self.assertEqual(resolve().version, "v2.25")
-        self.assertEqual(resolve().pipeline_id, resolve("v2.25").pipeline_id)
+        self.assertEqual(resolve().version, "v2.26")
+        self.assertEqual(resolve().pipeline_id, resolve("v2.26").pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
                             resolve(overrides={"agent_provider": "openai"}).pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
@@ -172,7 +172,7 @@ class CurrentContract(TestCase):
         from unittest.mock import patch
         from app.agent.state import AgentState
         from app.agent.submission import _verify_submission
-        current = resolve("v2.25", overrides={"agent_provider": "ollama", "verification_mode": "always"})
+        current = resolve("v2.26", overrides={"agent_provider": "ollama", "verification_mode": "always"})
         state = AgentState(question="Question?", collection="fixture", config=current.config,
                            settings=current.agent_settings, started=0)
         with patch("app.agent.submission.passage_index", return_value=({}, [])),              patch("app.agent.submission._tracked_agent_chat", return_value={"message": {"content": "malformed verdict"}}):
