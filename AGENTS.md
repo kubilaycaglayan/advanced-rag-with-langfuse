@@ -24,3 +24,7 @@ Include the represented pipeline version as a visible signature in every diagram
 ## Index Visualization home page
 
 Show only navigation links to available visualizations on the home page. Omit headings, descriptions, and placeholders for future indexes.
+
+## Specific Instructions For Google Models
+
+Always use short answers. Never answer more than 1 line unless otherwise specified. If the user asks for elaborate answer or for an extension, then you can use normal answering format.
