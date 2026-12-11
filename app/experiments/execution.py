@@ -171,6 +171,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         trace_metadata["agent_context_length"] = resolved.agent_settings.context_length
                         trace_metadata["agent_automatic_scene_search"] = resolved.agent_settings.initial_scene_probe
                         trace_metadata["agent_scene_candidate_count"] = resolved.agent_settings.scene_candidate_count
+                        compact_schemas = bool(getattr(resolved.agent_settings, "compact_tool_schemas", False))
+                        trace_metadata["agent_compact_tool_schemas"] = compact_schemas
+                        trace_metadata["agent_system_prompt_mode"] = ("compact" if (compact_schemas and getattr(resolved, "corpus_id", "millennium") == "millennium") else "full")
                     trace_metadata["execution_backend"] = getattr(resolved, "execution_backend", "langgraph")
                     trace_metadata.update({k: v for k, v in resolved.version_fields.items() if k.startswith("entity_")})
                     trace_metadata.update({f"managed_eval_{name}": f"{asset['id']}@{asset['version']}"
@@ -216,6 +219,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
             experiment_metadata["agent_context_length"] = resolved.agent_settings.context_length
             experiment_metadata["agent_automatic_scene_search"] = resolved.agent_settings.initial_scene_probe
             experiment_metadata["agent_scene_candidate_count"] = resolved.agent_settings.scene_candidate_count
+            compact_schemas = bool(getattr(resolved.agent_settings, "compact_tool_schemas", False))
+            experiment_metadata["agent_compact_tool_schemas"] = compact_schemas
+            experiment_metadata["agent_system_prompt_mode"] = ("compact" if (compact_schemas and getattr(resolved, "corpus_id", "millennium") == "millennium") else "full")
             experiment_metadata["agent_endpoint"] = ("responses" if resolved.agent_settings.provider == "openai"
                                                       and resolved.agent_settings.reasoning_effort != "none"
                                                       else "chat_completions" if resolved.agent_settings.provider == "openai"

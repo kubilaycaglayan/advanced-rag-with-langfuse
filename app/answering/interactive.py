@@ -52,10 +52,13 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
     trace_metadata.update({k: v for k, v in prepared["resolved"].version_fields.items() if k.startswith("entity_")})
     agent_settings = prepared["resolved"].agent_settings
     if agent_settings:
+        compact_schemas = bool(getattr(agent_settings, "compact_tool_schemas", False))
         trace_metadata.update({"agent_provider": agent_settings.provider,
                                "agent_model": agent_settings.model,
                                "agent_automatic_scene_search": agent_settings.initial_scene_probe,
-                               "agent_scene_candidate_count": agent_settings.scene_candidate_count})
+                               "agent_scene_candidate_count": agent_settings.scene_candidate_count,
+                               "agent_compact_tool_schemas": compact_schemas,
+                               "agent_system_prompt_mode": ("compact" if (compact_schemas and getattr(prepared["resolved"], "corpus_id", "millennium") == "millennium") else "full")})
     trace_metadata["execution_backend"] = getattr(prepared["resolved"], "execution_backend", "langgraph")
     root_metadata = {"clientIp": str(request.client_ip)} if request.source == "frontend" and request.client_ip else None
     with trace_scope(session_id=session_id, user_id=request.user_id, environment=environment, metadata=trace_metadata,
