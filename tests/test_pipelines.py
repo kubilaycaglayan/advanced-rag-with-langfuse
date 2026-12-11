@@ -35,24 +35,24 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.26")
+        self.assertEqual(base.version, "v2.27")
         self.assertEqual(base.engine, "agent")
         self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.26-"))
-        derived = resolve("v2.26", {"passage_chars": 600})
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.27-"))
+        derived = resolve("v2.27", {"passage_chars": 600})
         self.assertTrue(derived.derived)
-        self.assertTrue(derived.pipeline_id.startswith("derived-v2.26-"))
+        self.assertTrue(derived.pipeline_id.startswith("derived-v2.27-"))
         self.assertEqual(derived.config.passage_chars, 600)
         self.assertEqual(derived.prompts, {})
 
     def test_invalid_payload_values(self):
         cases = [lambda: resolve("missing"),
-                 lambda: resolve("v2.26", {"candidate_count": 50}),
-                 lambda: resolve("v2.26", {"corpus_checksum": "x"}),
-                 lambda: resolve("v2.26", {"expansion_count": "three"}),
-                 lambda: resolve("v2.26", engine="fixed"),
-                 lambda: resolve("v2.26", collection="wrong")]
+                 lambda: resolve("v2.27", {"candidate_count": 50}),
+                 lambda: resolve("v2.27", {"corpus_checksum": "x"}),
+                 lambda: resolve("v2.27", {"expansion_count": "three"}),
+                 lambda: resolve("v2.27", engine="fixed"),
+                 lambda: resolve("v2.27", collection="wrong")]
         for call in cases:
             with self.subTest(call=call), self.assertRaises(ValueError):
                 call()
@@ -60,10 +60,10 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.26")
+        self.assertEqual(resolve(engine="agent").version, "v2.27")
 
     def test_catalog_matches_graph_nodes(self):
-        declared = {step["name"] for step in load_catalog().get("v2.26")["flow"]}
+        declared = {step["name"] for step in load_catalog().get("v2.27")["flow"]}
         from app.agent.graph import build_graph
         self.assertEqual(declared, set(build_graph().get_graph().nodes) - {"__start__", "__end__"})
 
@@ -79,7 +79,7 @@ class PipelineVersions(TestCase):
              patch("app.agent.execution._sequence_precheck", return_value=None), \
              patch("app.agent.execution._moment_precheck", return_value=None), \
              patch("app.models.agent._ollama_chat", return_value={"message": {"content": "No passage found", "tool_calls": []}}):
-            result = run_agent("Who?", "fixture", resolve("v2.26").config,
+            result = run_agent("Who?", "fixture", resolve("v2.27").config,
                                settings=AgentSettings(model="qwen3.6:35b", max_turns=1, min_tool_calls=0, initial_scene_probe=False))
         self.assertEqual(result["stopped"], "budget")
         for name in ("connection pre-check", "true account pre-check", "sequence pre-check",
@@ -129,7 +129,7 @@ class PipelineVersions(TestCase):
     def test_dataset_execution_refreshes_cache_and_dispatches_v2_16(self):
         item = SimpleNamespace(id="item-1", input={"question": "Who?"}, expected_output={"answer": "A"}, metadata={})
         dataset = SimpleNamespace(id="dataset-1", name="QA.csv", items=[item])
-        manifest = {"pipeline_id": "pipeline-v2.26-12345678", "pipeline_version": "v2.26", "pipeline_derived": False}
+        manifest = {"pipeline_id": "pipeline-v2.27-12345678", "pipeline_version": "v2.27", "pipeline_derived": False}
         evaluators = {name: {"id": name, "name": name, "version": 1,
                              "model_config": {"model": "qwen3:8b"}, "prompt": []}
                       for name in ("answer_correctness_v2", "citation_support_v1")}
@@ -152,11 +152,11 @@ class PipelineVersions(TestCase):
 
         with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", {"EXPERIMENT_DATA_DIR": str(Path(directory) / "millennium")}):
             initialize()
-            enqueue("execution-v2.26", {"dataset_name": "QA.csv", "pipeline": "v2.26", "settings": {}}, None)
+            enqueue("execution-v2.27", {"dataset_name": "QA.csv", "pipeline": "v2.27", "settings": {}}, None)
             with patch.object(experiments_module, "_client", return_value=Client()), \
                  patch.object(experiments_module, "_dataset_for", return_value=(dataset, datetime(2026, 10, 20, tzinfo=timezone.utc))), \
                  patch.object(experiments_module, "load_managed_evaluators", return_value=evaluators), \
-                 patch.object(experiments_module, "build_index", return_value={"collection": resolve("v2.26").index["collection"]}), \
+                 patch.object(experiments_module, "build_index", return_value={"collection": resolve("v2.27").index["collection"]}), \
                  patch.object(experiments_module, "_fingerprints", return_value=(manifest, {"evaluator_id": "eval-1"}, "checksum")), \
                  patch.object(experiments_module, "_flush_client", return_value={"completed": True, "error": None}), \
                  patch.object(experiments_module, "_verify_trace_upload", return_value=None), \
@@ -164,10 +164,10 @@ class PipelineVersions(TestCase):
                  patch.object(experiments_module, "use_intermediate_cache", side_effect=record_cache_mode), \
                  patch.object(experiments_module.answer_cache, "lookup") as lookup, \
                  patch.object(experiments_module, "run_resolved_pipeline", return_value={"answer": "A", "citations": [], "evidence": ""}) as runner:
-                result = experiments_module.execute_execution("execution-v2.26")
-            recorded = json.loads((Path(directory) / "millennium" / "executions" / "execution-v2.26" / "manifest.json").read_text())
+                result = experiments_module.execute_execution("execution-v2.27")
+            recorded = json.loads((Path(directory) / "millennium" / "executions" / "execution-v2.27" / "manifest.json").read_text())
         self.assertEqual(result["status"], "completed", result)
-        self.assertEqual(result["pipeline_version"], "v2.26")
+        self.assertEqual(result["pipeline_version"], "v2.27")
         self.assertFalse(recorded["pipeline"]["pipeline_derived"])
         self.assertEqual(runner.call_args.args[1].engine, "agent")
         self.assertEqual(cache_modes[0][0], "refresh")
@@ -177,8 +177,8 @@ class PipelineVersions(TestCase):
 class SupportedCatalog(TestCase):
     def test_current_release_is_the_only_catalog_entry(self):
         catalog = load_catalog()
-        self.assertEqual(set(catalog.versions), {"v2.26"})
-        self.assertEqual(set(catalog.releases), {"v2.26"})
+        self.assertEqual(set(catalog.versions), {"v2.27"})
+        self.assertEqual(set(catalog.releases), {"v2.27"})
         for version in ("v1", "v2", *(f"v2.{i}" for i in range(2, 22)), "v2.171"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "unknown pipeline"):
                 resolve(version)
@@ -192,21 +192,21 @@ class SupportedCatalog(TestCase):
         from app.settings_definitions import AgentSettings
         from app.answering.cache_identity import answer_cache_identity
         from app.agent.instructions import target_instruction_fingerprint
-        legacy = resolve("v2.26")
+        legacy = resolve("v2.27")
         for provider in ("ollama", "openai"):
             with self.subTest(provider=provider):
-                run = resolve("v2.26", {"agent_provider": provider})
+                run = resolve("v2.27", {"agent_provider": provider})
                 self.assertIs(type(run.agent_settings), AgentSettings)
                 self.assertEqual(run.execution_backend, "langgraph")
                 self.assertEqual(run.agent_settings.provider, provider)
                 self.assertNotIn("premise_early_stop", run.agent_settings.__dict__)
-                self.assertEqual(load_catalog().get("v2.26")["agent"]["instruction_fingerprint"], target_instruction_fingerprint())
+                self.assertEqual(load_catalog().get("v2.27")["agent"]["instruction_fingerprint"], target_instruction_fingerprint())
                 self.assertNotEqual(answer_cache_identity("Q", run, run.index["collection"]),
                                     answer_cache_identity("Q", legacy, legacy.index["collection"]))
         for value in (True, False, None):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "settings not used"):
-                resolve("v2.26", {"premise_early_stop": value})
+                resolve("v2.27", {"premise_early_stop": value})
         with patch("app.pipelines.resolver.target_instruction_fingerprint", return_value="changed"):
             with self.assertRaisesRegex(ValueError, "agent instructions differ"):
-                resolve("v2.26")
+                resolve("v2.27")
         self.assertEqual(resolve().execution_backend, "langgraph")

@@ -100,7 +100,7 @@ def _search_progress_hint(state: AgentState, name: str, args: dict[str, Any], pa
     if name not in {"semantic_search", "keyword_search", "search_scenes"}:
         return None
     query = str(args.get("query") or "")
-    terms = set(re.findall(r"[a-z]+", query.casefold())) - {"who", "what", "the", "was", "by", "to", "vanger"}
+    terms = set(re.findall(r"[a-z]+", query.casefold())) - {"who", "what", "the", "was", "by", "to"}
     ids = {str(row.get("id")) for row in (payload.get("hits") or payload.get("scenes") or []) if row.get("id")}
     repeated = any(len(terms & old_terms) / max(1, len(terms | old_terms)) >= 0.5
                    and len(ids - old_ids) <= 2 for old_terms, old_ids in state.search_history[-3:])

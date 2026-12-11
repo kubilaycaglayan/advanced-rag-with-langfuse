@@ -289,10 +289,10 @@ class VersionPayloadContract(TestCase):
              patch("app.api.experiments.langfuse_enabled", return_value=True), \
              patch("app.api.experiments.submit", return_value=(row, True)) as submit:
             response = TestClient(app).post("/experiments/run", json={"datasetName": "QA.csv",
-                "customPayload": json.dumps({"pipeline": "v2.26"})},
+                "customPayload": json.dumps({"pipeline": "v2.27"})},
                 headers={"X-Experiment-Trigger-Token": "test-token"})
         self.assertEqual(response.status_code, 202, response.text)
         payload = submit.call_args.args[0]
-        self.assertEqual(payload["pipeline"], "v2.26")
+        self.assertEqual(payload["pipeline"], "v2.27")
         self.assertEqual(payload["settings"], {})
-        self.assertEqual(payload["variant_label"], "v2.26")
+        self.assertEqual(payload["variant_label"], "v2.27")
