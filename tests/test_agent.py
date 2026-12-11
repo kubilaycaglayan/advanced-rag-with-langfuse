@@ -317,6 +317,14 @@ class TrueAccountQueries(unittest.TestCase):
         official = (Point("Gottfried died by accidental drowning in 1965."), 8.0)
         self.assertGreater(_true_scene_rank(reveal), _true_scene_rank(official))
 
+    def test_generalized_reveal_and_official_cues_rank_reveal_first(self):
+        class Point:
+            def __init__(self, summary):
+                self.payload = {"summary": summary}
+        reveal = (Point("The witness says she shoved him during a drunken rage and he died."), 5.0)
+        official = (Point("He reportedly died in a mishap from apparent natural causes."), 8.0)
+        self.assertGreater(_true_scene_rank(reveal), _true_scene_rank(official))
+
 
 class MomentHelpers(unittest.TestCase):
     def test_recognises_a_detail_at_a_moment_question(self):

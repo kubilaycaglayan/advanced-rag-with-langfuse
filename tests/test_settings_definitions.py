@@ -72,15 +72,15 @@ class SettingsDefinitions(unittest.TestCase):
         def moving_defaults(**values):
             return actual(**{'max_turns': 77, 'conditional_scene_search': True, **values})
         with patch('app.pipelines.resolver.AgentSettings', side_effect=moving_defaults):
-            current = resolve('v2.23')
-        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.23')['agent']['max_turns'])
+            current = resolve('v2.24')
+        self.assertEqual(current.agent_settings.max_turns, load_catalog().get('v2.24')['agent']['max_turns'])
         self.assertTrue(current.agent_settings.conditional_scene_search)
         overridden = resolve(overrides={'agent_provider': 'openai', 'agent_reasoning_effort': 'high'})
         self.assertEqual(overridden.agent_settings.reasoning_effort, 'high')
         self.assertEqual(overridden.agent_settings.model, 'gpt-6-luna')
 
     def test_resolver_accepts_experiment_only_speed_overrides(self):
-        resolved = resolve('v2.23', {
+        resolved = resolve('v2.24', {
             'agent_max_turns': 5,
             'agent_straightforward_min_tool_calls': 1,
             'conditional_scene_search': True,
@@ -162,14 +162,14 @@ class SettingsDefinitions(unittest.TestCase):
 
     def test_generated_document_matches_and_override_example_is_explicit(self):
         self.assertEqual(REFERENCE.read_text(), render_reference())
-        other = render_reference('v2.23', overrides={'agent_provider': 'openai'})
+        other = render_reference('v2.24', overrides={'agent_provider': 'openai'})
         self.assertIn('| `model` | `"qwen3.6:35b"` | `"qwen4:35b-a3b"` | `"gpt-6-luna"` |', other)
         self.assertIn('approximately 5,500 tokens', other)
         self.assertIn('approximately 2,250 tokens', other)
         self.assertIn('| `compaction_chars` | `22000` | `22000` | characters |', other)
 
     def test_released_instruction_and_protected_handoff_identity_are_unchanged(self):
-        released = load_catalog().get('v2.23')['agent']
+        released = load_catalog().get('v2.24')['agent']
         self.assertEqual(target_instruction_fingerprint(), released['instruction_fingerprint'])
         self.assertEqual(hashlib.sha256(Path('app/context/agent_final_handoff.py').read_bytes()).hexdigest(),
                          released['conversation_handoff_fingerprint'])

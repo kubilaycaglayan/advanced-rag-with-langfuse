@@ -16,12 +16,12 @@ from tests.test_agent_execution_contract import A, B, ExecutionHarness, call, re
 
 class LatencyOptimizationsItem1(unittest.TestCase):
     def test_v2_23_fingerprints_unchanged(self):
-        released = load_catalog().get("v2.23")["agent"]
+        released = load_catalog().get("v2.24")["agent"]
         self.assertEqual(target_instruction_fingerprint(), released["instruction_fingerprint"])
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.23")
+        self.assertEqual(default_run.version, "v2.24")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -37,8 +37,8 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(s.index_prefill)
         self.assertTrue(s.compact_tool_schemas)
 
-        luna_run = resolve("v2.23", {"agent_provider": "openai"})
-        self.assertEqual(luna_run.version, "v2.23")
+        luna_run = resolve("v2.24", {"agent_provider": "openai"})
+        self.assertEqual(luna_run.version, "v2.24")
         self.assertTrue(luna_run.derived)
         ls = luna_run.agent_settings
         self.assertEqual(ls.provider, "openai")
@@ -51,7 +51,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(ls.compact_tool_schemas)
 
     def test_resolver_accepts_item1_overrides(self):
-        resolved = resolve("v2.23", {
+        resolved = resolve("v2.24", {
             "agent_provider": "ollama",
             "agent_model": "qwen4:35b-a3b",
             "final_turn_warning": True,
@@ -60,7 +60,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(resolved.agent_settings.final_turn_warning)
         self.assertEqual(resolved.agent_settings.budget_handoff_mode, "preserve_cache")
         with self.assertRaises(ValueError):
-            resolve("v2.23", {"budget_handoff_mode": "invalid"})
+            resolve("v2.24", {"budget_handoff_mode": "invalid"})
 
     def test_final_turn_warning_appended_on_last_turn_and_bypasses_min_calls(self):
         settings = AgentSettings(
@@ -220,10 +220,10 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
 
     def test_agent_min_tool_calls_override_resolves_and_validates(self):
-        resolved = resolve("v2.23", {"agent_min_tool_calls": 2})
+        resolved = resolve("v2.24", {"agent_min_tool_calls": 2})
         self.assertEqual(resolved.agent_settings.min_tool_calls, 2)
         with self.assertRaises(ValueError):
-            resolve("v2.23", {"agent_min_tool_calls": -1})
+            resolve("v2.24", {"agent_min_tool_calls": -1})
 
 
     def test_skip_redundant_synthesis_on_clean_abstention_and_well_cited_answer(self):

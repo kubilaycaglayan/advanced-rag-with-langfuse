@@ -29,7 +29,7 @@ _EVENT_WORDS = re.compile(r"\b(died?|death|dead|killed|murder\w*|drown\w*|shot|s
                           r"betray\w*|frame\w*|sabotag\w*|stole|stolen|theft|fraud|collaps\w*|crash\w*|incident)\b", re.I)
 
 
-_REVEAL_CUES = re.compile(r"\b(kill\w*|murder\w*|drown\w*|shot|strangl\w*|stab\w*|poison\w*|held (?:him|her) under|"
+_REVEAL_CUES = re.compile(r"\b(kill\w*|murder\w*|drown\w*|shot|strangl\w*|stab\w*|poison\w*|shov\w*|suffocat\w*|smother\w*|"
                           r"push\w*|confess\w*|admit\w*|reveal\w*|attack\w*|fight\w*|"
                           r"truth|actually|really|responsible|staged|covered up|cover-up|framed|"
                           r"evidence|proved|proves|discovered|exposed|orchestrat\w*|behind it|"
@@ -37,7 +37,7 @@ _REVEAL_CUES = re.compile(r"\b(kill\w*|murder\w*|drown\w*|shot|strangl\w*|stab\w
 
 
 _OFFICIAL_CUES = re.compile(r"\b(accident\w*|officially|believed|supposed\w*|rumou?r\w*|assumed|presumed|allegedly|"
-                            r"fell|falling|slipped|rowing boat)\b", re.I)
+                            r"fell|falling|slipped|mishap|reportedly|apparent\w*|natural causes)\b", re.I)
 
 
 _INVERSE_ROLE = {"daughter": "parent", "son": "parent", "father": "child", "mother": "child",
