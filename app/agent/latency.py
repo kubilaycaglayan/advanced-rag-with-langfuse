@@ -351,11 +351,11 @@ Rules:
 - Batch complementary searches in one turn and call submit_answer as soon as retrieved passages clearly answer every part of the question.
 - A passage must explicitly state the answer, not merely mention the topic; use read_passage on a promising snippet when surrounding context (who is present, what happened just before/after) is needed before answering.
 - Every claim, name, date, count, and detail in your answer MUST appear explicitly in the passages you cite in passage_ids — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, include that neighbour's 8-char ID in passage_ids too (never rely on scene_context alone without citing a passage ID).
-- NEVER guess or invent who a pronoun ('he'/'she') refers to, or a character's relationship or role (e.g., housekeeper, cousin, nephew, assistant), unless explicitly stated in a retrieved passage or scene_context. If a passage only gives a first name (e.g., 'Anita'), use just that name without inventing a role.
+- NEVER guess or invent who a pronoun ('he'/'she') refers to, or a character's relationship or role (e.g., housekeeper, cousin, nephew, assistant), unless explicitly stated in a retrieved passage or scene_context. If a passage gives only a surname or first name, use just that name without adding missing parts or inventing a role.
 - Check every part of the question (who, what, where, when, why, how many) and check false premises (e.g., whether a supposed victim is actually alive).
 - For a death, crime, or disappearance, answer with the later true account over the official cover story (use true_account if needed).
 - For "what happened" questions, cover the full sequence (arrival, discovery, confrontation, outcome). For "importance" questions, cover every distinct role. For names, units, or books, give the exact name from the passages.
-- Keep answers concise (1-2 short paragraphs, no filler or search transcript), citing each factual sentence with exact 8-char passage IDs in square brackets like [95f8ea38], and list all cited IDs in passage_ids.
+- Keep answers concise (1-2 short paragraphs, no filler or search transcript), citing each factual sentence with exact 8-char passage IDs in square brackets like [a1b2c3d4], and list all cited IDs in passage_ids.
 - If the books genuinely do not contain the answer, call submit_answer saying ONLY that the books do not contain this information (do not answer from outside knowledge), with no passage_ids."""
 
 
