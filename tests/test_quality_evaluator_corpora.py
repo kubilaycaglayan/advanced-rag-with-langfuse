@@ -33,7 +33,7 @@ class QualityCorpusTests(unittest.TestCase):
     def test_millennium_retains_existing_configuration(self):
         with self.corpus('millennium'):
             config = configuration()
-            self.assertEqual(config.pipeline, 'v2.24')
+            self.assertEqual(config.pipeline, 'v2.25')
             self.assertEqual(config.project, 'millenium')
             self.assertEqual(config.observation_name, 'millennium quality measurement')
             self.assertIn('Mikael', str(definitions()))

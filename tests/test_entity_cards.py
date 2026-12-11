@@ -447,17 +447,17 @@ def test_index_cache_identity_tracks_artifact_not_scene(scenario,tmp_path,monkey
     from app.answering.cache_identity import answer_cache_identity
     from app.indexing.scenes import scene_collection
     monkeypatch.setenv('EXPERIMENT_DATA_DIR',str(tmp_path))
-    legacy=resolve('v2.24')
+    legacy=resolve('v2.25')
     args=build_args(scenario,tmp_path/'millennium')
     args.update(collection=legacy.index['collection'],corpus_checksum=legacy.corpus_checksum)
     manifest=build(**args)
-    run=resolve('v2.24',{'entity_index':manifest['artifact_id']})
+    run=resolve('v2.25',{'entity_index':manifest['artifact_id']})
     assert run.derived and run.pipeline_id!=legacy.pipeline_id
     assert execution_identity(run)['entity_index']==manifest['artifact_id']
     assert answer_cache_identity('Who?',run,run.index['collection'])!=answer_cache_identity('Who?',legacy,legacy.index['collection'])
     assert scene_collection(run.index['collection'],run.config)==scene_collection(legacy.index['collection'],legacy.config)
     assert selected_cards(run.index['collection'],run.config)['manifest']['artifact_id']==manifest['artifact_id']
-    with pytest.raises(ValueError):resolve('v2.24',{'entity_index':'ec2_'+'0'*64})
+    with pytest.raises(ValueError):resolve('v2.25',{'entity_index':'ec2_'+'0'*64})
 
 
 def test_legacy_snapshots_and_prompt_catalog_unchanged():

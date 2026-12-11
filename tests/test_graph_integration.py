@@ -1,6 +1,6 @@
 """LangGraph integration through real answering/API/cache/experiment boundaries.
 
-The tests select v2.24 explicitly to retain its compatibility contract.
+The tests select v2.25 explicitly to retain its compatibility contract.
 """
 from contextlib import ExitStack, nullcontext
 from copy import deepcopy
@@ -34,7 +34,7 @@ from test_graph_telemetry import Client
 
 
 def candidate():
-    base = resolve('v2.24')
+    base = resolve('v2.25')
     return replace(base, agent_settings=replace(base.agent_settings, min_tool_calls=0, initial_scene_probe=False,
                                                 index_prefill=False, verification_mode='always'))
 
@@ -61,13 +61,13 @@ class GraphIntegration(unittest.TestCase):
         self.assertEqual(result['citations'], ['[E1]'])
         self.assertEqual(''.join(tokens), result['answer'])
         self.assertEqual(statuses, ['thinking', 'answering'])
-        self.assertEqual(result['pipeline_version'], 'v2.24')
+        self.assertEqual(result['pipeline_version'], 'v2.25')
         self.assertEqual(result['pipeline_id'], resolved.pipeline_id)
         self.assertEqual(result['evidence'], '[E1] Ada wrote the report.')
         self.assertEqual(result['agent_stopped'], 'content')
         self.assertEqual(h.state.route, 'done')
-        self.assertEqual(resolve().version, 'v2.24')
-        self.assertEqual(resolve('v2.24').execution_backend, 'langgraph')
+        self.assertEqual(resolve().version, 'v2.25')
+        self.assertEqual(resolve('v2.25').execution_backend, 'langgraph')
 
 
     def test_http_ask_and_stream_output_run_actual_graph(self):
@@ -88,7 +88,7 @@ class GraphIntegration(unittest.TestCase):
                 else:
                     result = response.json()
                 self.assertEqual(result['answer'], 'Ada wrote it [E1].')
-                self.assertEqual(result['pipeline_version'], 'v2.24')
+                self.assertEqual(result['pipeline_version'], 'v2.25')
                 self.assertEqual(result['answer_cache_status'], 'bypassed')
                 self.assertEqual(h.state.route, 'done')
 
@@ -119,7 +119,7 @@ class GraphIntegration(unittest.TestCase):
         self.assertEqual(len(generations), 2)
         for span in generations:
             self.assertEqual(span.attributes['metadata']['execution_backend'], 'langgraph')
-            self.assertEqual(span.attributes['metadata']['pipeline_version'], 'v2.24')
+            self.assertEqual(span.attributes['metadata']['pipeline_version'], 'v2.25')
             self.assertEqual(span.attributes['user_id'], 'browser')
             self.assertLessEqual(root.start, span.start)
             self.assertGreaterEqual(root.end, span.end)
@@ -144,7 +144,7 @@ class GraphIntegration(unittest.TestCase):
         cache = MemoryRedis()
         scope = answer_cache_identity('Q', resolved, resolved.index['collection'])
         with patch.object(answers, '_redis_client', return_value=cache):
-            self.assertTrue(answers.store_approved(scope, {'answer': 'Cached [E1]', 'citations': ['[E1]'], 'pipeline_version': 'v2.24'},
+            self.assertTrue(answers.store_approved(scope, {'answer': 'Cached [E1]', 'citations': ['[E1]'], 'pipeline_version': 'v2.25'},
                                                   trace_id='source', approval_source='correctness', correctness_score=1.0))
             with patch('app.answering.interactive.langfuse_enabled', return_value=True), \
                  patch('app.answering.interactive.langfuse_tracing_required', return_value=False), \
@@ -196,7 +196,7 @@ class GraphIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, self.harness() as h, ExitStack() as stack:
             stack.enter_context(patch.dict('os.environ', {'EXPERIMENT_DATA_DIR': str(Path(directory) / 'millennium')}))
             initialize()
-            enqueue('candidate-test', {'pipeline': 'v2.24', 'cache_mode': 'bypass'}, None)
+            enqueue('candidate-test', {'pipeline': 'v2.25', 'cache_mode': 'bypass'}, None)
             for name, value in [('_client', ExperimentClient()), ('resolve', resolved),
                                 ('_dataset_for', (dataset, datetime(2026, 11, 26, tzinfo=timezone.utc))),
                                 ('load_managed_evaluators', evals), ('build_index', {'collection': resolved.index['collection']}),

@@ -5,8 +5,8 @@
       10,
       900
     ],
-    "payload_sha256": "6fd544180e1bcd68aa8bbafc637f563ee864019a40cc7f1ccfa1bbcfa4ce7721",
-    "payload_bytes": 27256,
+    "payload_sha256": "64ac8d1d2f194927d7b647e1a887bb069c3a696b7db310a90741807999b390b5",
+    "payload_bytes": 27291,
     "compacted_results": 4
   },
   "ollama/none/tools=False": {
@@ -25,8 +25,8 @@
       10,
       180
     ],
-    "payload_sha256": "372fe4c341fdb39b14b289bc64b421904f52a276978af5a4a583d5aa670cfe0a",
-    "payload_bytes": 27539,
+    "payload_sha256": "1329577b716c47589d0c7bb11e2c2d9f28764b088b944c78abde31fd7ff0f05a",
+    "payload_bytes": 27574,
     "compacted_results": 4
   },
   "openai/none/tools=False": {
@@ -45,8 +45,8 @@
       10,
       300
     ],
-    "payload_sha256": "f32f1441186b1d189ea5e01033516c6d38e59da78e2deec8b0f7714e6e31bc2c",
-    "payload_bytes": 27126,
+    "payload_sha256": "d93fa48cafd5d770bfb4addccf6a2c518d48320ad0e7c06061fd92987fa1fdab",
+    "payload_bytes": 27161,
     "compacted_results": 4
   },
   "openai/high/tools=False": {

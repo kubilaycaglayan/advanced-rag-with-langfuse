@@ -28,7 +28,7 @@ def _tool_specs() -> list[dict[str, Any]]:
              {"scene_id": {"type": "string", "description": "8-character scene id"}}, ["scene_id"]),
         spec("scene_moment", "For a question about a detail at one moment (what someone said, wore, noticed or held), write the situation out and let the model choose the scene that shows it; returns that scene's passages. Use it when a search for the question's words finds the right scene but not the detail.",
              {"question": {"type": "string", "description": "the question or the moment (default: the user's question)"}}, []),
-        spec("true_account", "After the books give an official account of a death, a crime or a disappearance, find the true account: searches for the other person doing the event ('Harriet drowned her father') and returns the scene and passages that reveal what really happened. Pass who else was there when you know; otherwise the entity cards suggest them.",
+        spec("true_account", "After the books give an official account of a death, a crime or a disappearance, find the true account: searches for the other person causing or carrying out the event (e.g., 'Person B caused the event to Person A') and returns the scene and passages that reveal what really happened. Pass who else was there when you know; otherwise the entity cards suggest them.",
              {"person": {"type": "string", "description": "the person the event happened to (or the event's subject)"},
               "event": {"type": "string", "description": "the event verb or words from the question (e.g., died, attacked, vanished, injured); derived from the question when omitted"},
               "other_person": {"type": "string", "description": "who else was there or who did it (optional)"}},
