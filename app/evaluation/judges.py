@@ -57,6 +57,20 @@ def _fact_schema(facts: tuple[list[str], list[str]], n_acceptable_answers: int =
             "required": ids + alternative_ids + ["explanation"]}
 
 
+def _validate_fact_quotes(answer: str, verdicts: dict[str, Any]) -> None:
+    """A positive verdict must cite words that actually occur in the answer."""
+    normalized_answer = " ".join(answer.split()).casefold()
+    for fact_id, entry in verdicts.items():
+        verdict = str(entry["verdict"]).lower()
+        if verdict not in FACT_POINTS:
+            raise ValueError(f"{fact_id} has an invalid verdict")
+        if verdict == "missing":
+            continue
+        quote = entry.get("quote")
+        if not isinstance(quote, str) or not quote.strip() or " ".join(quote.split()).casefold() not in normalized_answer:
+            raise ValueError(f"{fact_id} has a positive verdict without an exact quote from the answer")
+
+
 _SCORE_SCHEMA = {"type": "object", "properties": {"score": {"type": ["number", "null"]}, "explanation": {"type": "string"}},
                  "required": ["score", "explanation"]}
 # The free tier serves only requests that carry opencode's own tool list, so the judge
@@ -228,6 +242,7 @@ def _judge(spec: Any, *, question: str, answer: str, expected: str | None = None
                         raise ValueError("judge JSON must have an explanation")
                     alternative_ids = [f"A{n}" for n in range(1, len(acceptable_answer_variants) + 1)]
                     verdicts = {fact_id: data[fact_id] for fact_id in _fact_ids(facts) + alternative_ids}
+                    _validate_fact_quotes(answer, verdicts)
                     return {"score": fact_score(verdicts, len(facts[0]), len(facts[1]), alternative_ids), "explanation": explanation,
                             "verdicts": verdicts, "latency_seconds": round(time.perf_counter() - started, 4),
                             "usage": usage}
