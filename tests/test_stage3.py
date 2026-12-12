@@ -146,7 +146,7 @@ class Stage3Checks(unittest.TestCase):
                     '"explanation":"core answer given","score":0}')
         with patch("app.evaluation.judges.observation", return_value=nullcontext(None)), \
              patch("app.evaluation.judges.requests.post", side_effect=[Response(relabelled), Response(complete)]) as post:
-            result = _judge(ANSWER_CORRECTNESS_V2, question="q", answer="x", expected="r", facts=(["fact"], ["detail"]))
+            result = _judge(ANSWER_CORRECTNESS_V2, question="q", answer="a", expected="r", facts=(["fact"], ["detail"]))
         self.assertEqual(result["score"], 0.9)
         self.assertEqual(post.call_count, 2)
         sent = post.call_args.kwargs["json"]
@@ -223,7 +223,7 @@ class Stage3Checks(unittest.TestCase):
         judged = '{"R1":{"quote":"x","verdict":"present"},"explanation":"core fact"}'
         with patch("app.evaluation.judges._opencode_chat", return_value=judged) as opencode, \
              patch("app.evaluation.judges.observation", return_value=nullcontext(None)):
-            result = _judge(ANSWER_CORRECTNESS_V3, question="q", answer="x", managed_prompt=managed,
+            result = _judge(ANSWER_CORRECTNESS_V3, question="q", answer="a", managed_prompt=managed,
                             facts=(["fact"], []))
         self.assertEqual(result["score"], 1.0)
         self.assertEqual(opencode.call_args.args[1], "opencode/deepseek-v4.1-flash-free")
