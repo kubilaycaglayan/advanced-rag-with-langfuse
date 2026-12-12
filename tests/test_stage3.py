@@ -153,6 +153,23 @@ class Stage3Checks(unittest.TestCase):
         self.assertEqual(sent["format"]["required"], ["R1", "D1", "explanation"])
         self.assertIn("R1. fact", sent["messages"][0]["content"])
 
+    def test_fact_judge_rejects_present_verdict_without_answer_quote(self):
+        class Response:
+            def raise_for_status(self): pass
+            def json(self):
+                return {"message": {"content": json.dumps({
+                    "R1": {"quote": "the fact from the reference", "verdict": "present"},
+                    "explanation": "The answer states the reference fact."
+                })}}
+
+        with patch("app.evaluation.judges.observation", return_value=nullcontext(None)), \
+             patch("app.evaluation.judges.requests.post", return_value=Response()) as post:
+            with self.assertRaisesRegex(RuntimeError, "quote"):
+                _judge(ANSWER_CORRECTNESS_V2, question="What happened?",
+                       answer="I do not know what happened.", expected="the fact from the reference",
+                       facts=(["the fact from the reference"], []))
+        self.assertEqual(post.call_count, 2)
+
     def test_v2_correctness_reports_its_own_score_name_and_verdicts(self):
         judged = {"score": 0.9, "explanation": "ok", "latency_seconds": 0.1,
                   "verdicts": {"R1": {"quote": "x", "verdict": "present"}}}
