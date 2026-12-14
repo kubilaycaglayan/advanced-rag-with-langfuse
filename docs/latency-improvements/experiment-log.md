@@ -223,3 +223,8 @@ The murder-question comparison did not synthesize and is recorded as inconclusiv
 ## 2026-12-14 — Lead 1 item 5a: concise synthesis not adopted
 
 Twin smoke did not synthesize. Medical smoke `8165343fdbe7aef9` → `0d2a1f6e7756ccc9`: answer latency 12.34s → 12.14s; synthesis tokens 219 → 101, but prompt processing increased. Correctness 1.0; support 1.0 → 0.5. Both answers contain the same unsupported rehabilitation duration; do not claim the score change proves a newly introduced error. Benefit remains inconclusive and grounding concern unresolved. Not adopted; no five-question expansion. Source archived in `results/lead1-item5a-rejected.patch`; 54 code checks passed.
+
+
+## 2026-12-14 — Lead 1 item 5b: focused evidence rejected after expansion
+
+Medical smoke `231329528d60f74e` → `587d61d2fed9f37e`: 12.37s → 9.39s, correctness/support 1.0. Five-question expansion `7384617b240d1eea` → `4fea0cb21882e45d`: mean 15.632s → 18.526s (18.5% slower). Targeted nickname and medical rewrites improve, but broader cases add time and include manually verified answer problems not reflected by their numerical scores. Those cases did not use the evidence-focus branch, so do not claim their degradation is causally isolated to that branch; the overall test still does not justify adoption. Source archived in `results/lead1-item5b-rejected.patch`; 55 code checks passed. No full dataset run for this individual candidate.

@@ -1,0 +1,1237 @@
+{
+  "label": "lead1-item5b-five",
+  "control_execution": "09791a7a-87e6-4371-9464-20042bf4beba",
+  "candidate_execution": "2cd15b4e-326a-4663-ae82-d6221b159770",
+  "control_run": "7384617b240d1eea",
+  "candidate_run": "4fea0cb21882e45d",
+  "snapshot_matches": true,
+  "evaluator_matches": true,
+  "mean_control_latency": 15.632000000000001,
+  "mean_candidate_latency": 18.526,
+  "individual_correctness_pass": true,
+  "mean_correctness_pass": true,
+  "items": [
+    {
+      "question": "According to Cecilia, what event changed Harriet greatly?",
+      "item_id": "a65a73f6-d521-5670-acee-7269c2799314",
+      "control_latency": 17.91,
+      "candidate_latency": 34.6,
+      "control_correctness": 1.0,
+      "historical_correctness": 0.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 1.0,
+      "control_calls": 3,
+      "candidate_calls": 7,
+      "control_synth": 0,
+      "candidate_synth": 1,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "According to Cecilia, Harriet changed greatly when her father drowned. Cecilia explains that after the drowning \"she changed... She could no longer pretend that everything was OK.\" Before that, Harriet had been extremely gifted and precocious but on the whole a rather ordinary teenager; afterwards, although still brilliant and getting top marks, \"it seemed as if she didn't have any soul.\" The drowning happened in the most prosaic way: Gottfried fell out of a rowing boat right below his cabin, with his trousers open and an extremely high alcohol content in his blood \u2014 and it was Martin who found him. [E1][E2]",
+      "candidate_answer": "## Answer\n\nBased on the provided passages, I cannot identify a specific event that Cecilia described as having changed Harriet greatly. The passages contain several conversations between Blomkvist and Cecilia in which Harriet is discussed \u2014 including Cecilia's anger about the renewed search for Harriet [E1] and Blomkvist's professional questioning of her about Harriet [E2] \u2014 but none of the passages include a statement from Cecilia identifying a particular event that changed Harriet.\n\nThe passages do reveal that Cecilia was \"obviously affected by her past\" and was an introverted person who lived alone, had no sex life, and had difficulty getting close to people [E3], but this describes Cecilia herself, not Harriet.\n\n**The provided passages do not answer this question.**",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer does not directly state that the death of Harriet's father changed her, but it suggests that the father's drowning may have troubled or affected her, which is materially equivalent to the required fact.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.7308,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "A1": "present",
+              "D1": "missing",
+              "D2": "missing",
+              "R1": "missing"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer explicitly abstains from making any factual claims about what event changed Harriet greatly, stating that the provided passages do not answer the question. Since the answer does not assert any factual claims, the score is not applicable as per the rubric instructions.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 2.3644,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 1.0
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "According to Cecilia, what event changed Harriet greatly?"
+          },
+          "error": null,
+          "result_ids": [
+            "463aac10",
+            "824fb7b6",
+            "408f452c",
+            "e629b9c3",
+            "fb548136",
+            "13167e0a"
+          ],
+          "scene_id": "46930279",
+          "seconds": 2.75,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "According to Cecilia, what event changed Harriet greatly?"
+          },
+          "error": null,
+          "result_ids": [
+            "540ae6b1",
+            "51fee641",
+            "0bad674b",
+            "42c48c1b"
+          ],
+          "seconds": 0.34,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "k": 10,
+            "people": [
+              "Cecilia Vanger",
+              "Harriet Vanger"
+            ],
+            "query": "Cecilia what event changed Harriet greatly"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.33,
+          "tool": "search_scenes"
+        },
+        {
+          "arguments": {
+            "k": 10,
+            "query": "changed Harriet greatly"
+          },
+          "error": null,
+          "result_ids": [
+            "9662d79b",
+            "e9478388",
+            "23879b63",
+            "0d4468bc",
+            "b2a2df91",
+            "c27eadd9",
+            "540ae6b1",
+            "408f452c",
+            "7e474b92",
+            "caceddf5"
+          ],
+          "seconds": 0.01,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "after": 3,
+            "before": 2,
+            "id": "70598501"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "According to Cecilia, Harriet changed greatly when her father drowned. Cecilia explains that after the drowning \"she changed... She could no longer pretend that everything was OK.\" Before that, Harriet had been extremely gifted and precocious but on the whole a rather ordinary teenager; afterwards, although still brilliant and getting top marks, \"it seemed as if she didn't have any soul.\" The drowning happened in the most prosaic way: Gottfried fell out of a rowing boat right below his cabin, with his trousers open and an extremely high alcohol content in his blood \u2014 and it was Martin who found him. [70598501][527463f4]",
+            "passage_ids": [
+              "70598501",
+              "527463f4"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "According to Cecilia, what event changed Harriet greatly?"
+          },
+          "error": null,
+          "result_ids": [
+            "463aac10",
+            "824fb7b6",
+            "408f452c",
+            "e629b9c3",
+            "fb548136",
+            "13167e0a"
+          ],
+          "scene_id": "46930279",
+          "seconds": 2.68,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "According to Cecilia, what event changed Harriet greatly?"
+          },
+          "error": null,
+          "result_ids": [
+            "540ae6b1",
+            "51fee641",
+            "0bad674b",
+            "42c48c1b"
+          ],
+          "seconds": 0.45,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Cecilia said event changed Harriet greatly"
+          },
+          "error": null,
+          "result_ids": [
+            "ea0b9c3c",
+            "42c48c1b",
+            "540ae6b1",
+            "0bad674b",
+            "032787f9"
+          ],
+          "seconds": 0.4,
+          "tool": "semantic_search"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Cecilia changed Harriet greatly"
+          },
+          "error": null,
+          "result_ids": [
+            "408f452c",
+            "51fee641",
+            "ea0b9c3c",
+            "9662d79b",
+            "55cea62c"
+          ],
+          "seconds": 0.01,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Cecilia Vanger talking about Harriet changed after event"
+          },
+          "error": null,
+          "result_ids": [
+            "408f452c",
+            "42c48c1b",
+            "0bad674b",
+            "ea00dac9",
+            "766f542a"
+          ],
+          "seconds": 0.4,
+          "tool": "semantic_search"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Cecilia Harriet changed after"
+          },
+          "error": null,
+          "result_ids": [
+            "408f452c",
+            "a38e75de",
+            "51fee641",
+            "ea0b9c3c",
+            "499b4028"
+          ],
+          "seconds": 0.01,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "query": "Cecilia Harriet changed after"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "progress nudge"
+        },
+        {
+          "arguments": {
+            "after": 10,
+            "before": 5,
+            "id": "ea00dac9"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "after": 10,
+            "before": 5,
+            "id": "42c48c1b"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.06,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "after": 15,
+            "before": 0,
+            "id": "be76d2f4"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "42c48c1b",
+            "766f542a",
+            "fb548136"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ]
+    },
+    {
+      "question": "what happened to martin vanger? who killed him?",
+      "item_id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+      "control_latency": 23.67,
+      "candidate_latency": 31.45,
+      "control_correctness": 0.975,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 0.5,
+      "candidate_support": 0.5,
+      "control_calls": 4,
+      "candidate_calls": 5,
+      "control_synth": 0,
+      "candidate_synth": 0,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "Martin Vanger was killed in a car crash that the authorities reported as an accident. The night before, he confronted Blomkvist at the house on Helge's island, grabbing him by the hair, threatening him with a knife, and confessing that he was a serial killer who murdered women for pleasure\u2014including his own sister Harriet, whom he wanted to kill because she was planning to tell Henrik about him. Martin then put a leather strap around Blomkvist's neck like a noose, hoisted him to stand on tiptoes, and stripped him, intending to leave him to hang and to dispose of Salander that night. [E1] [E2] [E3] [E4] [E5] [E6]\n\nHowever, Martin himself died that same night. The next morning, Blomkvist heard on the radio that the industrialist had \"inexplicably and at high speed crossed to the wrong side of the E4, travelling south,\" alone in his car\u2014reported as a traffic accident. [E7] The books never reveal who actually caused the crash; the passages only present it as an unexplained death, so no killer is identified. [E7]",
+      "candidate_answer": "Martin Vanger was the CEO of the Vanger Corporation and a secret serial killer who had kidnapped, raped, and murdered women for decades, keeping a \"chamber of horrors\" room in his basement. He was also the brother of Harriet Vanger, whom he had abused and who had disappeared in 1966 [E1] [E2].\n\nOn the night of Friday, July 11, Blomkvist went to Martin's house and was confronted by Martin, who chained and shackled Blomkvist, noosed a leather strap around his neck, and prepared to kill him [E3] [E4]. Lisbeth Salander burst in and beat Martin repeatedly with a golf club, striking his collarbone, ribs, hip, and shoulder blades, then kicked the pistol away and freed Blomkvist  [E5]. Martin fled in his car, and Salander chased him on a motorcycle onto the E4 . The official account reported that Martin Vanger died in a traffic accident \u2014 that he had \"inexplicably and at high speed crossed to the wrong side of the E4, travelling south,\" alone in his car [E6] [E1]. In truth, Salander was the one who brought him down: she had beaten him into retreat during the confrontation and pursued him to his death on the highway  .",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer provides a detailed account of Martin Vanger's death, including the car crash into a truck while fleeing, and clarifies that no one directly killed him, with Salander being the one who brought him down. The supporting details about Salander pursuing him and the car burning are also present.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 9.3788,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "present",
+              "D2": "present",
+              "R1": "present",
+              "R2": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer contains factual claims about Martin Vanger's death and his role as a serial killer. The claim that he was a serial killer is supported by [E2], which mentions his crimes. The claim that he died in a traffic accident is supported by [E6], which describes the official account. However, the claim that Lisbeth Salander killed him is not supported by any evidence, as the evidence does not explicitly state that she caused his death. The answer also includes unsupported details about the confrontation with Blomkvist, which are not directly supported by the cited evidence. Therefore, the support is mixed, resulting in a score of 0.5.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 5.2103,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 0.5
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "1c3a48ac",
+            "8a69a2ab",
+            "faa3c0ec",
+            "537ae71e",
+            "978d7d1b",
+            "2c286127"
+          ],
+          "scene_id": "98c593a7",
+          "seconds": 0.29,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "489ccec5",
+            "e8bd1dc3",
+            "f0f4e0b7",
+            "87a3f429",
+            "72c4aa39",
+            "e4243236",
+            "859d1aa1",
+            "030922c0"
+          ],
+          "seconds": 0.0,
+          "tool": "sequence pre-check"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "4b498b82",
+            "03e1b388",
+            "cc1448b8"
+          ],
+          "seconds": 0.0,
+          "tool": "premise probe"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "d589b294",
+            "ed03e422",
+            "1237c065",
+            "214d23e5"
+          ],
+          "seconds": 0.45,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "d589b294"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "2c286127"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "scene_id": "5c462cdc"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.1,
+          "tool": "read_scene"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 1,
+            "id": "2c286127"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Martin Vanger was killed in a car crash that the authorities reported as an accident. The night before, he confronted Blomkvist at the house on Helge's island, grabbing him by the hair, threatening him with a knife, and confessing that he was a serial killer who murdered women for pleasure\u2014including his own sister Harriet, whom he wanted to kill because she was planning to tell Henrik about him. Martin then put a leather strap around Blomkvist's neck like a noose, hoisted him to stand on tiptoes, and stripped him, intending to leave him to hang and to dispose of Salander that night. [800a828f] [d589b294] [1a9c36b7] [168a75d0] [5d842d6a] [8e44947f]\n\nHowever, Martin himself died that same night. The next morning, Blomkvist heard on the radio that the industrialist had \"inexplicably and at high speed crossed to the wrong side of the E4, travelling south,\" alone in his car\u2014reported as a traffic accident. [2c286127] The books never reveal who actually caused the crash; the passages only present it as an unexplained death, so no killer is identified. [2c286127]",
+            "passage_ids": [
+              "800a828f",
+              "d589b294",
+              "1a9c36b7",
+              "168a75d0",
+              "5d842d6a",
+              "8e44947f",
+              "2c286127"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "1c3a48ac",
+            "8a69a2ab",
+            "faa3c0ec",
+            "537ae71e",
+            "978d7d1b",
+            "2c286127"
+          ],
+          "scene_id": "98c593a7",
+          "seconds": 0.26,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "489ccec5",
+            "e8bd1dc3",
+            "f0f4e0b7",
+            "87a3f429",
+            "72c4aa39",
+            "e4243236",
+            "859d1aa1",
+            "030922c0"
+          ],
+          "seconds": 0.0,
+          "tool": "sequence pre-check"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "4b498b82",
+            "03e1b388",
+            "cc1448b8"
+          ],
+          "seconds": 0.0,
+          "tool": "premise probe"
+        },
+        {
+          "arguments": {
+            "question": "what happened to martin vanger? who killed him?"
+          },
+          "error": null,
+          "result_ids": [
+            "d589b294",
+            "ed03e422",
+            "1237c065",
+            "214d23e5"
+          ],
+          "seconds": 0.36,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "2c286127"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "1c3a48ac"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.06,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "event": "death",
+            "person": "Martin Vanger"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.7,
+          "tool": "true_account"
+        },
+        {
+          "arguments": {
+            "query": "Martin Vanger killed murdered"
+          },
+          "error": null,
+          "result_ids": [
+            "d589b294",
+            "ed03e422",
+            "75484ba6",
+            "e3b013a6",
+            "6ac70f83"
+          ],
+          "seconds": 0.01,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "after": 6,
+            "before": 2,
+            "id": "d589b294"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "after": 4,
+            "before": 1,
+            "id": "ed03e422"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "people": [
+              "Martin Vanger",
+              "Lisbeth Salander"
+            ],
+            "query": "Salander shoots Martin Vanger brickworks confrontation"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.35,
+          "tool": "search_scenes"
+        },
+        {
+          "arguments": {
+            "query": "Martin Vanger shot dead Salander"
+          },
+          "error": null,
+          "result_ids": [
+            "98913263",
+            "a0b61ee6",
+            "7e04797b",
+            "c63f9b66",
+            "a43303b4"
+          ],
+          "seconds": 0.02,
+          "tool": "keyword_search"
+        }
+      ]
+    },
+    {
+      "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?",
+      "item_id": "a1915174-dbfd-530b-87d5-cc9795361340",
+      "control_latency": 15.05,
+      "candidate_latency": 9.32,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 1.0,
+      "control_calls": 3,
+      "candidate_calls": 3,
+      "control_synth": 1,
+      "candidate_synth": 1,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "## The Nickname: \"Kalle Blomkvist\"\n\nThe media nickname given to Mikael Blomkvist that he intensely dislikes is **\"Kalle Blomkvist.\"**\n\nThe origin of this nickname traces back to a newspaper headline \u2014 \"Kalle Blomkvist solves the case\" \u2014 written by an older female columnist at a rival evening paper. The story was \"tongue-in-cheek\" and drew references to the young detective character in Astrid Lindgren's children's books [E1][E2]. From that moment on, his peers began using the nickname \"Kalle Blomkvist\" for him, and it was employed \"with taunting provocation, not unfriendly but not really friendly either\" [E1].\n\nBlomkvist **detested** the nickname. Despite his genuine respect for and love of Astrid Lindgren's books, he cringed whenever the name was used in his hearing [E1]. It took him several years and \"far weightier journalistic successes\" before the nickname began to fade [E1]. When the nickname comes up during Lisbeth Salander's background report on him, Frode acknowledges it by saying, \"He hates the nickname, which is understandable\" [E3].",
+      "candidate_answer": "Based on the evidence provided, the media nickname given to Mikael Blomkvist that he intensely dislikes is **\"Kalle Blomkvist.\"** This nickname was bestowed upon him by his peers and was employed with \"taunting provocation.\" Despite his respect for Astrid Lindgren, whose books he loved, he detested the moniker and would cringe whenever he heard it used [E1].",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer directly states that the nickname is 'Kalle Blomkvist' (R1), confirms it refers to Astrid Lindgren's boy detective (D1), and states that it was given to him by his peers (D2).",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.6613,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "present",
+              "D2": "present",
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer's factual claims are fully supported by the evidence. The nickname 'Kalle Blomkvist' is explicitly mentioned as the media nickname that Mikael Blomkvist intensely dislikes. The evidence also supports that the nickname was given by his peers, used with taunting provocation, and that he detested it and cringed when it was used. All claims in the answer are directly entailed by the evidence provided.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 3.1395,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 1.0
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "85c664b0",
+            "2aac45fb",
+            "5efa7afa",
+            "8440b42b",
+            "003b82fb",
+            "81326f31"
+          ],
+          "scene_id": "5f857c5d",
+          "seconds": 0.3,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "a5d25ca8",
+            "a0551c1d",
+            "5b99575c",
+            "60193867"
+          ],
+          "seconds": 0.37,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 1,
+            "id": "a0551c1d"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Mikael Blomkvist was given the media nickname \"Kalle Blomkvist,\" after the protagonist of Astrid Lindgren's children's books. He intensely detested it, even though he respected and loved Lindgren's work. The nickname stuck after his peers began using it with taunting provocation following his breakthrough story about the Bear Gang, and it took him several years and significant journalistic successes before it began to fade. He still cringed whenever he heard it used.",
+            "passage_ids": [
+              "a0551c1d",
+              "ccb84143"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "a0551c1d",
+            "ccb84143",
+            "81326f31"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "85c664b0",
+            "2aac45fb",
+            "5efa7afa",
+            "8440b42b",
+            "003b82fb",
+            "81326f31"
+          ],
+          "scene_id": "5f857c5d",
+          "seconds": 0.27,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "a5d25ca8",
+            "a0551c1d",
+            "5b99575c",
+            "60193867"
+          ],
+          "seconds": 0.33,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 1,
+            "id": "a0551c1d"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Mikael Blomkvist was given the nickname \"Kalle Blomkvist\" by his peers, after the name of Astrid Lindgren's famous child detective character. Despite his love of Lindgren's books, he intensely detested the nickname and cringed whenever he heard it used.",
+            "passage_ids": [
+              "a0551c1d"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 1
+          },
+          "error": null,
+          "result_ids": [
+            "a0551c1d"
+          ],
+          "seconds": 0.0,
+          "tool": "focused synthesis evidence"
+        },
+        {
+          "arguments": {
+            "rows": 1
+          },
+          "error": null,
+          "result_ids": [
+            "a0551c1d"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ]
+    },
+    {
+      "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?",
+      "item_id": "e6604c3c-f0f8-59a9-aaa5-08af5cfc4c32",
+      "control_latency": 10.97,
+      "candidate_latency": 7.77,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 1.0,
+      "control_calls": 3,
+      "candidate_calls": 3,
+      "control_synth": 1,
+      "candidate_synth": 1,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "## Holger Palmgren's Medical Condition\n\nThe passages describe two related medical events in Palmgren's history:\n\n1. **A stroke** \u2014 Three months before the court hearing depicted in Chapter 9 of *The Girl with the Dragon Tattoo*, Palmgren \"had had a stroke,\" which led to his replacement as Lisbeth's guardian by Nils Erik Bjurman [E1].\n\n2. **A severe cerebral haemorrhage** \u2014 Later, Lisbeth broke into Palmgren's apartment and found him lying on the floor, conscious but unable to speak or move. She called an ambulance and brought him to S\u00f6der Hospital, where a doctor explained that he was \"in critical condition following a severe cerebral haemorrhage\" and was not expected to regain consciousness [E2].\n\nAs a result of this cerebral haemorrhage, Palmgren spent more than two years in the Ersta rehabilitation home and required special transport and a personal assistant/trainer for outings [E3].",
+      "candidate_answer": "Based on the evidence provided, Holger Palmgren suffered a **stroke** three months prior to the events described, which left him hospitalized and necessitated his replacement as Lisbeth Salander's guardian by Nils Erik Bjurman [E1].",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer confirms that Holger Palmgren had a stroke, which aligns with the required fact and supporting detail.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 2.9394,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "present",
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer claims that Holger Palmgren suffered a stroke, which left him hospitalized and necessitated his replacement as Lisbeth Salander's guardian. The evidence [E1] directly supports this claim by stating that 'three months ago Palmgren had had a stroke, and Nils Erik Bjurman had inherited her in accordance with some bureaucratic pecking order.' The evidence also mentions that Palmgren was hospitalized as a result of the stroke. Therefore, all factual claims in the answer are appropriately supported by the cited evidence.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 3.4626,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 1.0
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1569fd60",
+            "bca1c957",
+            "2de3ded6",
+            "dfc4b0df",
+            "98e4798b",
+            "06da1e44"
+          ],
+          "scene_id": "52c7cb3a",
+          "seconds": 0.31,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1a111360",
+            "2db890c7",
+            "02b6ed87",
+            "f9903c65"
+          ],
+          "seconds": 0.42,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "02b6ed87"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.06,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Holger Palmgren, Lisbeth Salander's former guardian, suffered a stroke. The stroke left him hospitalized and unable to continue as her guardian, resulting in Nils Erik Bjurman being assigned as her new guardian in his place.",
+            "passage_ids": [
+              "02b6ed87"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "02b6ed87",
+            "06da1e44",
+            "1a111360"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1569fd60",
+            "bca1c957",
+            "2de3ded6",
+            "dfc4b0df",
+            "98e4798b",
+            "06da1e44"
+          ],
+          "scene_id": "52c7cb3a",
+          "seconds": 0.26,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1a111360",
+            "2db890c7",
+            "02b6ed87",
+            "f9903c65"
+          ],
+          "seconds": 0.35,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "02b6ed87"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Holger Palmgren, Lisbeth Salander's former guardian, suffered a stroke. The stroke left him hospitalized and unable to continue as her guardian, resulting in Nils Erik Bjurman being assigned as her new guardian in his place.",
+            "passage_ids": [
+              "02b6ed87"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 1
+          },
+          "error": null,
+          "result_ids": [
+            "02b6ed87"
+          ],
+          "seconds": 0.0,
+          "tool": "focused synthesis evidence"
+        },
+        {
+          "arguments": {
+            "rows": 1
+          },
+          "error": null,
+          "result_ids": [
+            "02b6ed87"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ]
+    },
+    {
+      "question": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?",
+      "item_id": "8becb9a1-f9bc-5dae-8068-628617294f1e",
+      "control_latency": 10.56,
+      "candidate_latency": 9.49,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 0.5,
+      "candidate_support": 0.5,
+      "control_calls": 3,
+      "candidate_calls": 3,
+      "control_synth": 0,
+      "candidate_synth": 0,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "According to legend, Amazon women had their right breast removed in order to facilitate the drawing of a bow. The Greek word \"Amazon\" literally means \"without breast,\" and it is said that the female's right breast was removed either in early childhood or with a red-hot iron after she became an adult. The Greek physicians Hippocrates and Galen are said to have agreed that this operation would enhance the ability to use weapons, though the text notes it is doubtful whether such operations were actually performed. [E1]\n\nAs for where they lived, the historian Diodorus from Sicily (second century BC) describes the Amazons as living in Libya, which at that time was a name used for all of north Africa west of Egypt. [E2]",
+      "candidate_answer": "According to legend, Amazon women had their right breast removed in order to facilitate the drawing of a bow \u2014 the removal was said to be performed either in early childhood or with a red-hot iron after adulthood. The Greek physicians Hippocrates and Galen are said to have agreed that this operation would enhance the ability to use weapons, though the text notes it is doubtful whether such operations were actually performed. [E1]\n\nAs for where they lived, the historian Diodorus from Sicily (second century BC) describes the Amazons as living in Libya, which at that time was a name used for all of north Africa west of Egypt. [E2]",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer provides a direct statement about the legend of the right breast removal for drawing a bow, which matches R1. For R2, the answer only mentions Libya and does not mention Anatolia, making it partial. D1 is supported by the statement that the text doubts the actual practice. D2 is not addressed in the answer. A1 is present as it directly states the legend about the right breast removal.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 8.5118,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "A1": "present",
+              "D1": "present",
+              "D2": "missing",
+              "R1": "present",
+              "R2": "partial"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer makes factual claims about the reasons for the alleged breast removal (to facilitate drawing a bow, agreement by Hippocrates and Galen) and the location (Libya as described by Diodorus). The evidence (E1 and E2) supports some of these claims, such as the reason for the removal and Diodorus's description of their location. However, the evidence does not fully support the claim about Hippocrates and Galen agreeing on the operation's benefits, as the text notes it is doubtful whether such operations were performed. Additionally, the evidence does not confirm the exact location beyond Diodorus's description, which is considered unreliable by other historians. Thus, the support is mixed and incomplete.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.9183,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 0.5
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?"
+          },
+          "error": null,
+          "result_ids": [
+            "916b2283",
+            "6a4845d1"
+          ],
+          "scene_id": "3c681135",
+          "seconds": 0.34,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?"
+          },
+          "error": null,
+          "result_ids": [
+            "63c80ce9",
+            "12088d8a",
+            "e479e10d"
+          ],
+          "seconds": 0.38,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "6a4845d1"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "12088d8a"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "5dfb455c"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.06,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "According to legend, Amazon women had their right breast removed in order to facilitate the drawing of a bow. The Greek word \"Amazon\" literally means \"without breast,\" and it is said that the female's right breast was removed either in early childhood or with a red-hot iron after she became an adult. The Greek physicians Hippocrates and Galen are said to have agreed that this operation would enhance the ability to use weapons, though the text notes it is doubtful whether such operations were actually performed. [6a4845d1]\n\nAs for where they lived, the historian Diodorus from Sicily (second century BC) describes the Amazons as living in Libya, which at that time was a name used for all of north Africa west of Egypt. [12088d8a]",
+            "passage_ids": [
+              "6a4845d1",
+              "12088d8a"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?"
+          },
+          "error": null,
+          "result_ids": [
+            "916b2283",
+            "6a4845d1"
+          ],
+          "scene_id": "3c681135",
+          "seconds": 0.27,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?"
+          },
+          "error": null,
+          "result_ids": [
+            "63c80ce9",
+            "12088d8a",
+            "e479e10d"
+          ],
+          "seconds": 0.35,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "6a4845d1"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "12088d8a"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "id": "5dfb455c"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.07,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "According to legend, Amazon women had their right breast removed in order to facilitate the drawing of a bow \u2014 the removal was said to be performed either in early childhood or with a red-hot iron after adulthood. The Greek physicians Hippocrates and Galen are said to have agreed that this operation would enhance the ability to use weapons, though the text notes it is doubtful whether such operations were actually performed. [6a4845d1]\n\nAs for where they lived, the historian Diodorus from Sicily (second century BC) describes the Amazons as living in Libya, which at that time was a name used for all of north Africa west of Egypt. [12088d8a]",
+            "passage_ids": [
+              "6a4845d1",
+              "12088d8a"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ]
+    }
+  ]
+}

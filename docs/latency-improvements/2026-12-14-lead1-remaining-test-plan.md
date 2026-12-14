@@ -71,7 +71,7 @@ Question examples identify existing test data only. They are not pipeline prompt
 | 2. Justified abstentions | Adopted — five-question test passed; 1.5% mean improvement | `2026-12-14-lead1-controlled-experiment-log.md` | Yes: `skip_prefilled_abstention_synthesis=true` |
 | 3. Citation-only repair | Not adopted — smoke slower and repair rejected; no expansion | `results/lead1-item3-smoke.json`; archived implementation patch | No |
 | 4. Preserve factual content during repair | Not adopted — medical smoke added unsupported details; no expansion | `results/lead1-item4-medical.json`; archived implementation patch | No |
-| 5. Necessary rewrite cost | Prepared; not started | Pending per-call cost breakdown | Only if successful |
+| 5. Necessary rewrite cost | Neither adopted: 5a inconclusive; 5b failed five-question expansion | `2026-12-14-lead1-controlled-experiment-log.md` | No |
 
 For every attempt, record: the hypothesis, code/config identity, baseline identity, selected item IDs and dataset versions, run/execution IDs, latency, correctness, citation support, answer/citation review, model calls, synthesis calls, prompt and generation costs, relevant tool use, pass/fail/inconclusive decision and reason. Keep both successful and failed attempts in the experiment log. Preserve the existing recorded scores even when a judge explanation appears questionable; document manual review separately.
 

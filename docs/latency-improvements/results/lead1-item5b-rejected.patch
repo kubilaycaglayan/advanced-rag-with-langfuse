@@ -1,0 +1,184 @@
+diff --git a/app/agent/state.py b/app/agent/state.py
+index 4fe0e06..705eaff 100644
+--- a/app/agent/state.py
++++ b/app/agent/state.py
+@@ -31,6 +31,7 @@ class AgentState(EvidenceState):
+     rejected_answers: set[str] = field(default_factory=set)
+     premise_evidence: list[str] = field(default_factory=list)
+     search_history: list[tuple[str, set[str]]] = field(default_factory=list)
++    synthesis_focus_ids: list[str] | None = None
+ 
+ 
+ Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]
+diff --git a/app/agent/submission.py b/app/agent/submission.py
+index 357cebb..3a31bfd 100644
+--- a/app/agent/submission.py
++++ b/app/agent/submission.py
+@@ -5,6 +5,7 @@ from app.agent.prompts import _SYNTHESIS_SYSTEM
+ from app.agent.latency import should_skip_abstention_synthesis
+ from app.agent.latency import should_skip_coverage_rewrite
+ from app.agent.state import AgentState
++from app.agent.synthesis_repairs import record_synthesis_focus, synthesis_rows_for
+ from app.agent.tools.coverage import _WHAT_HAPPENED
+ from app.agent.tools.coverage import _coverage_hint
+ from app.agent.tools.coverage import _covered_stages
+@@ -123,6 +124,9 @@ def _looks_like_abstention(answer: str) -> bool:
+ 
+ 
+ def _synthesis_rows(state: AgentState, limit: int = 10) -> list[dict[str, Any]]:
++    selected = synthesis_rows_for(state)
++    if selected is not None:
++        return selected
+     rows = [state.evidence[short] for short in state.order if short in state.evidence]
+     focused = [state.evidence[short] for short in state.focus if short in state.evidence]
+     if len(rows) <= limit:
+@@ -204,6 +208,7 @@ def _synthesize(state: AgentState) -> tuple[str, list[str]] | None:
+ def prepare_final_answer(state: AgentState, answer: str, ids: list[str], *, stopped: str,
+             raw_answer: str | None = None) -> dict[str, Any]:
+     """Answer from the loop, but never abstain while holding evidence that states the answer."""
++    record_synthesis_focus(state, answer, ids)
+     if _WHAT_HAPPENED.search(state.question) and state.evidence:
+         # The answer may look like it covers the sequence while stopping at the discovery. Add the later scenes'
+         # passages, then rewrite when the answer is missing the confrontation or most of the sequence.
+diff --git a/app/pipelines/resolver.py b/app/pipelines/resolver.py
+index 5fbe047..874323c 100644
+--- a/app/pipelines/resolver.py
++++ b/app/pipelines/resolver.py
+@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "entity_index"})
++                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "focus_synthesis_evidence", "entity_index"})
+     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
+         allowed.add("agent_reasoning_effort")
+     unknown = set(overrides) - allowed
+@@ -121,7 +121,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis"}
++                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "focus_synthesis_evidence"}
+     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
+     values.update(config_overrides)
+     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
+@@ -204,6 +204,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+         validate_agent_value("skip_prefilled_abstention_synthesis", overrides["skip_prefilled_abstention_synthesis"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                           "skip_prefilled_abstention_synthesis": overrides["skip_prefilled_abstention_synthesis"]})
++    if "focus_synthesis_evidence" in overrides:
++        validate_agent_value("focus_synthesis_evidence", overrides["focus_synthesis_evidence"])
++        agent_settings = AgentSettings(**{**agent_settings.__dict__,
++                                          "focus_synthesis_evidence": overrides["focus_synthesis_evidence"]})
+     if "first_pass_citations" in overrides:
+         validate_agent_value("first_pass_citations", overrides["first_pass_citations"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+diff --git a/app/settings_definitions.py b/app/settings_definitions.py
+index ef92d7b..37e1ef1 100644
+--- a/app/settings_definitions.py
++++ b/app/settings_definitions.py
+@@ -77,6 +77,7 @@ class AgentSettings:
+     compact_tool_schemas: bool = setting(False, 'boolean', 'Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity.', 'app/agent/latency.py')
+ 
+     skip_prefilled_abstention_synthesis: bool = setting(False, 'boolean', 'Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms.', 'app/agent/latency.py')
++    focus_synthesis_evidence: bool = setting(False, 'boolean', 'Use the submitted evidence IDs for citation-triggered synthesis; retain full evidence for abstentions, missing IDs and sequence repairs.', 'app/agent/synthesis_repairs.py')
+     first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
+ 
+     def __post_init__(self) -> None:
+diff --git a/docs/langgraph-pipeline-settings.md b/docs/langgraph-pipeline-settings.md
+index 61eac3c..f766ce4 100644
+--- a/docs/langgraph-pipeline-settings.md
++++ b/docs/langgraph-pipeline-settings.md
+@@ -37,6 +37,7 @@ Effective example: pipeline `v2.27`, explicit overrides `{}`. This table describ
+ | `index_prefill` | `false` | `true` | `true` | boolean | Pre-retrieve top BM25, dense semantic, and question-matched entity-card leads in prepare_question before Turn 1 to eliminate exploratory LLM turns. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `compact_tool_schemas` | `false` | `true` | `true` | boolean | Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `skip_prefilled_abstention_synthesis` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms. | [app/agent/latency.py](../app/agent/latency.py) |
++| `focus_synthesis_evidence` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Use the submitted evidence IDs for citation-triggered synthesis; retain full evidence for abstentions, missing IDs and sequence repairs. | [app/agent/synthesis_repairs.py](../app/agent/synthesis_repairs.py) |
+ | `first_pass_citations` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require sentence-level citations in the first answer to avoid a separate synthesis repair. | [app/agent/latency.py](../app/agent/latency.py) |
+ 
+ ## Embedded runtime limits
+diff --git a/app/agent/synthesis_repairs.py b/app/agent/synthesis_repairs.py
+new file mode 100644
+index 0000000..2cb5d22
+--- /dev/null
++++ b/app/agent/synthesis_repairs.py
+@@ -0,0 +1,29 @@
++"""Optional evidence selection for citation-triggered synthesis."""
++from __future__ import annotations
++
++import re
++from typing import Any
++
++
++def record_synthesis_focus(state: Any, answer: str, ids: list[str]) -> None:
++    if not getattr(state.settings, "focus_synthesis_evidence", False):
++        return
++    from app.agent.submission import _looks_like_abstention
++    from app.agent.tools.coverage import _WHAT_HAPPENED
++    state.synthesis_focus_ids = None
++    if (ids and all(short in state.evidence for short in ids)
++            and not _looks_like_abstention(answer)
++            and not re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer)
++            and not _WHAT_HAPPENED.search(state.question)):
++        state.synthesis_focus_ids = list(dict.fromkeys(ids))
++
++
++def synthesis_rows_for(state: Any) -> list[dict[str, Any]] | None:
++    if not getattr(state.settings, "focus_synthesis_evidence", False):
++        return None
++    ids = getattr(state, "synthesis_focus_ids", None)
++    if not ids or any(short not in state.evidence for short in ids):
++        return None
++    state.trace.append({"tool": "focused synthesis evidence", "arguments": {"rows": len(ids)},
++                        "seconds": 0.0, "error": None, "result_ids": list(ids)})
++    return [state.evidence[short] for short in ids]
+diff --git a/tests/test_synthesis_repairs.py b/tests/test_synthesis_repairs.py
+new file mode 100644
+index 0000000..0e54dc3
+--- /dev/null
++++ b/tests/test_synthesis_repairs.py
+@@ -0,0 +1,44 @@
++"""Evidence focusing is limited to eligible citation-formatting repairs."""
++import unittest
++from types import SimpleNamespace
++
++from app.agent.synthesis_repairs import record_synthesis_focus, synthesis_rows_for
++from app.settings_definitions import AgentSettings
++from app.pipelines.resolver import resolve
++
++
++class FocusedSynthesisTests(unittest.TestCase):
++    def state(self, enabled=True):
++        return SimpleNamespace(settings=AgentSettings(focus_synthesis_evidence=enabled),
++                               question='What colour is the door?', trace=[],
++                               evidence={'aaaaaaaa': {'id': 'aaaaaaaa', 'text': 'The door was red.'},
++                                         'bbbbbbbb': {'id': 'bbbbbbbb', 'text': 'The tree was green.'}})
++
++    def test_selects_all_supplied_known_ids_in_order(self):
++        st = self.state()
++        record_synthesis_focus(st, 'The door was red.', ['aaaaaaaa', 'aaaaaaaa'])
++        self.assertEqual(synthesis_rows_for(st), [st.evidence['aaaaaaaa']])
++        self.assertEqual(st.trace[-1]['result_ids'], ['aaaaaaaa'])
++
++    def test_preserves_full_path_for_abstention_unknown_ids_existing_citations_and_sequences(self):
++        for question, answer, ids in [
++            ('What colour is the door?', 'The books do not contain this information.', []),
++            ('What colour is the door?', 'The door was red.', ['cccccccc']),
++            ('What colour is the door?', 'The door was red. [aaaaaaaa]', ['aaaaaaaa']),
++            ('What happened in town?', 'They arrived, found evidence, fought and escaped.', ['aaaaaaaa']),
++        ]:
++            with self.subTest(question=question, answer=answer):
++                st = self.state()
++                st.question = question
++                record_synthesis_focus(st, answer, ids)
++                self.assertIsNone(synthesis_rows_for(st))
++                self.assertFalse(st.trace)
++
++    def test_disabled_path_and_override_validation(self):
++        st = self.state(False)
++        record_synthesis_focus(st, 'The door was red.', ['aaaaaaaa'])
++        self.assertFalse(hasattr(st, 'synthesis_focus_ids'))
++        self.assertIsNone(synthesis_rows_for(st))
++        self.assertTrue(resolve('v2.27', {'focus_synthesis_evidence': True}).agent_settings.focus_synthesis_evidence)
++        with self.assertRaises(ValueError):
++            resolve('v2.27', {'focus_synthesis_evidence': 'yes'})
