@@ -1,0 +1,207 @@
+diff --git a/app/agent/submission.py b/app/agent/submission.py
+index 357cebb..8215bf0 100644
+--- a/app/agent/submission.py
++++ b/app/agent/submission.py
+@@ -5,6 +5,7 @@ from app.agent.prompts import _SYNTHESIS_SYSTEM
+ from app.agent.latency import should_skip_abstention_synthesis
+ from app.agent.latency import should_skip_coverage_rewrite
+ from app.agent.state import AgentState
++from app.agent.synthesis_repairs import maybe_repair_citations
+ from app.agent.tools.coverage import _WHAT_HAPPENED
+ from app.agent.tools.coverage import _coverage_hint
+ from app.agent.tools.coverage import _covered_stages
+@@ -217,6 +218,7 @@ def prepare_final_answer(state: AgentState, answer: str, ids: list[str], *, stop
+                 rewrite_stages = _covered_stages(rewrite)
+                 if "confrontation" in rewrite_stages and len(rewrite_stages) > len(covered):
+                     answer, ids = rewrite, rewrite_ids
++    answer, ids, stopped, raw_answer = maybe_repair_citations(state, answer, ids, stopped, raw_answer)
+     cited = re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer)
+     if (not ids or _looks_like_abstention(answer) or not cited) and state.evidence and not should_skip_abstention_synthesis(state, answer, ids, stopped, bool(cited)):
+         with observation("abstention synthesis", input=answer):
+diff --git a/app/pipelines/resolver.py b/app/pipelines/resolver.py
+index 5fbe047..f1f3fce 100644
+--- a/app/pipelines/resolver.py
++++ b/app/pipelines/resolver.py
+@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "entity_index"})
++                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "citation_only_repair", "entity_index"})
+     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
+         allowed.add("agent_reasoning_effort")
+     unknown = set(overrides) - allowed
+@@ -121,7 +121,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis"}
++                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "citation_only_repair"}
+     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
+     values.update(config_overrides)
+     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
+@@ -204,6 +204,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+         validate_agent_value("skip_prefilled_abstention_synthesis", overrides["skip_prefilled_abstention_synthesis"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                           "skip_prefilled_abstention_synthesis": overrides["skip_prefilled_abstention_synthesis"]})
++    if "citation_only_repair" in overrides:
++        validate_agent_value("citation_only_repair", overrides["citation_only_repair"])
++        agent_settings = AgentSettings(**{**agent_settings.__dict__,
++                                          "citation_only_repair": overrides["citation_only_repair"]})
+     if "first_pass_citations" in overrides:
+         validate_agent_value("first_pass_citations", overrides["first_pass_citations"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+diff --git a/app/settings_definitions.py b/app/settings_definitions.py
+index ef92d7b..22ca90c 100644
+--- a/app/settings_definitions.py
++++ b/app/settings_definitions.py
+@@ -77,6 +77,7 @@ class AgentSettings:
+     compact_tool_schemas: bool = setting(False, 'boolean', 'Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity.', 'app/agent/latency.py')
+ 
+     skip_prefilled_abstention_synthesis: bool = setting(False, 'boolean', 'Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms.', 'app/agent/latency.py')
++    citation_only_repair: bool = setting(False, 'boolean', 'Add evidence citations to an existing answer without changing its wording; fall back to synthesis if repair is rejected.', 'app/agent/synthesis_repairs.py')
+     first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
+ 
+     def __post_init__(self) -> None:
+diff --git a/docs/langgraph-pipeline-settings.md b/docs/langgraph-pipeline-settings.md
+index 61eac3c..9f6bf49 100644
+--- a/docs/langgraph-pipeline-settings.md
++++ b/docs/langgraph-pipeline-settings.md
+@@ -37,6 +37,7 @@ Effective example: pipeline `v2.27`, explicit overrides `{}`. This table describ
+ | `index_prefill` | `false` | `true` | `true` | boolean | Pre-retrieve top BM25, dense semantic, and question-matched entity-card leads in prepare_question before Turn 1 to eliminate exploratory LLM turns. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `compact_tool_schemas` | `false` | `true` | `true` | boolean | Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `skip_prefilled_abstention_synthesis` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms. | [app/agent/latency.py](../app/agent/latency.py) |
++| `citation_only_repair` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Add evidence citations to an existing answer without changing its wording; fall back to synthesis if repair is rejected. | [app/agent/synthesis_repairs.py](../app/agent/synthesis_repairs.py) |
+ | `first_pass_citations` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require sentence-level citations in the first answer to avoid a separate synthesis repair. | [app/agent/latency.py](../app/agent/latency.py) |
+ 
+ ## Embedded runtime limits
+diff --git a/app/agent/synthesis_repairs.py b/app/agent/synthesis_repairs.py
+new file mode 100644
+index 0000000..0d70b44
+--- /dev/null
++++ b/app/agent/synthesis_repairs.py
+@@ -0,0 +1,68 @@
++"""Opt-in, evidence-bound repairs outside the released instruction contract."""
++from __future__ import annotations
++
++import json
++import re
++from typing import Any
++
++from app.models.agent import _tracked_agent_chat
++
++
++def _normalized(text: str) -> str:
++    return re.sub(r"\s+", " ", text).strip()
++
++
++def maybe_repair_citations(state: Any, answer: str, ids: list[str], stopped: str,
++                           raw_answer: str | None) -> tuple[str, list[str], str, str | None]:
++    original = (answer, ids, stopped, raw_answer)
++    if not getattr(state.settings, "citation_only_repair", False):
++        return original
++    from app.agent.submission import _looks_like_abstention
++    if (not ids or _looks_like_abstention(answer)
++            or re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer)
++            or any(short not in state.evidence for short in ids)):
++        return original
++    passages = [{"id": short, "text": state.evidence[short].get("text") or ""} for short in ids]
++    system = (
++        "Add supporting passage citations to an existing answer without rewriting it. "
++        "Check every factual sentence against the supplied passages. Do not guess support. "
++        "If any factual sentence is unsupported or needs correction, return {\"supported\": false}. "
++        "Otherwise return JSON only: {\"supported\": true, \"sentences\": "
++        "[{\"text\": \"exact original sentence including punctuation\", \"passage_ids\": [\"8-char id\"]}]}. "
++        "Copy all of the answer's wording in the same order, with no additions, deletions, or paraphrasing. "
++        "Give every sentence at least one passage ID that directly supports it. "
++        "Use only the supplied IDs. Include no headings or commentary outside the JSON."
++    )
++    user = json.dumps({"question": state.question, "answer": answer, "passages": passages}, ensure_ascii=False)
++    repaired = None
++    try:
++        reply = _tracked_agent_chat(state, [{"role": "system", "content": system},
++                                            {"role": "user", "content": user}], None, "citation repair")
++        content = ((reply.get("message") or {}).get("content") or "").strip()
++        data = json.loads(content)
++        sentences = data.get("sentences")
++        if data.get("supported") is True and isinstance(sentences, list) and sentences:
++            parts: list[str] = []
++            used: list[str] = []
++            texts: list[str] = []
++            for sentence in sentences:
++                text = sentence.get("text")
++                citations = sentence.get("passage_ids")
++                if (not isinstance(text, str) or not text.strip() or not isinstance(citations, list)
++                        or not citations or any(not isinstance(v, str) or v not in ids for v in citations)):
++                    raise ValueError("invalid citation-only repair")
++                texts.append(text.strip())
++                unique = list(dict.fromkeys(citations))
++                used.extend(unique)
++                parts.append(text.strip() + " " + " ".join(f"[{short}]" for short in unique))
++            if _normalized(" ".join(texts)) == _normalized(answer):
++                repaired = (" ".join(parts), list(dict.fromkeys(used)))
++    except Exception:
++        if state.settings.provider == "openai":
++            raise
++    state.trace.append({"tool": "citation-only repair", "arguments": {"applied": repaired is not None},
++                        "seconds": 0.0, "error": None,
++                        "result_ids": repaired[1] if repaired else []})
++    if repaired is None:
++        return original
++    return repaired[0], repaired[1], stopped + "+citation-repair", None
+diff --git a/tests/test_synthesis_repairs.py b/tests/test_synthesis_repairs.py
+new file mode 100644
+index 0000000..18a6d7f
+--- /dev/null
++++ b/tests/test_synthesis_repairs.py
+@@ -0,0 +1,50 @@
++"""Citation repair preserves wording and rejects unsupported or invalid repairs."""
++import json
++import unittest
++from types import SimpleNamespace
++from unittest.mock import patch
++
++from app.agent.synthesis_repairs import maybe_repair_citations
++from app.settings_definitions import AgentSettings
++from app.pipelines.resolver import resolve
++
++
++class CitationRepairTests(unittest.TestCase):
++    def state(self, enabled=True):
++        return SimpleNamespace(settings=AgentSettings(citation_only_repair=enabled),
++                               question="What colour is the door?", trace=[],
++                               evidence={"aaaaaaaa": {"text": "The door was red."}})
++
++    def repair(self, data):
++        state = self.state()
++        with patch('app.agent.synthesis_repairs._tracked_agent_chat', return_value={
++                'message': {'content': json.dumps(data)}}) as chat:
++            result = maybe_repair_citations(state, "The door was red.", ["aaaaaaaa"], "submit", None)
++        self.assertEqual(chat.call_args.args[-1], "citation repair")
++        return result
++
++    def test_preserves_wording_and_assigns_known_citation(self):
++        result = self.repair({'supported': True, 'sentences': [
++            {'text': 'The door was red.', 'passage_ids': ['aaaaaaaa']}]})
++        self.assertEqual(result[:3], ('The door was red. [aaaaaaaa]', ['aaaaaaaa'], 'submit+citation-repair'))
++
++    def test_rejects_changed_claim_unknown_ids_and_unsupported(self):
++        for data in [
++            {'supported': False},
++            {'supported': True, 'sentences': [{'text': 'The door was blue.', 'passage_ids': ['aaaaaaaa']}]},
++            {'supported': True, 'sentences': [{'text': 'The door was red.', 'passage_ids': ['bbbbbbbb']}]},
++            {'supported': True, 'sentences': [{'text': 'The door was red.', 'passage_ids': []}]},
++        ]:
++            with self.subTest(data=data):
++                self.assertEqual(self.repair(data)[:3], ('The door was red.', ['aaaaaaaa'], 'submit'))
++
++    def test_off_already_cited_or_missing_evidence_never_calls_model(self):
++        with patch('app.agent.synthesis_repairs._tracked_agent_chat') as chat:
++            maybe_repair_citations(self.state(False), 'The door was red.', ['aaaaaaaa'], 'submit', None)
++            maybe_repair_citations(self.state(), 'The door was red. [aaaaaaaa]', ['aaaaaaaa'], 'submit', None)
++            maybe_repair_citations(self.state(), 'The door was red.', ['bbbbbbbb'], 'submit', None)
++            maybe_repair_citations(self.state(), 'The books do not contain this information.', [], 'submit', None)
++            chat.assert_not_called()
++        self.assertTrue(resolve('v2.27', {'citation_only_repair': True}).agent_settings.citation_only_repair)
++        with self.assertRaises(ValueError):
++            resolve('v2.27', {'citation_only_repair': 'true'})

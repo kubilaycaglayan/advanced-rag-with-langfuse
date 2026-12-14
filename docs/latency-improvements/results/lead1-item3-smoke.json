@@ -1,0 +1,226 @@
+{
+  "label": "lead1-item3-smoke",
+  "control_execution": "bc288738-686a-403c-a440-efbaf2e8fc5b",
+  "candidate_execution": "60604c84-c12a-4ab4-a5d2-c1c3bc4e65f7",
+  "control_run": "8f35ad528292100d",
+  "candidate_run": "848dfc7df9ce6b62",
+  "snapshot_matches": true,
+  "evaluator_matches": true,
+  "mean_control_latency": 16.79,
+  "mean_candidate_latency": 19.93,
+  "individual_correctness_pass": true,
+  "mean_correctness_pass": true,
+  "items": [
+    {
+      "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?",
+      "item_id": "a1915174-dbfd-530b-87d5-cc9795361340",
+      "control_latency": 16.79,
+      "candidate_latency": 19.93,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 0.5,
+      "control_calls": 3,
+      "candidate_calls": 4,
+      "control_synth": 1,
+      "candidate_synth": 1,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 1,
+      "control_answer": "## The Nickname: \"Kalle Blomkvist\"\n\nMikael Blomkvist is nicknamed **\"Kalle Blomkvist\"** \u2014 a reference to the young detective protagonist in Astrid Lindgren's children's books [E1]. The nickname originated when a rival evening newspaper ran a tongue-in-cheek headline, **\"Kalle Blomkvist solves the case,\"** written by an older female columnist who drew references to Astrid Lindgren's books [E2].\n\nBlomkvist intensely detested the nickname. It was employed by his peers \"with taunting provocation, not unfriendly but not really friendly either,\" and he cringed whenever he heard it used [E1]. When Lisbeth Salander's report on him was being discussed, Frode used the nickname, and Salander immediately noted, **\"He hates the nickname, which is understandable\"** [E3].\n\nIt took him several years and significant journalistic successes before the nickname began to fade, though he still cringed upon hearing it [E1].",
+      "candidate_answer": "Based on the provided passages, Mikael Blomkvist is nicknamed **\"Kalle Blomkvist\"** [E1].\n\nThis nickname is derived from a character in Astrid Lindgren\u2019s children's books [E1] [E2]. Blomkvist intensely detests the moniker [E1] [E3]. It was originally employed by his peers with \"taunting provocation\" [E1] and was solidified by a newspaper headline reading \"Kalle Blomkvist solves the case,\" which contained references to the young detective in Lindgren's books [E2].",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer directly states that the nickname is Kalle Blomkvist, which matches the required fact. It also supports the details by explaining the origin of the nickname and how it was given to him.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 5.3995,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "present",
+              "D2": "present",
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer makes several factual claims: (1) Mikael Blomkvist is nicknamed 'Kalle Blomkvist' and (2) he intensely dislikes the nickname. These claims are supported by E1 and E3. However, the claim that the nickname is derived from a character in Astrid Lindgren\u2019s children's books is not supported by any evidence. The reference to Lindgren's books appears in E2, but it is in the context of a newspaper article, not as an explanation for the origin of the nickname. Therefore, the claim about the origin of the nickname is not fully supported by the evidence, resulting in mixed support.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.7441,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 0.5
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "85c664b0",
+            "2aac45fb",
+            "5efa7afa",
+            "8440b42b",
+            "003b82fb",
+            "81326f31"
+          ],
+          "scene_id": "5f857c5d",
+          "seconds": 2.7,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "a5d25ca8",
+            "a0551c1d",
+            "5b99575c",
+            "60193867"
+          ],
+          "seconds": 0.28,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "a0551c1d"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.02,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Mikael Blomkvist was given the nickname \"Kalle Blomkvist\" by his peers, after the Astrid Lindgren character. He intensely detested it, cringing whenever he heard it used, even though it was employed with a mix of taunting provocation rather than outright hostility. The nickname began to fade only after several years and his major journalistic successes.",
+            "passage_ids": [
+              "a0551c1d"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "a0551c1d",
+            "ccb84143",
+            "81326f31"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "85c664b0",
+            "2aac45fb",
+            "5efa7afa",
+            "8440b42b",
+            "003b82fb",
+            "81326f31"
+          ],
+          "scene_id": "5f857c5d",
+          "seconds": 2.69,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+          },
+          "error": null,
+          "result_ids": [
+            "a5d25ca8",
+            "a0551c1d",
+            "5b99575c",
+            "60193867"
+          ],
+          "seconds": 0.29,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 1,
+            "id": "a0551c1d"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 1,
+            "id": "81326f31"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Mikael Blomkvist is nicknamed \"Kalle Blomkvist\" \u2014 a reference to the title character of Astrid Lindgren's children's books. The nickname originated after his breakthrough story identifying the Bear Gang bank robbers, when his fellow journalists began using it with taunting provocation. Despite his love of Lindgren's books, he detested the nickname and cringed whenever he heard it used.",
+            "passage_ids": [
+              "a0551c1d",
+              "81326f31"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "applied": false
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "citation-only repair"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "a0551c1d",
+            "ccb84143",
+            "81326f31"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ]
+    }
+  ]
+}

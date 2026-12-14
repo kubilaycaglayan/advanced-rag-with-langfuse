@@ -208,3 +208,8 @@ Overall weighted latency improves 3.8%; synthesis calls fall 22 → 11. Reject f
 Adopted after a demonstrated salt smoke improvement (10.17s → 5.83s, correctness/support 1.0) and the five-question comparison (`3f326b0a23660506` → `d289511e9801d4bc`): mean 14.34s → 14.13s, synthesis calls 5 → 3, both correctness guardrails pass. Two initial eclipse comparisons were inconclusive and are retained in the detailed log. The candidate preserves the evidence-term guard and only extends the old skip for a no-ID submission after completed scene/prefill retrieval with fewer than two loop tool calls. All 52 relevant code/settings/pipeline tests pass. The small aggregate speed gain is not evidence of a large universal improvement. Cecilia's apparent evaluator-score gain does not represent a manually confirmed fix.
 
 Code/config option: `skip_prefilled_abstention_synthesis=true`; configuration: `docs/latency-improvements/configs/lead1-prefilled-abstention.json`. Audit and outcomes: `2026-12-14-lead1-trigger-audit.md`, `2026-12-14-lead1-controlled-experiment-log.md`.
+
+
+## 2026-12-14 — Lead 1 item 3: citation-only repair rejected
+
+Media-nickname smoke: `8f35ad528292100d` → `848dfc7df9ce6b62`, latency 16.79s → 19.93s, correctness 1.0 → 1.0, citation support 1.0 → 0.5. The model's citation-only repair was rejected and fell back to synthesis, adding a model call (3 → 4). Not adopted; no five-question expansion. Source changes archived in `results/lead1-item3-rejected.patch` and removed from production. Full notes and artifact: `2026-12-14-lead1-controlled-experiment-log.md`, `results/lead1-item3-smoke.json`.
