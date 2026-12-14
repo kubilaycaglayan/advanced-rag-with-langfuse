@@ -187,3 +187,17 @@ All 4 datasets were executed sequentially (1-by-1, no concurrent runs) with `--p
 
 
 
+
+
+## 2026-12-14 — Lead 1 first-pass citations, full four-dataset validation
+
+User-requested full validation of `v2.27` plus `first_pass_citations=true`, after single-question and five-question tests. All 90 questions completed sequentially with fresh answers and correctness/citation scoring; dataset snapshots and evaluator identities match the saved `v2.27` baselines. No execution, evaluator or telemetry failures.
+
+| Dataset | Candidate run | Mean latency, baseline → candidate | Mean correctness, baseline → candidate | Correctness guardrails |
+| --- | --- | ---: | ---: | --- |
+| Additional Questions | `e53c88d01a14514e` | 26.77s → 26.38s | 0.7879 → 0.9220 | Pass |
+| set3 | `35ae8d1a9417d073` | 23.71s → 24.82s | 0.9867 → 0.8729 | Fail: 3 individual questions and mean |
+| right-set-3 | `66bd36f22515765a` | 24.08s → 23.22s | 0.9199 → 0.9692 | Pass |
+| QA.csv | `4c2b76c2e2e0e5de` | 18.07s → 16.29s | 0.9567 → 0.9194 | Fail: 2 individual questions |
+
+Overall weighted latency improves 3.8%; synthesis calls fall 22 → 11. Reject for default adoption because individual answer regressions exceed the allowed limits. Full findings, conditions, execution IDs and item-level measurements: `docs/latency-improvements/2026-12-14-lead1-four-datasets-experiment.md` and `docs/latency-improvements/results/2026-12-14-lead1-four-datasets.json`.

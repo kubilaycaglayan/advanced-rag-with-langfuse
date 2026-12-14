@@ -15,6 +15,22 @@ from tests.test_agent_execution_contract import A, B, ExecutionHarness, call, re
 
 
 class LatencyOptimizationsItem1(unittest.TestCase):
+    def test_first_pass_citations_is_opt_in_and_preserves_repair(self):
+        from app.agent.latency import system_prompt_for
+        baseline = resolve("v2.27")
+        candidate = resolve("v2.27", {"first_pass_citations": True})
+        self.assertFalse(baseline.agent_settings.first_pass_citations)
+        self.assertTrue(candidate.derived)
+        original = system_prompt_for(baseline.agent_settings, None)
+        changed = system_prompt_for(candidate.agent_settings, None)
+        self.assertTrue(changed.startswith(original))
+        self.assertIn("inside the answer string", changed)
+        self.assertEqual(candidate.agent_settings.skip_redundant_synthesis,
+                         baseline.agent_settings.skip_redundant_synthesis)
+        with self.assertRaises(ValueError):
+            resolve("v2.27", {"first_pass_citations": "true"})
+
+
     def test_v2_23_fingerprints_unchanged(self):
         released = load_catalog().get("v2.27")["agent"]
         self.assertEqual(target_instruction_fingerprint(), released["instruction_fingerprint"])

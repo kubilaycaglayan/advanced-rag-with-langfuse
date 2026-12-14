@@ -363,8 +363,18 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
     """Return compact system prompt when compact_tool_schemas is enabled on the default Millennium prompt."""
     from app.agent.prompts import SYSTEM_PROMPT
     if getattr(settings, "compact_tool_schemas", False) and (system_prompt is None or system_prompt == SYSTEM_PROMPT):
-        return COMPACT_SYSTEM_PROMPT
-    return system_prompt or SYSTEM_PROMPT
+        system_prompt = COMPACT_SYSTEM_PROMPT
+    prompt = system_prompt or SYSTEM_PROMPT
+    if getattr(settings, "first_pass_citations", False):
+        prompt += (
+            "\n\nYour first answer must be ready to return to the user: there is no separate citation-formatting step. "
+            "Write the shortest complete answer that covers the question, omitting unrelated background. "
+            "Put supporting [8-character passage IDs] immediately after each factual sentence, using the actual "
+            "IDs returned by the tools. Supplying passage_ids alone does not cite a sentence. "
+            "When calling submit_answer, include those inline citations inside the answer string and list the "
+            "same IDs in passage_ids. Never attach a citation to a claim its passage does not support."
+        )
+    return prompt
 
 
 def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[dict[str, Any]]:

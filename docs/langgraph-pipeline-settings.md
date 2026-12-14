@@ -36,6 +36,7 @@ Effective example: pipeline `v2.27`, explicit overrides `{}`. This table describ
 | `smart_index_tools` | `false` | `true` | `true` | boolean | Use query-centered snippets for search results and auto-resolve passage IDs mistakenly passed to read_scene to avoid wasted turns. | [app/agent/latency.py](../app/agent/latency.py) |
 | `index_prefill` | `false` | `true` | `true` | boolean | Pre-retrieve top BM25, dense semantic, and question-matched entity-card leads in prepare_question before Turn 1 to eliminate exploratory LLM turns. | [app/agent/latency.py](../app/agent/latency.py) |
 | `compact_tool_schemas` | `false` | `true` | `true` | boolean | Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity. | [app/agent/latency.py](../app/agent/latency.py) |
+| `first_pass_citations` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require sentence-level citations in the first answer to avoid a separate synthesis repair. | [app/agent/latency.py](../app/agent/latency.py) |
 
 ## Embedded runtime limits
 

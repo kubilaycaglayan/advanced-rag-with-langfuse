@@ -76,6 +76,8 @@ class AgentSettings:
     index_prefill: bool = setting(False, 'boolean', 'Pre-retrieve top BM25, dense semantic, and question-matched entity-card leads in prepare_question before Turn 1 to eliminate exploratory LLM turns.', 'app/agent/latency.py')
     compact_tool_schemas: bool = setting(False, 'boolean', 'Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity.', 'app/agent/latency.py')
 
+    first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
+
     def __post_init__(self) -> None:
         validate_settings(self)
 
