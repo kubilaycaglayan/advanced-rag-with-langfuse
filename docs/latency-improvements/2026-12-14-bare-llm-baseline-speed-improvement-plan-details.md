@@ -148,8 +148,136 @@ Useful tool calls may be moved earlier or combined; calls with no useful contrib
 - Avoid treating historical per-call durations as guaranteed savings; changed context can alter later model behavior and timing.
 - Validate any eventual candidate against correctness and grounding before adoption, when experimentation is authorized.
 
+## Lead 3: Index observability, then index quality evaluation
+
+This lead has two steps. First establish observability of index usage and contribution. Then use that evidence to challenge index coverage, granularity, semantic retrieval, ranking, and speed. These are research requirements; implementation remains deferred.
+
+### Step 1: Observe every index access
+
+Count actual index accesses, including accesses inside prechecks, prefill, and tools. A tool may access multiple indexes; tool-call counts alone do not establish index usage.
+
+For each access, retain the following information so individual events can be inspected and aggregated:
+
+| Field | Meaning |
+| --- | --- |
+| Question/run identity | Associate the event with its question and experiment. |
+| Index identity | Which index and artifact/collection were accessed. |
+| Pipeline position | The stage, model turn where applicable, and tool-call ordinal that caused the access—for example, the first or fifth tool call. Pre-loop accesses should retain their actual stage rather than an invented tool-call ordinal. |
+| Request start offset | Seconds elapsed since question processing began when the index request started. |
+| Response end offset | Seconds elapsed since question processing began when the index response returned. |
+| Inner latency | Request-to-response duration for that index access. |
+| Returned evidence | Passage IDs returned, with provenance sufficient to associate scene/entity results with their supporting passages. |
+| Final citation overlap | Which returned passages were cited by the final answer. |
+| First-seen status | Whether each returned passage was introduced by this access or had already been returned by an earlier access for this question. |
+| Correctness score | The final answer's correctness score, when available. |
+| Usefulness classification | Apply the agreed rule below after the final answer and score are available. |
+
+Example timing: request at **+4.2s**, response at **+4.5s**, inner latency **0.3s**. The elapsed offsets show when evidence became available during answering; inner latency measures how long the index took to return results.
+
+### Agreed usefulness rule
+
+**A useful index access returns at least one passage cited by the final answer, and that answer's correctness score is strictly greater than 0.5.**
+
+This is an operational measure of contribution to a sufficiently correct final answer. It does not establish claim-level citation support or capture every indirect benefit, such as evidence that helped formulate a later search but was not cited.
+
+Track novelty at passage level, relative to all earlier index accesses for the same question, including accesses to other indexes. Repeated returns of the same cited passage must be distinguishable from its first introduction.
+
+| Classification | Definition |
+| --- | --- |
+| Useful, introduces new cited evidence | Meets the usefulness rule and introduces at least one finally cited passage for the first time. |
+| Useful, repeats cited evidence only | Meets the usefulness rule, but all finally cited passages returned by this access had already been seen. |
+| Not useful under the agreed rule | The answer is scored and the access fails the citation-overlap requirement or the score is at most 0.5. |
+| Unscored/pending | The final correctness score is unavailable; keep separate from failures. |
+
+An access can return both new and repeated passages. Preserve those passage-level flags even when its access-level classification is “introduces new cited evidence.” A repeated access may still expose necessary additional text; repetition alone does not prove it was avoidable.
+
+### Desired summaries
+
+For each index, show total accesses and the useful/not-useful breakdown, with unscored accesses reported separately. Within useful accesses, distinguish introduction of new cited evidence from repetition. Retain breakdowns by pipeline stage, tool-call position, elapsed request/response offsets, and inner latency.
+
+These views should reveal which indexes contribute, when useful evidence first arrives, and where accesses repeat evidence already available. Index access totals must remain distinguishable from the number of questions using an index.
+
+### Step 2: Challenge index quality using the observations
+
+Trace audited questions through **source → indexed representation → retrieval rank → tool payload → final answer**.
+
+| Dimension | Research question |
+| --- | --- |
+| Coverage | Does the source contain the answer, was the text indexed, and did derived summaries/entity facts preserve it? |
+| Granularity | Are retrieved units precise enough to find the fact and complete enough to retain names, relationships, and context? |
+| Semantic retrieval | Can natural paraphrases retrieve supporting evidence without requiring the source's exact wording? |
+| Relationships and sequence | Can retrieval connect people, actions, causes, and chronology across passages? |
+| Ranking | Does sufficient evidence arrive near the top, ahead of superficial matches? |
+| Speed | What costs come from lookup, embedding, reranking, and loading results, under comparable cold/warm conditions? |
+| Evidence delivery | Is decisive text shown to the model, or omitted/truncated so another read is necessary? |
+
+Verify which artifacts the fixed RAG baseline actually used before drawing conclusions from available or experimental index inventories. Distinguish absent source evidence, indexing omissions, retrieval/ranking failures, payload omissions, and agent reasoning failures. Assess across question sets without introducing question-specific indexes or answers into pipeline prompts.
+
+## Lead 4: Prompt and generated-token costs per model call
+
+**Status: research lead; no implementation selected.**
+
+Even necessary model calls may process excessive context or generate unnecessary text. The fixed RAG baseline averages **6.65s of prompt processing** and **9.92s of token generation** per question across its model calls. These are total costs, not estimates of removable overhead, and overlap the costs investigated in the other leads.
+
+After identifying necessary calls and evidence, establish how much model work each necessary call requires.
+
+| Investigation | What to establish |
+| --- | --- |
+| System prompt and tool schemas | How much fixed context each request carries and which instructions/schema details are necessary for reliable behavior. |
+| Accumulated tool results | How irrelevant, repeated, or oversized payloads contribute to context growth and later-call latency. |
+| KV-cache reuse | Where previous context is reused and where changes to prompts, schemas, or earlier messages force processing again. |
+| Tool arguments | Whether verbose queries or arguments add generation cost without improving retrieval or tool execution. |
+| Final answers | Whether unrequested detail adds generation time without improving correctness, completeness, or grounding. |
+
+### Research approach
+
+Inspect per-call prompt/output token counts and prompt-processing/generation durations, grouped by purpose and loop position. Compare fast and slow questions and separate initial prompt cost from later context growth. Inspect the actual request content where available to attribute size to instructions, schemas, evidence payloads, conversation history, and generated text.
+
+Do not infer actual processed tokens or cache hits from total prompt-token counts alone. In particular, Ollama's recorded `cached_prompt_tokens=0` does not establish absence of KV-cache reuse. Use available timing and request-prefix evidence, documenting measurement limits.
+
+### Candidate directions to evaluate later
+
+- Reduce unnecessary fixed instructions or schema verbosity while preserving tool selection and answer requirements.
+- Bound or better select tool payloads so necessary evidence arrives without excessive surrounding text.
+- Preserve stable prompt prefixes and avoid unnecessary mutation of earlier messages.
+- Keep tool arguments and answers concise while retaining the facts, citations, and qualifications needed for correctness.
+
+Each direction has tradeoffs: less context can require extra searches, shorter answers can omit required facts, and compacting history can disrupt cache reuse. Evaluate total answer latency and quality rather than token reduction alone. Any prompt changes must remain corpus-agnostic.
+
 ## Remaining leads from the parent plan
 
-Investigate prompt growth and output-token costs alongside call counts. Different question groups do not isolate the marginal cost of an extra call. Continue research and evaluation until there is enough evidence to select concrete improvements; implementation remains deferred.
+The parent plan's main investigation directions are now captured in Leads 1–4: synthesis, search/read cycles, index observability and quality, and per-call prompt/generation costs. Prompt growth and output-token costs are covered by Lead 4 rather than remaining as an undefined lead.
+
+The following cross-cutting work remains before selecting implementation candidates:
+
+| Work | Expected outcome |
+| --- | --- |
+| Complete the baseline audit | Confirm model settings, cache conditions, timing boundaries, and the UI versus stored-answer latency difference. |
+| Complete evidence collection for each lead | Identify specific avoidable work, its measured cost, and the quality contribution it currently provides. Lead 3's observability implementation is future work; its requirements are documented above. |
+| Combine findings without double-counting | Attribute shared costs correctly: synthesis tokens, retrieval-driven turns, and prompt growth can describe the same elapsed time. Different question groups do not isolate the marginal cost of an extra call. |
+| Rank concrete candidates | Compare expected latency benefit, confidence, quality risk, and implementation effort. Historical costs are not guaranteed savings. |
+| Prepare controlled validation | Define targeted and regression checks against the fixed RAG baseline, followed by broader evaluation as appropriate when experiments are authorized. |
+
+Continue research and evaluation until there is enough evidence to choose concrete improvements. Implementation remains deferred. Track eventual progress using absolute latency, quality and grounding, and the remaining gap to the 2.90s bare LLM theoretical speed limit.
 
 No implementation changes or new experiment runs were performed for these notes.
+
+## Implementation Rules
+
+When you are testing a change, initially test it on one single question. If it succeeds, you can expand the test to more questions gradually. Defer testing on the whole dataset. When you have several improvement-confirmed changes, you can compound and test them on the whole QA.csv dataset. This is to use time efficiently.
+Following questions can be found on datasets in Langfuse, therefore they have answers and qrels.
+If the question in the smoke test is not appropriate to conduct the controlled experiment to test a specific change, you can change that question with a proper one. Same for the expanded test questions.
+
+#### Smoke test
+- How does Lisbeth Salander acquire her massive personal fortune?
+
+#### Expanded test
+- How does Lisbeth Salander acquire her massive personal fortune?
+- what happened to martin vanger? who killed him?
+- Does Mikael have savior complex?
+- What does Salander ultimately demand from Bjurman?
+- when was she wearing the armageddon shirt?
+
+#### Rules
+- Correctness can't regress more than 0.1 for individual question, can't and more than 0.05 for the expanded test set.
+- We are looking for latency improvements, and utilization of indexes and other tools in this way as much as possible.
