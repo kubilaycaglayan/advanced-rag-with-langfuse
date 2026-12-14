@@ -1,0 +1,205 @@
+{
+  "label": "lead1-item2-smoke-repeat",
+  "control_execution": "f875cdf1-907f-42a0-b90a-4b36ad0cd911",
+  "candidate_execution": "11e1f017-2e74-48f2-8621-9b5b62105f51",
+  "control_run": "fa69df8f5f6841f0",
+  "candidate_run": "409149db26af5d26",
+  "snapshot_matches": true,
+  "evaluator_matches": true,
+  "mean_control_latency": 8.06,
+  "mean_candidate_latency": 8.05,
+  "individual_correctness_pass": true,
+  "mean_correctness_pass": true,
+  "items": [
+    {
+      "question": "What causes a total solar eclipse?",
+      "item_id": "b02fc4c3-53b3-5c8d-9e75-ee6c717bb165",
+      "control_latency": 8.06,
+      "candidate_latency": 8.05,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 1.0,
+      "control_calls": 2,
+      "candidate_calls": 2,
+      "control_synth": 0,
+      "candidate_synth": 0,
+      "control_answer": "The books do not contain this information.",
+      "candidate_answer": "The books do not contain this information.",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer states that the information is not found in the sources, which matches the required fact that the answer says the information is not found in the sources.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 1.959,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer explicitly abstains and makes no factual claims, which means there are no factual claims to evaluate for support. Therefore, the score is 1 as there are no unsupported claims.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 2.4075,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 1.0
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "What causes a total solar eclipse?"
+          },
+          "error": null,
+          "result_ids": [
+            "903decbe",
+            "b419cdfc",
+            "7c25ae75",
+            "cdad6d11",
+            "6f13cc5c",
+            "f7ffb116"
+          ],
+          "scene_id": "873f7aac",
+          "seconds": 2.64,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What causes a total solar eclipse?"
+          },
+          "error": null,
+          "result_ids": [
+            "1227f294",
+            "24e285db",
+            "0c0dd2bb",
+            "7dbab3e6",
+            "27cad523"
+          ],
+          "seconds": 0.38,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "solar eclipse"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.01,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "total solar eclipse cause"
+          },
+          "error": null,
+          "result_ids": [
+            "490ec237",
+            "cd6814d0",
+            "27cad523",
+            "c9e8b1c5",
+            "0aab4755"
+          ],
+          "seconds": 0.24,
+          "tool": "semantic_search"
+        },
+        {
+          "arguments": {
+            "answer": "The books do not contain this information.",
+            "passage_ids": []
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "What causes a total solar eclipse?"
+          },
+          "error": null,
+          "result_ids": [
+            "903decbe",
+            "b419cdfc",
+            "7c25ae75",
+            "cdad6d11",
+            "6f13cc5c",
+            "f7ffb116"
+          ],
+          "scene_id": "873f7aac",
+          "seconds": 2.63,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What causes a total solar eclipse?"
+          },
+          "error": null,
+          "result_ids": [
+            "1227f294",
+            "24e285db",
+            "0c0dd2bb",
+            "7dbab3e6",
+            "27cad523"
+          ],
+          "seconds": 0.36,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "solar eclipse"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.03,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "total solar eclipse cause"
+          },
+          "error": null,
+          "result_ids": [
+            "490ec237",
+            "cd6814d0",
+            "27cad523",
+            "c9e8b1c5",
+            "0aab4755"
+          ],
+          "seconds": 0.32,
+          "tool": "semantic_search"
+        },
+        {
+          "arguments": {
+            "answer": "The books do not contain this information.",
+            "passage_ids": []
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ]
+    }
+  ]
+}

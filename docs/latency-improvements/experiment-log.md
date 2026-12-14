@@ -201,3 +201,10 @@ User-requested full validation of `v2.27` plus `first_pass_citations=true`, afte
 | QA.csv | `4c2b76c2e2e0e5de` | 18.07s → 16.29s | 0.9567 → 0.9194 | Fail: 2 individual questions |
 
 Overall weighted latency improves 3.8%; synthesis calls fall 22 → 11. Reject for default adoption because individual answer regressions exceed the allowed limits. Full findings, conditions, execution IDs and item-level measurements: `docs/latency-improvements/2026-12-14-lead1-four-datasets-experiment.md` and `docs/latency-improvements/results/2026-12-14-lead1-four-datasets.json`.
+
+
+## 2026-12-14 — Lead 1 item 2: skip redundant prefilled abstention synthesis
+
+Adopted after a demonstrated salt smoke improvement (10.17s → 5.83s, correctness/support 1.0) and the five-question comparison (`3f326b0a23660506` → `d289511e9801d4bc`): mean 14.34s → 14.13s, synthesis calls 5 → 3, both correctness guardrails pass. Two initial eclipse comparisons were inconclusive and are retained in the detailed log. The candidate preserves the evidence-term guard and only extends the old skip for a no-ID submission after completed scene/prefill retrieval with fewer than two loop tool calls. All 52 relevant code/settings/pipeline tests pass. The small aggregate speed gain is not evidence of a large universal improvement. Cecilia's apparent evaluator-score gain does not represent a manually confirmed fix.
+
+Code/config option: `skip_prefilled_abstention_synthesis=true`; configuration: `docs/latency-improvements/configs/lead1-prefilled-abstention.json`. Audit and outcomes: `2026-12-14-lead1-trigger-audit.md`, `2026-12-14-lead1-controlled-experiment-log.md`.

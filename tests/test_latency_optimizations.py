@@ -15,6 +15,30 @@ from tests.test_agent_execution_contract import A, B, ExecutionHarness, call, re
 
 
 class LatencyOptimizationsItem1(unittest.TestCase):
+    def test_prefilled_abstention_skip_retains_relevant_evidence_guard(self):
+        from app.agent.latency import should_skip_abstention_synthesis
+        from types import SimpleNamespace
+        st = SimpleNamespace(
+            settings=AgentSettings(skip_redundant_synthesis=True,
+                                   skip_prefilled_abstention_synthesis=True),
+            trace=[{"tool": "initial scene probe", "result_ids": ["aaaaaaaa"]},
+                   {"tool": "index prefill", "result_ids": ["bbbbbbbb"]}],
+            tool_calls=1, question="What causes a total solar eclipse?",
+            evidence={"aaaaaaaa": {"text": "A person opened the door."}})
+        answer = "The books do not contain this information."
+        self.assertTrue(should_skip_abstention_synthesis(st, answer, [], "submit", False))
+        st.evidence["aaaaaaaa"]["text"] = "A total solar eclipse occurs when the Moon blocks sunlight."
+        self.assertFalse(should_skip_abstention_synthesis(st, answer, [], "submit", False))
+        st.evidence["aaaaaaaa"]["text"] = "A person opened the door."
+        self.assertFalse(should_skip_abstention_synthesis(st, answer, ["aaaaaaaa"], "submit", False))
+        self.assertFalse(should_skip_abstention_synthesis(st, answer, [], "content", False))
+        st.trace[1]["error"] = "failed"
+        self.assertFalse(should_skip_abstention_synthesis(st, answer, [], "submit", False))
+        self.assertTrue(resolve("v2.27", {"skip_prefilled_abstention_synthesis": True})
+                        .agent_settings.skip_prefilled_abstention_synthesis)
+        with self.assertRaises(ValueError):
+            resolve("v2.27", {"skip_prefilled_abstention_synthesis": "yes"})
+
     def test_first_pass_citations_is_opt_in_and_preserves_repair(self):
         from app.agent.latency import system_prompt_for
         baseline = resolve("v2.27")

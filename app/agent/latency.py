@@ -190,6 +190,15 @@ def should_skip_abstention_synthesis(
     from app.agent.submission import _looks_like_abstention
     from app.evaluation.judges import is_explicit_abstention
 
+    if (getattr(state.settings, "skip_prefilled_abstention_synthesis", False)
+            and stopped == "submit" and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
+            and {"initial scene probe", "index prefill"}.issubset({
+                row.get("tool") for row in state.trace
+                if not row.get("error") and row.get("result_ids")})
+            and not _evidence_matches_question_terms(state)):
+        state.trace.append({"tool": "prefilled abstention synthesis skipped", "arguments": {},
+                            "seconds": 0.0, "error": None, "result_ids": []})
+        return True
     if stopped == "submit" and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
         # Do not skip if a collected passage literally contains the question's distinctive terms
         # (e.g., "Armageddon" appearing past snippet_chars in a matched passage).

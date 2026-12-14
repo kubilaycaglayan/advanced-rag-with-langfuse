@@ -67,8 +67,8 @@ Question examples identify existing test data only. They are not pipeline prompt
 | Candidate | Status | Evidence/report | Included in final combination? |
 | --- | --- | --- | --- |
 | First-pass citation instruction | Adopted by explicit user decision despite full-test regressions | `2026-12-14-lead1-first-pass-citations-experiment.md`; `2026-12-14-lead1-four-datasets-experiment.md` | Yes, as the user confirmed; retain five known individual correctness regressions as regression checks |
-| 1. Repair selection | Prepared; not started | Pending trigger audit | Only if successful |
-| 2. Justified abstentions | Prepared; not started | Pending trigger audit | Only if successful |
+| 1. Repair selection | Audit complete; no independent change justified | `2026-12-14-lead1-trigger-audit.md`; actionable cases proceed as items 2 and 3 | No separate option |
+| 2. Justified abstentions | Adopted — five-question test passed; 1.5% mean improvement | `2026-12-14-lead1-controlled-experiment-log.md` | Yes: `skip_prefilled_abstention_synthesis=true` |
 | 3. Citation-only repair | Prepared; not started | Pending support/citation audit | Only if successful |
 | 4. Preserve factual content during repair | Prepared; not started | Pending first/final-answer comparison | Only if successful |
 | 5. Necessary rewrite cost | Prepared; not started | Pending per-call cost breakdown | Only if successful |
@@ -83,7 +83,7 @@ Full datasets: QA.csv (36), Additional Questions (11), set3 (15), right-set-3 (2
 
 ## Ready state
 
-The queue and workflow are prepared. Both process questions have been answered: continue automatically after a passing five-question test, and include the previously accepted citation change in the final combination. No further clarification is needed to begin once the user says to start. No implementation or experiments were performed while preparing this plan.
+The user authorized starting after preparation. Continue automatically after each passing five-question test, commit each adopted change with its code and docs, and include the previously accepted citation change in the final combination. The tracker above records live progress.
 
 
 Execution started after the user activated the goal. Commit each adopted change with its code, configuration, tests and research notes. Leave unrelated user edits out of those commits.
