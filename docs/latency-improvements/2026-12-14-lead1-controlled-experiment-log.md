@@ -79,3 +79,33 @@ Archive source in `results/lead1-item5b-rejected.patch` and restore the accepted
 ## Queue complete; final combination
 
 Accepted options: the user's explicitly adopted `first_pass_citations=true` (known five full-test regressions preserved), plus `skip_prefilled_abstention_synthesis=true` from item 2. Item 1 supplied the audit; items 3, 4, 5a and 5b are not adopted. The final combination contains no rejected implementation. Run a combined smoke comparison on the user's original fortune question against the accepted citation option alone, then the full four pinned datasets sequentially. Record all failures and compare with the original baseline and the previously accepted citation-only full runs. Do not silently make a failing bundle the default.
+
+Combined operational smoke: accepted citation option alone `b2c9d476e260d42a` (`2f0b9260-0403-4c9a-8f60-6bad46efc8ac`) → combination `737033e7c4d6ba3b` (`e7754203-2c34-4164-b5ac-7b414708d8e5`), fortune question 23.92s → 21.16s, correctness 0.975 and citation support 0.5 in both. Neither synthesizes or exercises the new abstention skip, so this is a successful operational/quality smoke, not causal proof of additional latency savings from the skip. Proceed to the planned four full datasets using `configs/lead1-final-combined.json`; all 52 accepted-source code checks pass.
+
+
+### Final combination: first two complete datasets
+
+Additional Questions: combined run `5115ea549b7afda6`, execution `2e24463b-efc8-427f-8ff6-a338c4c22337`; mean latency 24.2109s versus original 26.7700s and accepted citation-only 26.3827s. Correctness 0.9045 versus 0.7879 / 0.9220. The photo-investigation summary regresses from accepted 0.975 to 0.45 (original 0.5): it follows the wrong photograph/event and incorrectly says no one helped, omitting the requested tracing/helper details. This violates the individual limit against the accepted citation-only run, even though it passes against the weaker original score.
+
+set3: combined `f8568d42613fedde`, execution `03f99cf0-307d-44d8-ad30-247df3668573`; mean 22.1580s versus original 23.7127s and accepted 24.8220s. Correctness 0.9243 versus 0.9867 / 0.8729; the original-baseline mean limit fails. “Who is Lisbeth Salander?” scores 0.54 versus original 1.0 / accepted 0.96 and misses her Milton Security role. The nickname list scores 0.5 versus 1.0 / 1.0 and misses central examples such as Wasp, Mimmi and Plague while listing less relevant aliases. Both fail the individual limit.
+
+The new abstention skip runs zero times in these two datasets, including all three failed questions. Their changed behavior therefore does not isolate an effect of the skip; it illustrates variability in the first-pass citation pipeline and retrieval/model paths. Retain all measured scores and manually observed answer failures without claiming causality from that option. All 26 items have matching dataset snapshots/evaluator identities and zero execution/scoring/telemetry failures. Remaining full runs continue as planned.
+
+
+### Final combination: right-set-3 complete
+
+Combined run `9cc456c7a664e5d0`, execution `4700d34f-2e58-4f37-997c-275e94f18792`: mean latency 23.4329s versus original 24.0804s and accepted citation-only 23.2218s. Correctness 0.9640 versus 0.9199 / 0.9692; mean limits pass but individual limits fail. Story summary scores 0.7667 versus 1.0 / 1.0 and invents details such as a murdered former lover “Cecilia Steiner” and “Dag Vanger (Henrik's son)”; it also misstates other events. Its judge explanation has inaccuracies (it says some explicitly mentioned facts were omitted), but the answer itself has independently visible factual errors. Berger/Mikael relationship scores 0.4667 versus 0.4833 / 1.0: it covers the affair but omits the requested professional connection/roles and other reference details. The new skip runs zero times in this dataset too. Snapshot/evaluator identities match, and all 28 items have zero execution, scoring or telemetry failures. QA.csv continues.
+
+
+### Tracking incident during final QA.csv run
+
+At 18:30:12 UTC the shared execution row `b04eff6d-cc71-4600-8c50-6096c0b656b6` was marked failed with “worker stopped while execution was active,” with no result artifact. The actual one-off experiment process remained alive (`millenium-app-run-53ca854a692e`, PID observed 2550871), and Langfuse subsequently showed 21 completed answer tasks, including one beginning at 18:32:29 UTC. The live app had restarted during this interval; its `start_worker()` calls a global `mark_interrupted()` that marks all running rows failed without checking ownership by a different one-off container. Therefore the tracking flag was not treated as a terminal experiment failure, and no duplicate run was started. The normal experiment completion code writes results and updates the row status at the end.
+
+An unrelated concurrent user edit appeared in `app/api/retrieval.py` during the run. It is outside the answering/agent/experiment modules being changed here; those modules do not import `app.api.retrieval`. Leave that edit and AGENTS.md untouched and uncommitted by this task. Document the service restart as an additional timing-condition limitation; do not patch queue ownership during this controlled experiment. Verify the final result and status after the original process exits.
+
+
+### Final combination complete
+
+QA.csv run `2a57c8c1ee1ba1a5`, execution `b04eff6d-cc71-4600-8c50-6096c0b656b6`, completed all 36 questions and automatically restored the tracker row to completed/error=None after the unrelated worker-start flag incident. Mean latency 16.5517s, correctness 0.9762, support 0.7361. The two new skips are the expected eclipse and table-salt abstentions, both correctness 1.0. A new conviction-answer regression names the financier incorrectly (0.775 correctness).
+
+All four full runs complete: 90 scored questions, no terminal item/scoring/telemetry failures, matching snapshots and evaluator identities. Weighted latency **21.9419s → 20.5630s (6.3% faster)** against original; accepted citation-only was 21.1030s. Correctness **0.9296 → 0.9550**; support **0.7056 → 0.7778**. Four individual failures versus original and six versus the accepted citation-only run remain; set3 fails the original mean gate. The previous five citation-only failures score within the original numerical limit now, but the new skip does not run on those cases, so no causal fix is claimed. Final summary and all-item before/after data: `2026-12-14-lead1-controlled-experiment-summary.md`, `results/2026-12-14-lead1-final-combined.json`. Accepted source passes all 52 checks again after the full runs. No default release/deployment.

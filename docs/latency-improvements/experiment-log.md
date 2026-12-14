@@ -228,3 +228,19 @@ Twin smoke did not synthesize. Medical smoke `8165343fdbe7aef9` → `0d2a1f6e775
 ## 2026-12-14 — Lead 1 item 5b: focused evidence rejected after expansion
 
 Medical smoke `231329528d60f74e` → `587d61d2fed9f37e`: 12.37s → 9.39s, correctness/support 1.0. Five-question expansion `7384617b240d1eea` → `4fea0cb21882e45d`: mean 15.632s → 18.526s (18.5% slower). Targeted nickname and medical rewrites improve, but broader cases add time and include manually verified answer problems not reflected by their numerical scores. Those cases did not use the evidence-focus branch, so do not claim their degradation is causally isolated to that branch; the overall test still does not justify adoption. Source archived in `results/lead1-item5b-rejected.patch`; 55 code checks passed. No full dataset run for this individual candidate.
+
+
+## 2026-12-14 — Lead 1 controlled queue completed and accepted options combined
+
+Item 1 audited all 12 baseline synthesis calls; no separate routing optimization justified. Adopted the prefilled-abstention skip after smoke/five tests (`4a1a133`), alongside the user's accepted first-pass citation instruction (`cf30d58`). Citation-only repair, draft preservation, concise synthesis and focused synthesis evidence were tested and not adopted; failed source archived rather than left active.
+
+Final config: `configs/lead1-final-combined.json`. Combined smoke on fortune followed by all four full datasets sequentially. All 90 questions scored, with matching snapshots/evaluator identities and no terminal item/scoring/telemetry failures.
+
+| Dataset | Combined run | Mean latency, original → combined | Correctness, original → combined |
+| --- | --- | ---: | ---: |
+| Additional Questions | `5115ea549b7afda6` | 26.77s → 24.21s | 0.7879 → 0.9045 |
+| set3 | `f8568d42613fedde` | 23.71s → 22.16s | 0.9867 → 0.9243 |
+| right-set-3 | `9cc456c7a664e5d0` | 24.08s → 23.43s | 0.9199 → 0.9640 |
+| QA.csv | `2a57c8c1ee1ba1a5` | 18.07s → 16.55s | 0.9567 → 0.9762 |
+
+Weighted latency 21.9419s → 20.5630s (6.3% faster); correctness 0.9296 → 0.9550; citation support 0.7056 → 0.7778; synthesis calls 22 → 6. The new skip runs only on two intended no-source-answer questions. Six individual limits fail versus the accepted citation-only run (four versus original), and set3 fails the original mean gate; the combined configuration is not released as default. All 52 accepted-source checks pass after final validation. An unrelated app restart briefly mislabelled QA.csv as interrupted while its process continued; the original run completed and restored status without a duplicate. Full evidence: `2026-12-14-lead1-controlled-experiment-summary.md`, `results/2026-12-14-lead1-final-combined.json`.

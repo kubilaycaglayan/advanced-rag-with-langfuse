@@ -87,3 +87,10 @@ The user authorized starting after preparation. Continue automatically after eac
 
 
 Execution started after the user activated the goal. Commit each adopted change with its code, configuration, tests and research notes. Leave unrelated user edits out of those commits.
+
+
+## Completion
+
+The controlled queue and final combination were completed. Item 1's audit found no independent implementation; item 2 was adopted and committed as `4a1a133`; items 3, 4, 5a and 5b were not adopted and their implementations were archived/removed. The user's previously adopted citation change is committed as `cf30d58`. The accepted options were combined and tested on all 90 questions across the four pinned datasets after a combined smoke. Every attempt, including inconclusive and failed tests, is retained.
+
+Final weighted latency is 20.5630s versus original 21.9419s (6.3% faster), correctness 0.9550 versus 0.9296, but individual and set3 mean correctness limits fail. No default release/deployment was made. Full evidence, remaining regressions, manual review and the run-tracking incident are in `2026-12-14-lead1-controlled-experiment-summary.md`. Both adopted changes include their code and documentation in separate commits.
