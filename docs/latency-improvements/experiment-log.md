@@ -213,3 +213,8 @@ Code/config option: `skip_prefilled_abstention_synthesis=true`; configuration: `
 ## 2026-12-14 — Lead 1 item 3: citation-only repair rejected
 
 Media-nickname smoke: `8f35ad528292100d` → `848dfc7df9ce6b62`, latency 16.79s → 19.93s, correctness 1.0 → 1.0, citation support 1.0 → 0.5. The model's citation-only repair was rejected and fell back to synthesis, adding a model call (3 → 4). Not adopted; no five-question expansion. Source changes archived in `results/lead1-item3-rejected.patch` and removed from production. Full notes and artifact: `2026-12-14-lead1-controlled-experiment-log.md`, `results/lead1-item3-smoke.json`.
+
+
+## 2026-12-14 — Lead 1 item 4: draft-preserving synthesis rejected
+
+The murder-question comparison did not synthesize and is recorded as inconclusive. The replacement medical-condition smoke exercised synthesis: `a3f1f260beb0bb45` → `eb7c3adaee680e92`, 17.47s → 12.44s, correctness 1.0 → 1.0, citation support 1.0 → 0.5. Manual review confirmed the rewrite added an unsupported rehabilitation-residence duration and retained a chronology ambiguity absent from the simple first draft. Not adopted; no expansion. Archive: `results/lead1-item4-rejected.patch`. All 54 code checks passed, which does not override the failed grounding check.

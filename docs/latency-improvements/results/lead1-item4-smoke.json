@@ -1,0 +1,300 @@
+{
+  "label": "lead1-item4-smoke",
+  "control_execution": "3f38c88e-21eb-489d-9974-cf4d349bd02e",
+  "candidate_execution": "3961ab6c-f0f8-4cb6-8a1a-323517e46d9d",
+  "control_run": "3994c07fb0433d4e",
+  "candidate_run": "7b541a88d55064fc",
+  "snapshot_matches": true,
+  "evaluator_matches": true,
+  "mean_control_latency": 25.14,
+  "mean_candidate_latency": 18.0,
+  "individual_correctness_pass": true,
+  "mean_correctness_pass": true,
+  "items": [
+    {
+      "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?",
+      "item_id": "87adacdf-5695-5e07-9cf3-253888a777f8",
+      "control_latency": 25.14,
+      "candidate_latency": 18.0,
+      "control_correctness": 1.0,
+      "historical_correctness": 0.95,
+      "candidate_correctness": 0.95,
+      "control_support": 0.5,
+      "candidate_support": 0.5,
+      "control_calls": 5,
+      "candidate_calls": 4,
+      "control_synth": 0,
+      "candidate_synth": 0,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "Dag Svensson and Mia Johansson were murdered by **Ronald Niedermann**, a German citizen working for Alexander Zalachenko (also known as Zala), a former Russian agent turned gangster [E1]. The police initially suspected Lisbeth Salander of the murders, but it was Niedermann who actually committed the killings on Zalachenko's orders [E2]. Blomkvist confronts Niedermann directly, telling him: \"You killed Dag Svensson and Mia Johansson. They were my friends\" [E3]. In the epilogue of *The Girl Who Kicked the Hornet's Nest*, Salander reflects that Niedermann \"had murdered the journalist Dag Svensson and his partner, Mia Johansson\" among at least eight other victims [E4].",
+      "candidate_answer": "Ronald Niedermann murdered journalist Dag Svensson and his partner Mia Johansson. Blomkvist directly confronts Niedermann, telling him: \"You killed Dag Svensson and Mia Johansson. They were my friends.\" [E1] The murders occurred because Svensson had been investigating the sex trade and, with Salander's help, zeroed in on the name Nils Bjurman, who was connected to Niedermann (Zalachenko). Niedermann killed Svensson and Johansson to silence them, and the police initially suspected Salander because her fingerprints were on the murder weapon. [E3] [E2]",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer directly states that Ronald Niedermann murdered the journalists, which matches the required fact R1. The supporting detail D1 is partially conveyed as the answer mentions Niedermann's motive and the involvement of the police, but it does not explicitly state that he acted on Zalachenko's orders.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.6346,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "partial",
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 0.95
+        },
+        {
+          "comment": "The answer makes several factual claims: (1) Ronald Niedermann murdered Dag Svensson and Mia Johansson, (2) the murders occurred because Svensson was investigating the sex trade and connected Nils Bjurman to Niedermann, and (3) the police initially suspected Salander because her fingerprints were on the murder weapon. The evidence supports the claim that Niedermann killed the journalists (E1 and E2), but the claim about the motive and the police suspicion is not directly supported by the provided evidence. The evidence (E3) only mentions that Salander gave Svensson the name Nils Bjurman, but it does not explicitly state that the police suspected Salander or that the motive was the investigation into the sex trade. Therefore, the support is incomplete.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 5.4692,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 0.5
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "1f898bae",
+            "d116178e",
+            "5d45aaf0",
+            "e8bd1dc3",
+            "73207651",
+            "c23fa58b"
+          ],
+          "scene_id": "1a3809e6",
+          "seconds": 2.78,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "252b16fa"
+          ],
+          "seconds": 0.0,
+          "tool": "premise probe"
+        },
+        {
+          "arguments": {
+            "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "514aec22",
+            "56941ca6",
+            "99757e96",
+            "5da692c7",
+            "3dc0bec1"
+          ],
+          "seconds": 0.38,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "event": "murder",
+            "person": "Dag Svensson"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.62,
+          "tool": "true_account"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "who murdered Dag Svensson and Mia Johansson"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.24,
+          "tool": "search_scenes"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Zalachenko murdered Dag Svensson Mia Johansson"
+          },
+          "error": null,
+          "result_ids": [
+            "56941ca6",
+            "514aec22",
+            "5da692c7",
+            "fb5ac219",
+            "550075a3"
+          ],
+          "seconds": 0.02,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "id": "514aec22"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "k": 5,
+            "query": "Niedermann murdered Svensson Johansson Martin Vanger"
+          },
+          "error": null,
+          "result_ids": [
+            "67e24604",
+            "82902964",
+            "d893336e",
+            "c309662f",
+            "56941ca6"
+          ],
+          "seconds": 0.02,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "k": 3,
+            "query": "Niedermann confesses to killing Svensson and Johansson"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.31,
+          "tool": "search_scenes"
+        },
+        {
+          "arguments": {
+            "id": "c309662f"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "1f898bae",
+            "d116178e",
+            "5d45aaf0",
+            "e8bd1dc3",
+            "73207651",
+            "c23fa58b"
+          ],
+          "scene_id": "1a3809e6",
+          "seconds": 2.69,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "252b16fa"
+          ],
+          "seconds": 0.0,
+          "tool": "premise probe"
+        },
+        {
+          "arguments": {
+            "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+          },
+          "error": null,
+          "result_ids": [
+            "514aec22",
+            "56941ca6",
+            "99757e96",
+            "5da692c7",
+            "3dc0bec1"
+          ],
+          "seconds": 0.44,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 2,
+            "id": "514aec22"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "after": 2,
+            "before": 2,
+            "id": "252b16fa"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "query": "Niedermann murdered Dag Svensson Mia Johansson"
+          },
+          "error": null,
+          "result_ids": [
+            "56941ca6",
+            "c309662f",
+            "90b3202f",
+            "5da692c7",
+            "fb5ac219"
+          ],
+          "seconds": 0.02,
+          "tool": "keyword_search"
+        },
+        {
+          "arguments": {
+            "after": 3,
+            "before": 1,
+            "id": "c309662f"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.05,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Ronald Niedermann murdered journalist Dag Svensson and his partner Mia Johansson. Blomkvist directly confronts Niedermann, telling him: \"You killed Dag Svensson and Mia Johansson. They were my friends.\" [c309662f] The murders occurred because Svensson had been investigating the sex trade and, with Salander's help, zeroed in on the name Nils Bjurman, who was connected to Niedermann (Zalachenko). Niedermann killed Svensson and Johansson to silence them, and the police initially suspected Salander because her fingerprints were on the murder weapon. [08f6e35f] [514aec22]",
+            "passage_ids": [
+              "c309662f",
+              "514aec22",
+              "08f6e35f"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        }
+      ]
+    }
+  ]
+}
