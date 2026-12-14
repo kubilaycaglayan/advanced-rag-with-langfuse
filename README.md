@@ -19,7 +19,7 @@ The pipeline supports local Ollama and OpenAI options.
 
 The pipeline retrieves relevant passages from the books and uses them to generate answers with citations.
 
-![Book-inspired diagram of the search pipeline, from user query to cited answer](docs/pipeline-book-inspired.svg)
+![Book-inspired diagram of the search pipeline, from user query to cited answer](docs/archive/pipeline-book-inspired.svg)
 
 1. **Understand the question**
    - **Connection check:** Look for relevant entity-card information.
@@ -122,7 +122,7 @@ Text: Mikael (person, nickname). first name of Blomkvist; another name for
 
 ### 💬 Example questions
 
-![Two example questions with answers and cited passages](docs/example-questions.svg)
+![Two example questions with answers and cited passages](docs/archive/example-questions.svg)
 
 ### ⚠️ Limitations
 
