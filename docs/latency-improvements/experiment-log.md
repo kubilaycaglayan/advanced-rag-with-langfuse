@@ -218,3 +218,8 @@ Media-nickname smoke: `8f35ad528292100d` → `848dfc7df9ce6b62`, latency 16.79s 
 ## 2026-12-14 — Lead 1 item 4: draft-preserving synthesis rejected
 
 The murder-question comparison did not synthesize and is recorded as inconclusive. The replacement medical-condition smoke exercised synthesis: `a3f1f260beb0bb45` → `eb7c3adaee680e92`, 17.47s → 12.44s, correctness 1.0 → 1.0, citation support 1.0 → 0.5. Manual review confirmed the rewrite added an unsupported rehabilitation-residence duration and retained a chronology ambiguity absent from the simple first draft. Not adopted; no expansion. Archive: `results/lead1-item4-rejected.patch`. All 54 code checks passed, which does not override the failed grounding check.
+
+
+## 2026-12-14 — Lead 1 item 5a: concise synthesis not adopted
+
+Twin smoke did not synthesize. Medical smoke `8165343fdbe7aef9` → `0d2a1f6e7756ccc9`: answer latency 12.34s → 12.14s; synthesis tokens 219 → 101, but prompt processing increased. Correctness 1.0; support 1.0 → 0.5. Both answers contain the same unsupported rehabilitation duration; do not claim the score change proves a newly introduced error. Benefit remains inconclusive and grounding concern unresolved. Not adopted; no five-question expansion. Source archived in `results/lead1-item5a-rejected.patch`; 54 code checks passed.

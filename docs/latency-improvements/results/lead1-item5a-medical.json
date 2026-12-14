@@ -1,0 +1,202 @@
+{
+  "label": "lead1-item5a-medical",
+  "control_execution": "e1f80bc3-4b37-4e28-9ef5-8f8c7916b759",
+  "candidate_execution": "45b1fa1b-1b69-4bc2-a85a-103dbbdaa80e",
+  "control_run": "8165343fdbe7aef9",
+  "candidate_run": "0d2a1f6e7756ccc9",
+  "snapshot_matches": true,
+  "evaluator_matches": true,
+  "mean_control_latency": 12.34,
+  "mean_candidate_latency": 12.14,
+  "individual_correctness_pass": true,
+  "mean_correctness_pass": true,
+  "items": [
+    {
+      "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?",
+      "item_id": "e6604c3c-f0f8-59a9-aaa5-08af5cfc4c32",
+      "control_latency": 12.34,
+      "candidate_latency": 12.14,
+      "control_correctness": 1.0,
+      "historical_correctness": 1.0,
+      "candidate_correctness": 1.0,
+      "control_support": 1.0,
+      "candidate_support": 0.5,
+      "control_calls": 3,
+      "candidate_calls": 3,
+      "control_synth": 1,
+      "candidate_synth": 1,
+      "control_citation_repairs": 0,
+      "candidate_citation_repairs": 0,
+      "control_answer": "## Holger Palmgren's Medical Condition\n\nThe passages describe two related medical events in Palmgren's history:\n\n1. **A stroke** \u2014 Three months before the court hearing depicted in Chapter 9 of *The Girl with the Dragon Tattoo*, Palmgren \"had had a stroke,\" which led to his replacement as Lisbeth's guardian by Nils Erik Bjurman [E1].\n\n2. **A severe cerebral haemorrhage** \u2014 Later, Lisbeth broke into Palmgren's apartment and found him lying on the floor, conscious but unable to speak or move. She called an ambulance and brought him to S\u00f6der Hospital, where a doctor explained that he was \"in critical condition following a severe cerebral haemorrhage\" and was not expected to regain consciousness [E2].\n\nAs a result of this cerebral haemorrhage, Palmgren spent more than two years in the Ersta rehabilitation home and required special transport and a personal assistant/trainer for outings [E3].",
+      "candidate_answer": "Holger Palmgren suffered a stroke three months before the court hearing in which Lisbeth Salander's new guardian was assigned [E1]. Later, he experienced a severe cerebral haemorrhage that left him in critical condition, unable to speak or move, and not expected to regain consciousness [E2]. He spent more than two years at the Ersta rehabilitation home before being allowed a first outing [E3].",
+      "candidate_evaluations": [
+        {
+          "comment": "The answer confirms that Holger Palmgren had a stroke (R1) and later experienced a severe cerebral hemorrhage (D1), which aligns with the reference answer.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 4.1506,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 2,
+            "fact_verdicts": {
+              "D1": "present",
+              "R1": "present"
+            },
+            "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+          },
+          "name": "answer_correctness_v2",
+          "value": 1.0
+        },
+        {
+          "comment": "The answer makes several factual claims: (1) Holger Palmgren suffered a stroke three months before the court hearing [E1], (2) he experienced a severe cerebral haemorrhage that left him in critical condition, unable to speak or move, and not expected to regain consciousness [E2], and (3) he spent more than two years at the Ersta rehabilitation home before being allowed a first outing [E3]. While [E1] and [E2] directly support the claims about the stroke and cerebral haemorrhage, [E3] only mentions that Palmgren was at the Ersta rehabilitation home and on his first outing, but does not explicitly state that he spent more than two years there. Therefore, the claim about the duration of his stay at the rehabilitation home is not fully supported by the evidence, resulting in mixed support.",
+          "config_id": null,
+          "data_type": null,
+          "metadata": {
+            "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+            "evaluator_latency_seconds": 6.0731,
+            "evaluator_model": "qwen3:8b",
+            "evaluator_version": 3,
+            "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+          },
+          "name": "citation_support_v1",
+          "value": 0.5
+        }
+      ],
+      "control_trace": [
+        {
+          "arguments": {
+            "query": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1569fd60",
+            "bca1c957",
+            "2de3ded6",
+            "dfc4b0df",
+            "98e4798b",
+            "06da1e44"
+          ],
+          "scene_id": "52c7cb3a",
+          "seconds": 2.67,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1a111360",
+            "2db890c7",
+            "02b6ed87",
+            "f9903c65"
+          ],
+          "seconds": 0.38,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "02b6ed87"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.03,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Holger Palmgren, Lisbeth Salander's former guardian, suffered a stroke. The stroke left him hospitalized and unable to continue as her guardian, resulting in Nils Erik Bjurman being assigned as her new guardian in his place.",
+            "passage_ids": [
+              "02b6ed87"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "02b6ed87",
+            "06da1e44",
+            "1a111360"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ],
+      "candidate_trace": [
+        {
+          "arguments": {
+            "query": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1569fd60",
+            "bca1c957",
+            "2de3ded6",
+            "dfc4b0df",
+            "98e4798b",
+            "06da1e44"
+          ],
+          "scene_id": "52c7cb3a",
+          "seconds": 2.78,
+          "tool": "initial scene probe"
+        },
+        {
+          "arguments": {
+            "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+          },
+          "error": null,
+          "result_ids": [
+            "1a111360",
+            "2db890c7",
+            "02b6ed87",
+            "f9903c65"
+          ],
+          "seconds": 0.42,
+          "tool": "index prefill"
+        },
+        {
+          "arguments": {
+            "id": "02b6ed87"
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.03,
+          "tool": "read_passage"
+        },
+        {
+          "arguments": {
+            "answer": "Holger Palmgren, Lisbeth Salander's former guardian, suffered a stroke. The stroke left him hospitalized and unable to continue as her guardian, resulting in Nils Erik Bjurman being assigned as her new guardian in his place.",
+            "passage_ids": [
+              "02b6ed87"
+            ]
+          },
+          "error": null,
+          "result_ids": [],
+          "seconds": 0.0,
+          "tool": "submit_answer"
+        },
+        {
+          "arguments": {
+            "rows": 10
+          },
+          "error": null,
+          "result_ids": [
+            "02b6ed87",
+            "06da1e44",
+            "1a111360"
+          ],
+          "seconds": 0.0,
+          "tool": "abstention synthesis"
+        }
+      ]
+    }
+  ]
+}
