@@ -1,0 +1,12 @@
+{
+  "datasets": ["QA.csv", "Additional Questions", "set3", "right-set-3"],
+  "books": {
+    "author": "Stieg Larsson",
+    "titles": [
+      "The Girl with the Dragon Tattoo",
+      "The Girl Who Played with Fire",
+      "The Girl Who Kicked the Hornet's Nest"
+    ]
+  },
+  "correctness_evaluator": "answer_correctness_v2"
+}
