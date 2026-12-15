@@ -319,7 +319,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                                 "run_id": execution_id,
                                 "trace_id": item_result.trace_id,
                                 "index_access_events": compacted["index_access_events"],
-                                "provenance_table": compacted["provenance_table"],
+                                "event_data_table": compacted["event_data_table"],
                             })
                     except Exception as exc:
                         out.setdefault("metrics_completeness_errors", []).append(

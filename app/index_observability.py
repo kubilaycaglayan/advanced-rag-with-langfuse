@@ -225,25 +225,29 @@ def snapshot() -> dict[str, list[dict[str, Any]]]:
 def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
     """Deduplicate repeated provenance maps for Langfuse transport.
 
-    Local experiment results keep the full per-event mapping. Langfuse batches
-    store each unique mapping once and point to it from events, avoiding large
-    repeated entity-card provenance payloads while retaining exact joins.
+    Local experiment results keep every full per-event field. Langfuse batches
+    store repeated ID lists, first-seen flags, citation overlaps, and provenance
+    once in a shared table and point to it from events, retaining exact joins.
     """
-    provenance_table: dict[str, dict[str, list[str]]] = {}
+    event_data_table: dict[str, dict[str, Any]] = {}
     compact_events = []
     for source_event in batch.get("index_access_events", []):
         event = dict(source_event)
-        provenance = event.pop("provenance", None)
-        if provenance:
-            encoded = json.dumps(provenance, ensure_ascii=False, sort_keys=True,
+        event_data = {}
+        for field_name in ("returned_passage_ids", "returned_index_ids", "result_order",
+                           "provenance", "first_seen_by_question", "final_citation_overlap"):
+            if field_name in event:
+                event_data[field_name] = event.pop(field_name)
+        if event_data:
+            encoded = json.dumps(event_data, ensure_ascii=False, sort_keys=True,
                                  separators=(",", ":"))
             reference = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-            provenance_table.setdefault(reference, provenance)
-            event["provenance_ref"] = reference
+            event_data_table.setdefault(reference, event_data)
+            event["event_data_ref"] = reference
         compact_events.append(event)
     compact = dict(batch)
     compact["index_access_events"] = compact_events
-    compact["provenance_table"] = provenance_table
+    compact["event_data_table"] = event_data_table
     return compact
 
 

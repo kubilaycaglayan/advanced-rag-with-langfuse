@@ -64,7 +64,7 @@ class IndexObservabilityTests(unittest.TestCase):
     def test_snapshot_without_scope_is_empty(self):
         self.assertEqual(snapshot(), {"index_access_events": [], "qdrant_requests": []})
 
-    def test_compact_batch_deduplicates_provenance_without_mutating_source(self):
+    def test_compact_batch_deduplicates_event_data_without_mutating_source(self):
         provenance = {"claim-1": ["passage-a", "passage-b"]}
         source = {"index_access_events": [
             {"access_id": "1", "provenance": provenance, "returned_passage_ids": ["passage-a"]},
@@ -74,12 +74,14 @@ class IndexObservabilityTests(unittest.TestCase):
 
         compacted = compact_access_batch(source)
 
-        self.assertEqual(len(compacted["provenance_table"]), 1)
-        reference = compacted["index_access_events"][0]["provenance_ref"]
-        self.assertEqual(compacted["index_access_events"][1]["provenance_ref"], reference)
-        self.assertEqual(compacted["provenance_table"][reference], provenance)
+        self.assertEqual(len(compacted["event_data_table"]), 3)
+        reference = compacted["index_access_events"][0]["event_data_ref"]
+        self.assertNotEqual(compacted["index_access_events"][1]["event_data_ref"], reference)
+        self.assertEqual(compacted["event_data_table"][reference]["provenance"], provenance)
         self.assertNotIn("provenance", compacted["index_access_events"][0])
+        self.assertNotIn("returned_passage_ids", compacted["index_access_events"][0])
         self.assertEqual(compacted["index_access_events"][2]["access_id"], "3")
+        self.assertIn("provenance", compacted["event_data_table"][compacted["index_access_events"][2]["event_data_ref"]])
         self.assertEqual(source["index_access_events"][0]["provenance"], provenance)
 
     def test_dense_cache_hit_is_one_logical_access_and_no_qdrant_request(self):
