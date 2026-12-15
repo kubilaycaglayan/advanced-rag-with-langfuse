@@ -184,3 +184,12 @@ The user explicitly adopted citation instruction + abstention skip as the new de
 Source: `results/2026-12-14-lead1-final-combined.json`. These are the saved full-dataset runs, including their original baselines; no new experiment was run for this release.
 
 Release verification: all 60 pipeline, latency, settings, answer-settings and graph integration tests pass. The release test verifies that v2.28 matches the evaluated two-option configuration exactly and preserves the v2.27 release fingerprint.
+
+## Findings from the adopted combination
+
+- Across 90 questions in four datasets, mean latency fell from 21.94s to 20.56s (6.3%). Correctness rose from 0.9296 to 0.9550, and citation support rose from 0.7056 to 0.7778. These averages are weighted by question count.
+- Citation instruction alone averaged 21.10s, correctness 0.9275 and citation support 0.7667. Adding the abstention skip produced a further observed 2.6% latency improvement, but the historical full runs do not isolate its causal effect.
+- The combination was faster than the original baseline on every dataset. Quality gains were uneven: set3 correctness fell from 0.9867 to 0.9243, exceeding the allowed 0.05 mean drop. Four questions across the datasets exceeded the 0.1 individual correctness-drop limit against the original baseline.
+- Synthesis calls fell from 22 in the baseline to 11 with citation instruction and 6 with the combination. The abstention skip actually triggered on only two questions; the remaining reduction cannot be attributed to that skip.
+- Full-run latency comparisons use historical controls and include cache, model/retrieval variation and a documented service restart. They are observed results, not a repeated, warmed comparison that isolates each change.
+- The user explicitly adopted citation instruction + abstention skip despite the documented regressions. Both are enabled in default pipeline v2.28; draft-preservation, concise-synthesis and the other rejected changes are excluded.
