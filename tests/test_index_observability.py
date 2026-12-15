@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app.index_observability import access_parent, attribution, compact_access_batch, expand_compact_access_batch, find_access_id, qdrant_call, question_scope, run_access, snapshot
+from app.index_observability import access_parent, attribution, compact_access_batch, expand_compact_access_batch, find_access_id, qdrant_call, question_scope, record_access, run_access, snapshot
+from app.entity_cards.readers import record_entity_lookup
 
 
 class IndexObservabilityTests(unittest.TestCase):
@@ -90,6 +91,23 @@ class IndexObservabilityTests(unittest.TestCase):
         self.assertIn("provenance", compacted["event_data_table"][compacted["index_access_events"][2]["event_data_ref"]])
         self.assertEqual(source["index_access_events"][0]["provenance"], provenance)
         self.assertEqual(expand_compact_access_batch(compacted), source)
+
+    def test_entity_artifact_read_and_selected_claim_lookup_are_separate(self):
+        with question_scope(question_id="entity-item") as context:
+            artifact = record_access(index_id="entity_cards:artifact@checksum",
+                                     access_method="entity_card_artifact_read",
+                                     access_kind="artifact_read", cache_status="memory_hit")
+            lookup = record_entity_lookup(index_ids=["entity-1", "claim-7"],
+                                          provenance={"claim-7": ["passage-2"]},
+                                          started=0.0)
+
+        self.assertEqual(artifact["returned_index_ids"], [])
+        self.assertEqual(artifact["provenance"], {})
+        self.assertEqual(lookup["access_method"], "entity_card_lookup")
+        self.assertEqual(lookup["parent_access_id"], artifact["access_id"])
+        self.assertEqual(lookup["returned_index_ids"], ["entity-1", "claim-7"])
+        self.assertEqual(lookup["returned_passage_ids"], ["passage-2"])
+        self.assertGreaterEqual(context.metrics_collection_ms, 0.0)
 
     def test_dense_cache_hit_is_one_logical_access_and_no_qdrant_request(self):
         from app.retrieval.search import query_points_cached

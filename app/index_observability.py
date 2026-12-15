@@ -31,6 +31,7 @@ class AccessContext:
     events: list[dict[str, Any]] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
     completeness_errors: list[str] = field(default_factory=list)
+    metrics_collection_ms: float = 0.0
     seen_passages: set[str] = field(default_factory=set)
     parent_access_id: str | None = None
 
@@ -176,6 +177,7 @@ def run_access(*, index_id: str, access_method: str, access_kind: str,
         result = operation()
     except Exception as exc:
         ended = time.perf_counter()
+        recorder_started = time.perf_counter() if context is not None else None
         try:
             event = record_access(index_id=index_id, access_method=access_method,
                           access_kind=access_kind, cache_status=(cache_status() if callable(cache_status) else cache_status),
@@ -189,8 +191,10 @@ def run_access(*, index_id: str, access_method: str, access_kind: str,
                 context.completeness_errors.append(f"Access recorder failed: {type(recorder_error).__name__}")
         if context is not None:
             context.parent_access_id = previous_parent
+            context.metrics_collection_ms += (time.perf_counter() - recorder_started) * 1000.0
         raise
     ended = time.perf_counter()
+    recorder_started = time.perf_counter() if context is not None else None
     try:
         passages = passage_ids(result) if passage_ids else []
         indexes = index_ids(result) if index_ids else []
@@ -211,15 +215,17 @@ def run_access(*, index_id: str, access_method: str, access_kind: str,
             context.completeness_errors.append("Access result could not be recorded")
     if context is not None:
         context.parent_access_id = previous_parent
+        context.metrics_collection_ms += (time.perf_counter() - recorder_started) * 1000.0
     return result
 
 
-def snapshot() -> dict[str, list[dict[str, Any]]]:
+def snapshot() -> dict[str, Any]:
     context = current()
     if context is None:
         return {"index_access_events": [], "qdrant_requests": []}
     return {"index_access_events": context.events, "qdrant_requests": context.requests,
-            "metrics_completeness_errors": context.completeness_errors}
+            "metrics_completeness_errors": context.completeness_errors,
+            "metrics_collection_ms": round(context.metrics_collection_ms, 3)}
 
 
 def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
@@ -292,6 +298,7 @@ def record_qdrant(method: str, collection: str, started: float, result: Any = No
     context = current()
     if context is None:
         return
+    recorder_started = time.perf_counter()
     ended = time.perf_counter()
     points = result[0] if method == "scroll" and isinstance(result, tuple) else getattr(result, "points", None)
     if method == "retrieve":
@@ -315,6 +322,7 @@ def record_qdrant(method: str, collection: str, started: float, result: Any = No
         "status": "error" if error else ("empty" if not ids else "success"),
         "error": f"{type(error).__name__}: {error}" if error else None,
     })
+    context.metrics_collection_ms += (time.perf_counter() - recorder_started) * 1000.0
 
 
 def qdrant_call(method: str, collection: str, operation: Callable[[], Any]) -> Any:

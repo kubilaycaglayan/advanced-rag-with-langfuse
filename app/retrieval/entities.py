@@ -7,7 +7,6 @@ from app.index_observability import run_access as _run_access
 from functools import lru_cache
 from typing import Any
 import difflib
-import hashlib
 import json
 import os
 import re
@@ -92,13 +91,10 @@ def fact_sources(path: str) -> dict[str, list[str]]:
         status[0] = "memory_hit" if after.hits > before.hits else "memory_miss"
         return result
     return _run_access(index_id=f"entity_fact_sources:{os.path.abspath(path)}",
-                       access_method="entity_fact_source_lookup", access_kind="artifact_read",
+                       access_method="entity_fact_source_artifact_read", access_kind="artifact_read",
                        operation=load,
-                       passage_ids=lambda mapping: list(dict.fromkeys(pid for ids in mapping.values() for pid in ids)),
-                       index_ids=lambda mapping: ["fact:" + hashlib.sha256(key.encode()).hexdigest() for key in mapping],
-                       provenance=lambda mapping: {"fact:" + hashlib.sha256(key.encode()).hexdigest(): list(ids)
-                                                   for key, ids in mapping.items()},
-                       cache_status=lambda: status[0])
+                       cache_status=lambda: status[0],
+                       result_status=lambda mapping: "success" if mapping else "empty")
 
 
 def connection_pairs(data: dict[str, Any], first: str, second: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

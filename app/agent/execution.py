@@ -435,12 +435,14 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
             state.final_result.update(batch)
         # Keep the batch under the question trace; publishing after this context exits
         # creates a separate root trace and breaks trace-based lookup in Langfuse.
-        _publish_index_batch(batch)
+        export_preparation_ms = _publish_index_batch(batch)
+        state.final_result["metrics_export_preparation_ms"] = export_preparation_ms
         return state.final_result
 
 
-def _publish_index_batch(batch: dict[str, Any]) -> None:
+def _publish_index_batch(batch: dict[str, Any]) -> float:
     """Hand one completed per-question batch to Langfuse's asynchronous exporter."""
+    preparation_started = time.perf_counter()
     def telemetry_error(exc: Exception) -> None:
         errors = batch.setdefault("metrics_completeness_errors", [])
         message = f"Index access batch telemetry failed: {type(exc).__name__}"
@@ -448,6 +450,9 @@ def _publish_index_batch(batch: dict[str, Any]) -> None:
             errors.append(message)
         logger.warning("%s", message)
 
+    compacted = compact_access_batch(batch)
+    compacted["metrics_export_preparation_ms"] = round(
+        (time.perf_counter() - preparation_started) * 1000.0, 3)
     with observation("index access batch", input={
             "logical_access_count": len(batch["index_access_events"]),
             "qdrant_request_count": len(batch["qdrant_requests"]),
@@ -455,6 +460,7 @@ def _publish_index_batch(batch: dict[str, Any]) -> None:
             on_error=telemetry_error) as batch_observation:
         if batch_observation is not None:
             try:
-                batch_observation.update(output=compact_access_batch(batch))
+                batch_observation.update(output=compacted)
             except Exception as exc:
                 telemetry_error(exc)
+    return round((time.perf_counter() - preparation_started) * 1000.0, 3)

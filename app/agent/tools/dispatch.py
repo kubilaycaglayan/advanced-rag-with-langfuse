@@ -112,7 +112,7 @@ def _run_tool(state: AgentState, name: str, args: dict[str, Any]) -> tuple[dict[
                 collect(payload)
                 cached_entity_event = _record_access(
                     index_id=f"entity_cards:{state.config.entity_index or 'local'}@{state.config.entity_index_checksum or 'local'}",
-                    access_method="entity_card_lookup", access_kind="artifact_read",
+                    access_method="entity_card_lookup", access_kind="cached_tool_replay",
                     returned_passage_ids=list(dict.fromkeys(passage_ids)),
                     returned_index_ids=list(dict.fromkeys(index_ids)), cache_status="hit",
                     started=cached_at, ended=cached_at)

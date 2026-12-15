@@ -52,6 +52,8 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
               "name_completed_question": None, "low_confidence": None,
               "index_access_events": agent.get("index_access_events", []),
               "qdrant_requests": agent.get("qdrant_requests", []),
-              "metrics_completeness_errors": agent.get("metrics_completeness_errors", [])}
+              "metrics_completeness_errors": agent.get("metrics_completeness_errors", []),
+              "metrics_collection_ms": agent.get("metrics_collection_ms", 0.0),
+              "metrics_export_preparation_ms": agent.get("metrics_export_preparation_ms", 0.0)}
     result.update(resolved.version_fields)
     return result

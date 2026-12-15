@@ -5,6 +5,7 @@ from app.agent.state import AgentState
 from app.indexing.entities import _cache_path as entity_cache_path
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
+from app.entity_cards.readers import record_entity_lookup
 from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
 from app.retrieval.entities import rank_facts
@@ -16,6 +17,8 @@ from app.retrieval.search import name_pairs
 from app.index_observability import access_parent, current as current_index_context
 from typing import Any
 import difflib
+import hashlib
+import time
 
 
 def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
@@ -29,26 +32,39 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
     if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_connections
         return tool_connections(state, args, data)
+    lookup_started = time.perf_counter()
     first, second = resolve_entity(data, first_name), resolve_entity(data, second_name)
     if first is None or second is None:
         missing = first_name if first is None else second_name
         close = difflib.get_close_matches(missing.casefold(), [card["key"] for card in data["cards"]], n=4, cutoff=0.6)
+        record_entity_lookup(index_ids=close, provenance={}, started=lookup_started, status="empty")
         return {"error": f"no entity card for {missing!r}", "close_names": close}
     facts, edges = connection_pairs(data, first, second)
     context = current_index_context()
     entity_parent = next((event["access_id"] for event in reversed(context.events)
-                          if event.get("access_method") == "entity_card_lookup"), None) if context else None
+                          if event.get("access_method") == "entity_card_artifact_read"), None) if context else None
     with access_parent(entity_parent):
         sources = fact_sources(str(entity_cache_path()))
     selected_fact_rows = facts[:6]
     source_ids = [member for row in selected_fact_rows for member in sources.get(row["fact"].casefold(), [])]
+    lookup_provenance = {
+        "fact:" + hashlib.sha256(row["fact"].casefold().encode()).hexdigest():
+            list(sources.get(row["fact"].casefold(), []))
+        for row in selected_fact_rows
+    }
+    lookup_provenance.update({str(edge.get("relationship_id") or "edge:" + hashlib.sha256(
+        str(edge.get("text") or "").encode()).hexdigest()): list(edge.get("members", []))
+        for edge in edges})
+    lookup = record_entity_lookup(index_ids=[first, second, *lookup_provenance.keys()],
+                                  provenance=lookup_provenance, started=lookup_started,
+                                  status="success" if lookup_provenance else "empty")
     member_ids = list(dict.fromkeys([*source_ids, *(member for edge in edges for member in edge.get("members", []))]))
     available_ids = set()
     def read_support(all_rows):
         available_ids.update(str(row["id"]) for row in all_rows)
         by_id = {str(row["id"]): row for row in all_rows}
         return list({member: by_id[member] for member in member_ids if member in by_id}.values())
-    with access_parent(entity_parent):
+    with access_parent(lookup["access_id"] if lookup else entity_parent):
         rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
     shown_facts = [row | {"passage_ids": [member[:8] for member in sources.get(row["fact"].casefold(), [])
                                            if member in available_ids][:6]}
@@ -70,12 +86,16 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
     if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_card
         return tool_card(state, args, data)
+    lookup_started = time.perf_counter()
     key = resolve_entity(data, name)
     if key is None:
         close = difflib.get_close_matches(name.casefold(), [card["key"] for card in data["cards"]], n=4, cutoff=0.6)
+        record_entity_lookup(index_ids=close, provenance={}, started=lookup_started, status="empty")
         return {"error": f"no entity card for {name!r}", "close_names": close}
     card = next(card for card in data["cards"] if card["key"] == key)
     member_ids = card.get("members", [])[:6]
+    lookup = record_entity_lookup(index_ids=[key], provenance={key: list(member_ids)},
+                                  started=lookup_started)
     def read_members(all_rows):
         by_id = {str(row["id"]): row for row in all_rows}
         return [{**by_id[member], "id": str(member)} for member in member_ids if member in by_id]

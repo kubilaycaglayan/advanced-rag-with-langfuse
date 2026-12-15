@@ -7,6 +7,7 @@ from app.agent.tools.search import _scene_points
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
+from app.entity_cards.readers import record_entity_lookup
 from app.retrieval.passages import passage_access
 from app.retrieval.passages import scene_member_rows
 from app.retrieval.search import entity_anchors
@@ -15,6 +16,7 @@ from app.retrieval.search import name_pairs
 from app.index_observability import access_parent, find_access_id
 from typing import Any
 import re
+import time
 
 
 _WHAT_HAPPENED = re.compile(r"\bwhat (?:happened|happens|went on|occurred|took place)\b|"
@@ -76,14 +78,18 @@ def _coverage_people(state: AgentState, answer: str) -> list[str]:
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []
+    lookup_started = time.perf_counter()
     if data.get("format") == "entity-claims-v2":
         anchors = entity_anchors(" ".join([state.question, answer]), data)
         people = set(anchors)
         for edge in data["edges"]:
             if edge["from"] in anchors or edge["to"] in anchors:
                 people.update((edge["from"], edge["to"]))
-        return sorted(data["entities"][eid]["label"] for eid in people
-                      if data["entities"].get(eid, {}).get("class") == "person")[:3]
+        selected = sorted(eid for eid in people
+                          if data["entities"].get(eid, {}).get("class") == "person")[:3]
+        record_entity_lookup(index_ids=selected, provenance={}, started=lookup_started,
+                             status="success" if selected else "empty")
+        return sorted(data["entities"][eid]["label"] for eid in selected)
     rows = [state.evidence[short] for short in state.order[:10] if short in state.evidence]
     match_text = " ".join([state.question, answer])
     text = " ".join([match_text] + [(row.get("text") or "")[:500] for row in rows])
@@ -108,7 +114,10 @@ def _coverage_people(state: AgentState, answer: str) -> list[str]:
     ordered = sorted(place_counts, key=lambda name: (place_counts[name], mentions.get(name, 0)), reverse=True)
     ordered += [name for name in sorted(names, key=lambda name: mentions.get(name, 0), reverse=True)
                 if name in mentions and name not in ordered]
-    return ordered[:3]
+    selected = ordered[:3]
+    record_entity_lookup(index_ids=selected, provenance={}, started=lookup_started,
+                         status="success" if selected else "empty")
+    return selected
 
 
 def _scene_chapter(state: AgentState, point: Any) -> tuple:

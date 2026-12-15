@@ -272,6 +272,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         return
     import time
     from app.agent.tools.search import _semantic_rows
+    from app.entity_cards.readers import record_entity_lookup
     from app.entity_cards.readers import selected_cards
     from app.retrieval.entities import rank_facts
     from app.retrieval.search import entity_anchors, keyword_search, keywords
@@ -310,7 +311,9 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     try:
         data = selected_cards(state.collection, state.config)
         if data and data.get("format") != "entity-claims-v2":
+            entity_lookup_started = time.perf_counter()
             anchors = sorted(entity_anchors(state.question, data))
+            selected_entity_ids = anchors[:2]
             anchor_words = {w for a in anchors for w in keywords(a)}
             q_non_name = {w for w in keywords(state.question) if len(w) >= 4 and w not in anchor_words}
             if q_non_name:
@@ -326,6 +329,9 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
                                 break
                     if len(entity_lines) >= 3:
                         break
+            record_entity_lookup(index_ids=selected_entity_ids, provenance={},
+                                 started=entity_lookup_started,
+                                 status="success" if selected_entity_ids else "empty")
     except Exception:
         entity_lines = []
 

@@ -11,6 +11,7 @@ from app.agent.tools.search import _semantic_rows
 from app.indexing.entities import _cache_path as entity_cache_path
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
+from app.entity_cards.readers import record_entity_lookup
 from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
 from app.retrieval.passages import passage_access
@@ -24,7 +25,9 @@ from app.index_observability import access_parent, current as current_index_cont
 from app.index_observability import find_access_id
 from typing import Any
 import difflib
+import hashlib
 import re
+import time
 
 
 _CONNECTION_CUE = re.compile(r"\b(know|knew|known|learn|learned|learnt|meet|met|meeting|introduc\w*|relationship|related|"
@@ -70,12 +73,15 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     if data.get("format") == "entity-claims-v2":
         from app.entity_cards.readers import tool_connections
         return tool_connections(state, {"person_a": first, "person_b": second}, data)
+    lookup_started = time.perf_counter()
     facts, edges = connection_pairs(data, first, second)
     if not facts:
+        record_entity_lookup(index_ids=[first, second], provenance={}, started=lookup_started,
+                             status="empty")
         return None
     context = current_index_context()
     entity_parent = next((event["access_id"] for event in reversed(context.events)
-                          if event.get("access_method") == "entity_card_lookup"), None) if context else None
+                          if event.get("access_method") == "entity_card_artifact_read"), None) if context else None
     with access_parent(entity_parent):
         sources = fact_sources(str(entity_cache_path()))
     shown = []
@@ -84,12 +90,20 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
         ids = sources.get(row["fact"].casefold(), [])[:6]
         support_ids.extend(ids)
         shown.append({"fact": row["fact"], "_support_ids": ids})
+    provenance = {"fact:" + hashlib.sha256(row["fact"].casefold().encode()).hexdigest():
+                  row["_support_ids"] for row in shown}
+    provenance.update({str(edge.get("relationship_id") or "edge:" + hashlib.sha256(
+        str(edge.get("text") or "").encode()).hexdigest()): list(edge.get("members", []))
+        for edge in edges[:2]})
+    lookup = record_entity_lookup(index_ids=[first, second, *provenance.keys()],
+                                  provenance=provenance, started=lookup_started,
+                                  status="success" if provenance else "empty")
     available_ids = set()
     def read_support(all_rows):
         available_ids.update(str(row["id"]) for row in all_rows)
         by_id = {str(row["id"]): row for row in all_rows}
         return [by_id[member] for member in support_ids if member in by_id]
-    with access_parent(entity_parent):
+    with access_parent(lookup["access_id"] if lookup else entity_parent):
         rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
     state.remember(rows)
     shown = [{"fact": row["fact"], "passage_ids": [member[:8] for member in row["_support_ids"] if member in available_ids]}
@@ -121,10 +135,13 @@ def _true_account_precheck(state: AgentState) -> dict[str, Any] | None:
     data = selected_cards(state.collection, state.config)
     if data is None:
         return None
+    lookup_started = time.perf_counter()
     anchors = entity_anchors(state.question, data)
     if not anchors:
+        record_entity_lookup(index_ids=[], provenance={}, started=lookup_started, status="empty")
         return None
     person = max(anchors, key=lambda key: data.get("mentions", {}).get(key, 0))
+    record_entity_lookup(index_ids=[person], provenance={}, started=lookup_started)
     payload = _tool_true_account(state, {"person": person, "event": _event_verb(state, {})})
     if payload.get("error") or not (payload.get("passages") or payload.get("true_account_scene")):
         return None
@@ -207,7 +224,11 @@ def _moment_precheck(state: AgentState) -> dict[str, Any] | None:
         anchors = set()
         data = selected_cards(state.collection, state.config)
         if data is not None:
+            lookup_started = time.perf_counter()
             anchors = entity_anchors(state.question, data)
+            record_entity_lookup(index_ids=sorted(anchors), provenance={},
+                                 started=lookup_started,
+                                 status="success" if anchors else "empty")
         scored = []
         for scene in scenes:
             summary = scene.get("summary") or ""

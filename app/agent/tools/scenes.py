@@ -8,6 +8,7 @@ from app.context.citations import _passage
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
+from app.entity_cards.readers import record_entity_lookup
 from app.retrieval.entities import display_name
 from app.retrieval.entities import person_full_name
 from app.retrieval.passages import scene_member_rows
@@ -19,6 +20,7 @@ from app.retrieval.search import qdrant_client
 from app.index_observability import access_parent, current as current_index_context
 from typing import Any
 import re
+import time
 
 
 def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
@@ -114,17 +116,22 @@ def _alias_variants(state: AgentState, moment: str) -> list[str]:
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []
+    lookup_started = time.perf_counter()
     if data.get("format") == "entity-claims-v2":
         variants = []
-        for key in entity_anchors(moment, data):
+        entity_ids = entity_anchors(moment, data)
+        for key in entity_ids:
             for name in data["data"]["names"]:
                 if name["eligible_for_resolution"] and name["reference"] == key and name["usage"] in {"alias", "nickname", "handle"}:
                     variants.append(name["text"])
+        record_entity_lookup(index_ids=entity_ids, provenance={}, started=lookup_started,
+                             status="success" if entity_ids else "empty")
         return list(dict.fromkeys(variants))
     cards = {card["key"]: card for card in data.get("cards", [])}
     alias = data.get("alias", {})
     variants = []
-    for key in sorted(entity_anchors(moment, data), key=lambda name: data.get("mentions", {}).get(name, 0)):
+    entity_ids = sorted(entity_anchors(moment, data), key=lambda name: data.get("mentions", {}).get(name, 0))
+    for key in entity_ids:
         display = display_name(key)
         if not re.search(rf"\b{re.escape(display)}\b", moment, re.I):
             continue
@@ -142,6 +149,8 @@ def _alias_variants(state: AgentState, moment: str) -> list[str]:
             if alias_name.casefold() in moment.casefold():
                 continue
             variants.append(re.sub(rf"\b{re.escape(display)}\b", alias_name, moment, flags=re.I))
+    record_entity_lookup(index_ids=entity_ids, provenance={}, started=lookup_started,
+                         status="success" if entity_ids else "empty")
     return list(dict.fromkeys(variants))[:5]
 
 

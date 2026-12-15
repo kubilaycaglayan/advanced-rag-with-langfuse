@@ -8,6 +8,7 @@ from app.context.citations import _passage
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
+from app.entity_cards.readers import record_entity_lookup
 from app.retrieval.entities import display_name
 from app.retrieval.entities import resolve_entity
 from app.retrieval.passages import scene_member_rows
@@ -16,6 +17,7 @@ from app.retrieval.search import entity_cards
 from app.index_observability import access_parent, find_access_id
 from typing import Any
 import re
+import time
 
 
 _RELATION_WORDS = re.compile(r"\b(daughter|son|father|mother|sister|brother|wife|husband|spouse|married|child|sibling)\b", re.I)
@@ -190,6 +192,7 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     event = _event_verb(state, args)
     other_name = str(args.get("other_person") or "").strip()
     data = selected_cards(state.collection, state.config) or {}
+    entity_lookup_started = time.perf_counter()
     person_key = resolve_entity(data, person_name) if data else None
     person = data["entities"][person_key]["label"] if data.get("format") == "entity-claims-v2" and person_key else display_name(person_key) if person_key else person_name
     other_key = ""
@@ -202,6 +205,9 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
             other_key = candidates[0]
     other = data.get("entities", {}).get(other_key, {}).get("label") or (display_name(other_key) if other_key else "")
     role = _relation_role(data, person_key or person, other_key or other) if other else ""
+    selected_entities = [key for key in (person_key, other_key) if key]
+    record_entity_lookup(index_ids=selected_entities, provenance={}, started=entity_lookup_started,
+                         status="success" if selected_entities else "empty")
     queries = (_true_account_queries(person, other, event, role, _pronoun(data, other_key)) if other else [
         f"{_bare_name(person)} {event}".strip()])
     passages: dict[str, dict[str, Any]] = {}

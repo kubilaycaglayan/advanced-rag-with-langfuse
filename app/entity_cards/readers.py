@@ -8,6 +8,8 @@ from app.entity_cards.artifacts import load_artifact
 from app.index_observability import run_access as _run_access
 from app.index_observability import access_parent as _access_parent
 from app.index_observability import current as _current_index_context
+from app.index_observability import record_access as _record_access
+import time
 
 
 def claim_text(claim, entities):
@@ -112,40 +114,34 @@ def selected_cards(collection, config):
             digest = manifest.get("manifest_checksum") or checksum
             return data, identity, digest
         return data, artifact_id, checksum
-    def details(value):
-        data = value[0]
-        if not data:
-            return [], [], {}
-        raw = data.get("data") or {}
-        entities = raw.get("entities") or []
-        claims = raw.get("claims") or []
-        evidence_rows = raw.get("evidence") or []
-        evidence = evidence_rows if isinstance(evidence_rows, dict) else {
-            str(row.get("id")): row for row in evidence_rows if isinstance(row, dict)}
-        index_ids = [str(row.get("id") or row.get("key")) for row in entities]
-        index_ids += [str(row.get("id")) for row in claims]
-        passage_ids = list(dict.fromkeys(str(row.get("passage_id")) for row in evidence.values()
-                                          if row.get("passage_id")))
-        provenance = {str(claim.get("id")): list(dict.fromkeys(
-            str(evidence[support].get("passage_id")) for support in claim.get("support", [])
-            if support in evidence and evidence[support].get("passage_id"))) for claim in claims}
-        provenance.update({str(entity.get("id")): list(dict.fromkeys(
-            str(evidence[eid].get("passage_id")) for eid in entity.get("mention_evidence", [])
-            if eid in evidence and evidence[eid].get("passage_id"))) for entity in entities})
-        if not index_ids:
-            cards = data.get("cards") or []
-            index_ids = [str(card.get("key")) for card in cards]
-            passage_ids = list(dict.fromkeys(str(pid) for card in cards for pid in card.get("members", [])))
-            provenance = {str(card.get("key")): [str(pid) for pid in card.get("members", [])] for card in cards}
-        return index_ids, passage_ids, provenance
     result = _run_access(index_id=f"entity_cards:{artifact_id}@{checksum or 'local'}",
-                         access_method="entity_card_lookup", access_kind="artifact_read",
+                         access_method="entity_card_artifact_read", access_kind="artifact_read",
                          operation=load,
                          cache_status=lambda: cache_status[0],
-                         index_ids=lambda value: details(value)[0],
-                         passage_ids=lambda value: details(value)[1],
-                         provenance=lambda value: details(value)[2])
+                         result_status=lambda value: "success" if value and value[0] is not None else "empty")
     return result[0] if result else None
+
+
+def record_entity_lookup(*, index_ids, provenance, started, status="success"):
+    """Record only the entity or claims selected from an already-loaded artifact."""
+    context = _current_index_context()
+    if context is None:
+        return None
+    recorder_started = time.perf_counter()
+    source = next((event for event in reversed(context.events)
+                   if event.get("access_method") in {
+                       "entity_card_artifact_read", "entity_fact_source_artifact_read"}), None)
+    passage_ids = list(dict.fromkeys(
+        str(pid) for passages in provenance.values() for pid in passages))
+    event = _record_access(
+        index_id=(source.get("index_id") if source else "entity_cards:unknown"),
+        access_method="entity_card_lookup", access_kind="in_memory_lookup",
+        returned_index_ids=list(dict.fromkeys(str(value) for value in index_ids)),
+        returned_passage_ids=passage_ids, provenance=provenance,
+        cache_status="memory_hit", status=status, started=started, ended=time.perf_counter(),
+        parent_access_id=source.get("access_id") if source else None)
+    context.metrics_collection_ms += (time.perf_counter() - recorder_started) * 1000.0
+    return event
 
 
 def resolve_name(data, name):
@@ -174,10 +170,14 @@ def card_payload(data, key):
 
 
 def tool_card(state, args, data):
+    lookup_started = time.perf_counter()
     key = resolve_name(data, str(args.get("name") or "").strip())
     if key is None:
+        choices = data["names_index"].get(str(args.get("name") or "").casefold(), [])
+        record_entity_lookup(index_ids=choices, provenance={}, started=lookup_started,
+                             status="empty")
         return {"error": "entity name missing or ambiguous; use an exact unambiguous name or entity ID",
-                "choices": data["names_index"].get(str(args.get("name") or "").casefold(), [])}
+                "choices": choices}
     payload = card_payload(data, key)
     # Rank structured claims without discarding qualifications or direct provenance.
     from app.retrieval.search import keywords
@@ -192,6 +192,13 @@ def tool_card(state, args, data):
     payload["topics"] = [t | {"claims": [cid for cid in t["claims"] if cid in shown],
                               "relationships": [rid for rid in t["relationships"] if rid in relations]} for t in payload["topics"]]
     payload["topics"] = [t for t in payload["topics"] if t["claims"] or t["relationships"] or t["names"]]
+    claim_provenance = {str(claim["id"]): list(claim["support_passage_ids"])
+                        for claim in payload["claims"]}
+    selected_index_ids = [key, *(claim["id"] for claim in payload["claims"]),
+                          *(relationship.get("relationship_id") or relationship.get("id")
+                            for relationship in payload["relationships"])]
+    record_entity_lookup(index_ids=selected_index_ids, provenance=claim_provenance,
+                         started=lookup_started)
     remember_support(state, payload["claims"], data)
     # The answering model needs selected claims, not a duplicate dump of the entire card.
     for field in ("facts", "claim_ids", "members", "name_records", "search_names"):
@@ -215,11 +222,18 @@ def remember_support(state, claims, data):
 
 
 def tool_connections(state, args, data):
+    lookup_started = time.perf_counter()
     first = resolve_name(data, str(args.get("person_a") or ""))
     second = resolve_name(data, str(args.get("person_b") or ""))
     if first is None or second is None:
+        record_entity_lookup(index_ids=[value for value in (first, second) if value],
+                             provenance={}, started=lookup_started, status="empty")
         return {"error": "missing or ambiguous entity reference"}
     claims = [claim_payload(data, c) for c in data["claims"].values() if {c["subject"], c["object"]} == {first, second}]
+    claim_provenance = {str(claim["id"]): list(claim["support_passage_ids"]) for claim in claims}
+    record_entity_lookup(index_ids=[first, second, *(claim["id"] for claim in claims)],
+                         provenance=claim_provenance, started=lookup_started,
+                         status="success" if claims else "empty")
     remember_support(state, claims, data)
     return {"person_a": data["entities"][first]["label"], "person_b": data["entities"][second]["label"],
             "artifact_id": data["manifest"]["artifact_id"], "manifest_checksum": data["manifest"]["manifest_checksum"],
