@@ -1,6 +1,6 @@
 # Lead 2 Experiment Log
 
-Status: three pre-change controls, three candidate smoke runs, and 12 expansion item-runs are complete. The smoke gate failed; expansion was run at the user's direction to measure neutral or mixed effects on the remaining questions.
+Status: three pre-change controls, three candidate smoke runs, and 12 expansion item-runs are complete. The smoke gate failed; expansion was run at the user's direction to measure neutral or mixed effects on the remaining questions. This completes the candidate experiment cycle, but not the broader ten-question baseline trace audit; five planned traces remain unaudited as noted in `2026-12-15-lead2-baseline-trace-audit.md`.
 
 ## Protocol
 

@@ -110,9 +110,9 @@ Do not simply disable synthesis based on these examples. First establish which r
 
 ## Lead 2: Avoidable search/read cycles and model turns
 
-**Status: investigation direction agreed; individual tool-call classifications are not yet established.**
+**Status: partial trace audit and staged candidate experiment complete; no fix adopted. The planned ten-question baseline audit is only half complete.**
 
-After auditing synthesis, inspect the ten questions using five or six total model calls. Those totals include synthesis, so separate loop turns from post-loop calls before attributing latency to tool use.
+After auditing synthesis, inspect the ten questions using five or six total model calls. Those totals include synthesis, so separate loop turns from post-loop calls before attributing latency to tool use. The current trace audit documents five of these ten; the other five are listed in `2026-12-15-lead2-baseline-trace-audit.md` and remain unaudited at the payload/turn level.
 
 A search or passage read may execute in milliseconds, while the model call that chooses it and the later call that processes its result cost seconds. The opportunity is to avoid unnecessary model→tool→model cycles, not merely to accelerate the retrieval operation itself. A tool call is not automatically an additional model call: multiple tool requests may occur within one model response.
 
