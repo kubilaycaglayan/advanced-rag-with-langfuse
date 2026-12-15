@@ -21,6 +21,7 @@ class AccessContext:
     question_id: str | None = None
     run_id: str | None = None
     trace_id: str | None = None
+    parent_observation_id: str | None = None
     started: float = field(default_factory=time.perf_counter)
     stage: str = "unknown"
     model_turn: int | None = None
@@ -225,7 +226,8 @@ def snapshot() -> dict[str, Any]:
         return {"index_access_events": [], "qdrant_requests": []}
     return {"index_access_events": context.events, "qdrant_requests": context.requests,
             "metrics_completeness_errors": context.completeness_errors,
-            "metrics_collection_ms": round(context.metrics_collection_ms, 3)}
+            "metrics_collection_ms": round(context.metrics_collection_ms, 3),
+            "index_metrics_parent_observation_id": context.parent_observation_id}
 
 
 def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
@@ -261,6 +263,7 @@ def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
         event["event_data_ref"] = reference
         compact_events.append(event)
     compact = dict(batch)
+    compact.pop("index_metrics_parent_observation_id", None)
     compact["index_access_events"] = compact_events
     compact["event_data_table"] = event_data_table
     compact["event_data_format"] = "deduplicated-index-access-v1"

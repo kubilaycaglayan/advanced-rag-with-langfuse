@@ -53,6 +53,7 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
               "index_access_events": agent.get("index_access_events", []),
               "qdrant_requests": agent.get("qdrant_requests", []),
               "metrics_completeness_errors": agent.get("metrics_completeness_errors", []),
-              "metrics_collection_ms": agent.get("metrics_collection_ms", 0.0)}
+              "metrics_collection_ms": agent.get("metrics_collection_ms", 0.0),
+              "index_metrics_parent_observation_id": agent.get("index_metrics_parent_observation_id")}
     result.update(resolved.version_fields)
     return result

@@ -200,7 +200,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                             cached_answer = _cached_output_with_timing(cached_output, cache_source,
                                                                        cache_lookup_seconds)
                             for field in ("index_access_events", "qdrant_requests", "metrics_completeness_errors",
-                                          "metrics_collection_ms"):
+                                          "metrics_collection_ms", "index_metrics_parent_observation_id"):
                                 cached_answer.pop(field, None)
                             return cached_answer
                         layer_scope = intermediate_cache_scope(resolved, collection, langfuse_project())
@@ -210,7 +210,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         index_metrics_by_item[item.id] = {
                             key: output.pop(key) for key in
                             ("index_access_events", "qdrant_requests", "metrics_completeness_errors",
-                             "metrics_collection_ms")
+                             "metrics_collection_ms", "index_metrics_parent_observation_id")
                             if key in output
                         }
                         output["answer_cache_status"] = cache_status
@@ -275,8 +275,10 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
         score_values: dict[str, list[float]] = {correctness_name: [], "citation_support_v1": []}
         for item_result in result.item_results:
             out = item_result.output
+            parent_observation_id = None
             if isinstance(out, dict):
                 out.update(index_metrics_by_item.get(item_result.item.id, {}))
+                parent_observation_id = out.pop("index_metrics_parent_observation_id", None)
             failed = not isinstance(out, dict) or bool(out.get("error"))
             errors += int(failed)
             scores = []
@@ -311,8 +313,11 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                     try:
                         compacted = compact_access_batch({
                             "index_access_events": out["index_access_events"]})
+                        trace_context = {"trace_id": item_result.trace_id}
+                        if parent_observation_id:
+                            trace_context["parent_span_id"] = parent_observation_id
                         with client.start_as_current_observation(
-                                trace_context={"trace_id": item_result.trace_id},
+                                trace_context=trace_context,
                                 name="index access outcome batch", as_type="span",
                                 input={"logical_access_count": len(out["index_access_events"]),
                                        "correctness_score": correctness_score}) as outcome_observation:

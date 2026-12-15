@@ -424,6 +424,7 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
             except Exception:
                 trace_id = None
         index_context.trace_id = trace_id or getattr(root, "id", None)
+        index_context.parent_observation_id = getattr(root, "id", None)
         runtime.root_observation = root
         try:
             state = invoke_graph(state, runtime)
