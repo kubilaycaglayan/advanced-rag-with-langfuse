@@ -239,4 +239,11 @@ Step 1 is ready for index-quality analysis when:
 
 ## Current status
 
-Plan only. No instrumentation, pipeline behavior, experiment, or configuration has been changed by this document.
+Implementation is committed in `c8088b2`, `237e2e8`, `d08c601`, `002126f`, `68db381`, and `3836c2f`.
+
+- Question-scoped events cover dense passage and scene search, BM25, passage ID/window/member/chapter reads, scene ID/member lookup, entity-card and fact-source reads, name statistics, moment resolution, and final submission verification.
+- Physical Qdrant `query_points`, `retrieve`, and paginated `scroll` calls are recorded separately and linked to logical accesses. Collection-existence checks are metadata checks and are not counted as Qdrant data requests.
+- Events are buffered in memory during answering, enriched with citation overlap after answer completion and with score after evaluation, then exported as per-question batches. Scored-run summaries keep logical accesses and Qdrant requests separate.
+- Telemetry failures are fail-open and carried into experiment results as metrics-completeness errors. Cached tool reads replay their logical accesses without inventing physical requests.
+- Verification so far: 97 focused unit tests pass; `compileall` and `git diff --check` pass. A local synthetic recorder microbenchmark measured a median 2.4 µs per logical event over 8,000 no-op accesses across five rounds. This measures recorder cost only; it is not an end-to-end answer-latency comparison.
+- No experiment or live traced question run has been launched. Controlled access-family traces and matched instrumented/uninstrumented end-to-end latency runs remain unverified; criterion 8 is therefore open pending authorization to run that comparison.
