@@ -82,3 +82,14 @@ class FailOpenTelemetry(unittest.TestCase):
                 with owner, context:
                     result.append('answer')
                 self.assertEqual(result, ['answer'])
+
+    def test_observation_reports_context_failures_to_optional_callback(self):
+        for phase in ('enter', 'exit'):
+            with self.subTest(phase=phase), patch('app.corpus_profiles.langfuse_enabled', return_value=True):
+                client = Mock()
+                client.start_as_current_observation.return_value = BrokenContext(phase)
+                failures = []
+                with use_client(client), observation('test', on_error=failures.append):
+                    pass
+                self.assertEqual(len(failures), 1)
+                self.assertIn(f'telemetry {phase} failed', str(failures[0]))

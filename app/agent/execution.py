@@ -40,6 +40,7 @@ from app.pipelines.config import ResolvedPipelineConfig
 from typing import Any
 from typing import Callable
 import json
+import logging
 import re
 import time
 from app.index_observability import attribution as index_attribution
@@ -48,6 +49,8 @@ from app.index_observability import snapshot as index_snapshot
 import hashlib
 
 from app.agent.state import ExecutionState, AgentRuntime
+
+logger = logging.getLogger(__name__)
 
 
 def update_observation(observation: Any | None, **fields: Any) -> None:
@@ -435,8 +438,20 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
 
 def _publish_index_batch(batch: dict[str, Any]) -> None:
     """Hand one completed per-question batch to Langfuse's asynchronous exporter."""
+    def telemetry_error(exc: Exception) -> None:
+        errors = batch.setdefault("metrics_completeness_errors", [])
+        message = f"Index access batch telemetry failed: {type(exc).__name__}"
+        if message not in errors:
+            errors.append(message)
+        logger.warning("%s", message)
+
     with observation("index access batch", input={
             "logical_access_count": len(batch["index_access_events"]),
             "qdrant_request_count": len(batch["qdrant_requests"]),
-            "metrics_completeness_errors": len(batch.get("metrics_completeness_errors") or [])}) as batch_observation:
-        _update_observation(batch_observation, output=batch)
+            "metrics_completeness_errors": len(batch.get("metrics_completeness_errors") or [])},
+            on_error=telemetry_error) as batch_observation:
+        if batch_observation is not None:
+            try:
+                batch_observation.update(output=batch)
+            except Exception as exc:
+                telemetry_error(exc)

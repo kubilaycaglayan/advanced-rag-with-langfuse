@@ -6,7 +6,7 @@ from contextvars import ContextVar
 import logging
 import os
 import sys
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 logger = logging.getLogger(__name__)
 _client_context: ContextVar[Any | None] = ContextVar("corpus_langfuse_client", default=None)
@@ -46,12 +46,13 @@ def use_client(client: Any) -> Iterator[None]:
 
 
 @contextmanager
-def _safe_context(context: Any) -> Iterator[Any | None]:
+def _safe_context(context: Any, *, on_error: Callable[[Exception], None] | None = None) -> Iterator[Any | None]:
     """Enter/exit telemetry separately from application work; never suppress work errors."""
     try:
         handle = context.__enter__()
-    except Exception:
+    except Exception as exc:
         logger.debug("Langfuse context entry failed", exc_info=True)
+        _report_error(on_error, exc)
         yield None
         return
     try:
@@ -60,14 +61,16 @@ def _safe_context(context: Any) -> Iterator[Any | None]:
         exception = sys.exc_info()
         try:
             context.__exit__(*exception)
-        except Exception:
+        except Exception as exc:
             logger.debug("Langfuse context cleanup failed", exc_info=True)
+            _report_error(on_error, exc)
         raise
     else:
         try:
             context.__exit__(None, None, None)
-        except Exception:
+        except Exception as exc:
             logger.debug("Langfuse context exit failed", exc_info=True)
+            _report_error(on_error, exc)
 
 
 @contextmanager
@@ -87,7 +90,8 @@ def trace_scope(**attributes: Any) -> Iterator[None]:
 
 @contextmanager
 def observation(name: str, *, as_type: str = "span", input: Any = None,
-                model: str | None = None, prompt: Any = None, metadata: dict[str, Any] | None = None) -> Iterator[Any | None]:
+                model: str | None = None, prompt: Any = None, metadata: dict[str, Any] | None = None,
+                on_error: Callable[[Exception], None] | None = None) -> Iterator[Any | None]:
     context = nullcontext(None)
     try:
         from app.corpus_profiles import langfuse_enabled
@@ -98,14 +102,25 @@ def observation(name: str, *, as_type: str = "span", input: Any = None,
                 client = get_client()
             context = client.start_as_current_observation(as_type=as_type, name=name,
                                                           input=input, model=model, metadata=metadata, prompt=prompt)
-    except Exception:
+    except Exception as exc:
         logger.debug("Langfuse observation setup failed", exc_info=True)
-    with _safe_context(context) as obs:
+        if on_error is not None:
+            _report_error(on_error, exc)
+    with _safe_context(context, on_error=on_error) as obs:
         try:
             yield obs
         except BaseException as exc:
             update(obs, level="ERROR", status_message=f"{type(exc).__name__}: {exc}")
             raise
+
+
+def _report_error(callback: Callable[[Exception], None] | None, error: Exception) -> None:
+    if callback is None:
+        return
+    try:
+        callback(error)
+    except Exception:
+        logger.debug("Langfuse error callback failed", exc_info=True)
 
 
 def update(observation: Any | None, **fields: Any) -> None:
