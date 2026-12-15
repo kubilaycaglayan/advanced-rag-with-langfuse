@@ -406,34 +406,36 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
     index_context.started = state.started
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph
-    try:
-        with observation("agent run", input={"question": question, "model": settings.model}) as root:
-            trace_id = getattr(root, "trace_id", None)
-            if not trace_id:
-                try:
-                    from opentelemetry import trace as trace_api
-                    span_context = trace_api.get_current_span().get_span_context()
-                    if span_context.is_valid:
-                        trace_id = f"{span_context.trace_id:032x}"
-                except Exception:
-                    trace_id = None
-            index_context.trace_id = trace_id or getattr(root, "id", None)
-            runtime.root_observation = root
+    with observation("agent run", input={"question": question, "model": settings.model}) as root:
+        trace_id = getattr(root, "trace_id", None)
+        if not trace_id:
+            try:
+                from opentelemetry import trace as trace_api
+                span_context = trace_api.get_current_span().get_span_context()
+                if span_context.is_valid:
+                    trace_id = f"{span_context.trace_id:032x}"
+            except Exception:
+                trace_id = None
+        index_context.trace_id = trace_id or getattr(root, "id", None)
+        runtime.root_observation = root
+        try:
             state = invoke_graph(state, runtime)
-    except BaseException:
-        _publish_index_batch(index_snapshot())
-        raise
-    assert state.final_result is not None
-    batch = index_snapshot()
-    cited_ids = [str(value).casefold() for value in state.final_result.get("passage_ids", [])]
-    for event in batch["index_access_events"]:
-        returned = [str(value) for value in event.get("returned_passage_ids", [])]
-        event["final_citation_overlap"] = [pid for pid in returned
-                                           if any(pid.casefold().startswith(cite) for cite in cited_ids)]
-    if include_index_metrics:
-        state.final_result.update(batch)
-    _publish_index_batch(batch)
-    return state.final_result
+        except BaseException:
+            _publish_index_batch(index_snapshot())
+            raise
+        assert state.final_result is not None
+        batch = index_snapshot()
+        cited_ids = [str(value).casefold() for value in state.final_result.get("passage_ids", [])]
+        for event in batch["index_access_events"]:
+            returned = [str(value) for value in event.get("returned_passage_ids", [])]
+            event["final_citation_overlap"] = [pid for pid in returned
+                                               if any(pid.casefold().startswith(cite) for cite in cited_ids)]
+        if include_index_metrics:
+            state.final_result.update(batch)
+        # Keep the batch under the question trace; publishing after this context exits
+        # creates a separate root trace and breaks trace-based lookup in Langfuse.
+        _publish_index_batch(batch)
+        return state.final_result
 
 
 def _publish_index_batch(batch: dict[str, Any]) -> None:

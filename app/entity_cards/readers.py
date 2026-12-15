@@ -97,7 +97,11 @@ def selected_cards(collection, config):
         artifact_id = str(entity_cards_path(collection, config))
     cache_status = ["memory_miss"]
     def load():
-        cache = _projection if config.entity_index else entity_cards
+        if config.entity_index:
+            cache = _projection
+        else:
+            from app.retrieval.search import entity_cards
+            cache = entity_cards
         before = cache.cache_info()
         data = _selected_cards(collection, config)
         after = cache.cache_info()
