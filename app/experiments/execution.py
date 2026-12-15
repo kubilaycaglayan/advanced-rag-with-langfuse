@@ -25,6 +25,8 @@ from app.experiments.store import update_execution
 from app.experiments.telemetry import _client
 from app.experiments.telemetry import _flush_client
 from app.experiments.telemetry import _verify_trace_upload
+from app.experiments.index_report import build_index_observability
+from app.experiments.index_report import enrich_access_events
 from app.identity import dataset_snapshot
 from app.indexing.passages import build_index
 from app.observability import observation
@@ -289,22 +291,27 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
             if isinstance(out, dict):
                 out["answer_cache_status"] = cache_statuses.get(item_result.item.id, "bypassed")
                 out["answer_cache_approved"] = cache_write
-                cited_ids = [str(value).casefold() for value in (out.get("passage_ids") or [])]
-                for event in out.get("index_access_events", []):
-                    event["trace_id"] = item_result.trace_id
-                    event["question_id"] = str(item_result.item.id)
-                    event["run_id"] = execution_id
-                    returned = [str(value) for value in event.get("returned_passage_ids", [])]
-                    overlap = [pid for pid in returned if any(pid.casefold().startswith(cite) for cite in cited_ids)]
-                    event["final_citation_overlap"] = overlap
-                    event["correctness_score"] = correctness_score
-                    if correctness_score is not None:
-                        if not overlap or correctness_score <= 0.5:
-                            event["usefulness_classification"] = "not_useful_under_rule"
-                        elif any(event.get("first_seen_by_question", {}).get(pid, False) for pid in overlap):
-                            event["usefulness_classification"] = "useful_new_cited_evidence"
-                        else:
-                            event["usefulness_classification"] = "useful_repeated_cited_evidence"
+                enrich_access_events(out.get("index_access_events", []),
+                                     item_id=str(item_result.item.id), run_id=execution_id,
+                                     trace_id=item_result.trace_id,
+                                     passage_ids=out.get("passage_ids") or [],
+                                     correctness_score=correctness_score)
+                if correctness_score is not None and out.get("index_access_events"):
+                    try:
+                        with client.start_as_current_observation(
+                                trace_context={"trace_id": item_result.trace_id},
+                                name="index access outcome batch", as_type="span",
+                                input={"logical_access_count": len(out["index_access_events"]),
+                                       "correctness_score": correctness_score}) as outcome_observation:
+                            outcome_observation.update(output={
+                                "question_id": str(item_result.item.id),
+                                "run_id": execution_id,
+                                "trace_id": item_result.trace_id,
+                                "index_access_events": out["index_access_events"],
+                            })
+                    except Exception as exc:
+                        out.setdefault("metrics_completeness_errors", []).append(
+                            f"Index outcome telemetry could not be queued: {type(exc).__name__}")
             previous_cache_status = cache_statuses.get(item_result.item.id, "bypassed")
             cache_statuses[item_result.item.id] = (
                 "approved" if cache_write and previous_cache_status != "hit" else previous_cache_status
@@ -313,70 +320,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                                  "trace_id": item_result.trace_id, "output": _jsonable(out), "evaluations": scores,
                                  "failed": failed, "answer_cache_status": cache_statuses[item_result.item.id],
                                  "correctness_score": correctness_score})
-        scored_events = [event for row in item_results
-                         if row.get("correctness_score") is not None and not row.get("failed")
-                         for event in ((row.get("output") or {}).get("index_access_events") or [])]
-        index_summary: dict[str, dict[str, Any]] = {}
-        method_summary: dict[str, dict[str, Any]] = {}
-        question_summary: dict[str, dict[str, Any]] = {}
-        for row in item_results:
-            if not row.get("failed") and row.get("correctness_score") is not None:
-                question_summary[str(row["item_id"])] = {
-                    "correctness_score": row["correctness_score"], "logical_accesses": 0,
-                    "useful_accesses": 0, "not_useful_accesses": 0,
-                    "first_cited_evidence_offset_s": None,
-                }
-        for event in scored_events:
-            index_id = str(event.get("index_id") or "unknown")
-            bucket = index_summary.setdefault(index_id, {
-                "logical_accesses": 0, "question_ids": set(), "useful_new_cited_evidence": 0,
-                "useful_repeated_cited_evidence": 0, "not_useful_under_rule": 0,
-                "logical_latency_ms": 0.0, "by_method": {},
-            })
-            bucket["logical_accesses"] += 1
-            bucket["question_ids"].add(event.get("question_id"))
-            bucket["logical_latency_ms"] += float(event.get("inner_latency_ms") or 0.0)
-            classification = event.get("usefulness_classification")
-            if classification in bucket:
-                bucket[classification] += 1
-            method = str(event.get("access_method") or "unknown")
-            bucket["by_method"][method] = bucket["by_method"].get(method, 0) + 1
-            bucket.setdefault("by_stage", {})[str(event.get("stage") or "unknown")] = (
-                bucket.setdefault("by_stage", {}).get(str(event.get("stage") or "unknown"), 0) + 1)
-            if event.get("tool_name"):
-                position = f"{event.get('tool_ordinal')}:{event.get('tool_name')}"
-                bucket.setdefault("by_tool_position", {})[position] = bucket.setdefault("by_tool_position", {}).get(position, 0) + 1
-            method_bucket = method_summary.setdefault(method, {"logical_accesses": 0, "logical_latency_ms": 0.0})
-            method_bucket["logical_accesses"] += 1
-            method_bucket["logical_latency_ms"] += float(event.get("inner_latency_ms") or 0.0)
-            question_id = str(event.get("question_id") or "unknown")
-            question = question_summary.setdefault(question_id, {
-                "correctness_score": event.get("correctness_score"), "logical_accesses": 0,
-                "useful_accesses": 0, "not_useful_accesses": 0,
-                "first_cited_evidence_offset_s": None,
-            })
-            question["logical_accesses"] += 1
-            if (event.get("usefulness_classification") or "").startswith("useful_"):
-                question["useful_accesses"] += 1
-            elif event.get("usefulness_classification") == "not_useful_under_rule":
-                question["not_useful_accesses"] += 1
-            if event.get("final_citation_overlap"):
-                offset = event.get("request_start_offset_s")
-                if offset is not None and (question["first_cited_evidence_offset_s"] is None
-                                           or offset < question["first_cited_evidence_offset_s"]):
-                    question["first_cited_evidence_offset_s"] = offset
-        for bucket in index_summary.values():
-            bucket["distinct_questions"] = len(bucket["question_ids"])
-            bucket["question_ids"] = sorted(value for value in bucket["question_ids"] if value is not None)
-        qdrant_rows = [request for row in item_results
-                       if not row.get("failed") and row.get("correctness_score") is not None
-                       for request in ((row.get("output") or {}).get("qdrant_requests") or [])]
-        qdrant_summary: dict[str, dict[str, Any]] = {}
-        for request in qdrant_rows:
-            key = str(request.get("request_method") or "unknown")
-            bucket = qdrant_summary.setdefault(key, {"requests": 0, "duration_ms": 0.0})
-            bucket["requests"] += 1
-            bucket["duration_ms"] += float(request.get("duration_ms") or 0.0)
+        index_observability = build_index_observability(item_results)
         means = {name: (sum(values) / len(values) if values else None) for name, values in score_values.items()}
         summaries = {name: {"mean": means[name], "valid_count": len(values)} for name, values in score_values.items()}
         agent_usage_rows = [row["output"].get("agent_usage") for row in item_results
@@ -421,7 +365,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
         for item_result in item_results:
             result_output = item_result.get("output") or {}
             trace_error = _verify_trace_upload(client, item_result["trace_id"],
-                                               require_index_batch="index_access_events" in result_output)
+                                               require_index_batch="index_access_events" in result_output,
+                                               require_index_outcomes=(item_result.get("correctness_score") is not None
+                                                                       and bool(result_output.get("index_access_events"))))
             if trace_error:
                 telemetry_failures.append(f"item {item_result['item_id']}: {trace_error}")
             metric_errors = ((item_result.get("output") or {}).get("metrics_completeness_errors") or [])
@@ -431,12 +377,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                           "retry_of_execution_id": payload.get("retry_of_execution_id"),
                           "dataset_id": dataset.id, "dataset_version": version.isoformat(), "dataset_snapshot_sha256": snapshot["sha256"],
                           "dataset_item_count": len(items), "completed_item_count": len(item_results), "failed_item_count": errors,
-                          "index_observability": {"scored_logical_access_count": len(scored_events),
-                              "scored_question_count": sum(1 for row in item_results if not row.get("failed") and row.get("correctness_score") is not None),
-                              "distinct_questions_using_any_index": len({event.get("question_id") for event in scored_events}),
-                              "indexes": index_summary, "logical_accesses_by_method": method_summary,
-                              "per_question": question_summary, "qdrant_api_requests": qdrant_summary,
-                              "qdrant_request_count": len(qdrant_rows)},
+                          "index_observability": index_observability,
                           "evaluation_failure_count": sum(1 for row in item_results for score in row["evaluations"] if str(score.get("name", "")).endswith("_error")),
                           "missing_correctness_score_count": sum(1 for row in item_results
                               if not row.get("failed") and row.get("correctness_score") is None),

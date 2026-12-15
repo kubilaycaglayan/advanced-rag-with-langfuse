@@ -6,6 +6,8 @@ from copy import deepcopy
 
 from app.entity_cards.artifacts import load_artifact
 from app.index_observability import run_access as _run_access
+from app.index_observability import access_parent as _access_parent
+from app.index_observability import current as _current_index_context
 
 
 def claim_text(claim, entities):
@@ -200,7 +202,11 @@ def remember_support(state, claims, data):
     def read_support(rows):
         by_id = {str(row["id"]): row for row in rows}
         return [{**by_id[pid], "id": str(pid)} for pid in members if pid in by_id]
-    rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
+    context = _current_index_context()
+    parent_id = next((event["access_id"] for event in reversed(context.events)
+                      if event.get("access_method") == "entity_card_lookup"), None) if context else None
+    with _access_parent(parent_id):
+        rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
     state.remember(rows)
 
 

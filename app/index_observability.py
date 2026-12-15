@@ -52,6 +52,21 @@ def current() -> AccessContext | None:
 
 
 @contextmanager
+def access_parent(access_id: str | None) -> Iterator[None]:
+    """Attach a nested index operation to an already completed logical access."""
+    context = current()
+    if context is None or access_id is None:
+        yield
+        return
+    previous = context.parent_access_id
+    context.parent_access_id = access_id
+    try:
+        yield
+    finally:
+        context.parent_access_id = previous
+
+
+@contextmanager
 def attribution(*, stage: str | None = None, model_turn: int | None = None,
                 tool_name: str | None = None, tool_ordinal: int | None = None,
                 tool_observation_id: str | None = None) -> Iterator[None]:

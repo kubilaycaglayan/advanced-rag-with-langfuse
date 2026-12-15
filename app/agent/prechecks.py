@@ -20,6 +20,7 @@ from app.retrieval.search import entity_anchors
 from app.retrieval.search import entity_cards
 from app.retrieval.search import keyword_search
 from app.retrieval.search import name_pairs
+from app.index_observability import access_parent, current as current_index_context
 from typing import Any
 import difflib
 import re
@@ -71,7 +72,11 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     facts, edges = connection_pairs(data, first, second)
     if not facts:
         return None
-    sources = fact_sources(str(entity_cache_path()))
+    context = current_index_context()
+    entity_parent = next((event["access_id"] for event in reversed(context.events)
+                          if event.get("access_method") == "entity_card_lookup"), None) if context else None
+    with access_parent(entity_parent):
+        sources = fact_sources(str(entity_cache_path()))
     shown = []
     support_ids = []
     for row in facts[:4]:
@@ -83,9 +88,8 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
         available_ids.update(str(row["id"]) for row in all_rows)
         by_id = {str(row["id"]): row for row in all_rows}
         return [by_id[member] for member in support_ids if member in by_id]
-    rows = passage_access(state.collection,
-                          read_support,
-                          access_kind="entity_support_read")
+    with access_parent(entity_parent):
+        rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
     state.remember(rows)
     shown = [{"fact": row["fact"], "passage_ids": [member[:8] for member in row["_support_ids"] if member in available_ids]}
              for row in shown]

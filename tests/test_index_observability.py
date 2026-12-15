@@ -1,6 +1,7 @@
 """Question-scoped logical-access and physical-request telemetry contracts."""
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from app.index_observability import attribution, qdrant_call, question_scope, run_access, snapshot
 
@@ -50,6 +51,30 @@ class IndexObservabilityTests(unittest.TestCase):
 
     def test_snapshot_without_scope_is_empty(self):
         self.assertEqual(snapshot(), {"index_access_events": [], "qdrant_requests": []})
+
+    def test_dense_cache_hit_is_one_logical_access_and_no_qdrant_request(self):
+        from app.retrieval.search import query_points_cached
+        client = SimpleNamespace(query_points=lambda **kwargs: self.fail("cache hit must not call Qdrant"))
+        with question_scope(question_id="item-cache") as context:
+            def cache_hit(*args, **kwargs):
+                kwargs["on_cache_status"]("hit")
+                return [{"id": "p-cached", "payload": {"text": "passage"}, "score": 0.8}]
+            with patch("app.retrieval.search._cache_value", side_effect=cache_hit):
+                points = query_points_cached(client, "passages-v1", [0.1], 3, "query")
+            self.assertEqual([point.id for point in points], ["p-cached"])
+            self.assertEqual(len(context.events), 1)
+            self.assertEqual(context.events[0]["cache_status"], "hit")
+            self.assertEqual(context.events[0]["returned_passage_ids"], ["p-cached"])
+            self.assertEqual(context.requests, [])
+
+    def test_dense_empty_result_is_inspectable(self):
+        from app.retrieval.search import query_points_cached
+        client = SimpleNamespace(query_points=lambda **kwargs: SimpleNamespace(points=[]))
+        with question_scope(question_id="item-empty") as context:
+            points = query_points_cached(client, "passages-v1", [0.1], 3, "query")
+            self.assertEqual(points, [])
+            self.assertEqual(context.events[0]["status"], "empty")
+            self.assertEqual(context.requests[0]["status"], "empty")
 
 
 if __name__ == "__main__":

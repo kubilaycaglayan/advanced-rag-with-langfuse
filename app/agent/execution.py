@@ -45,6 +45,7 @@ import time
 from app.index_observability import attribution as index_attribution
 from app.index_observability import question_scope as index_question_scope
 from app.index_observability import snapshot as index_snapshot
+import hashlib
 
 from app.agent.state import ExecutionState, AgentRuntime
 
@@ -292,7 +293,7 @@ def process_reply_tools(state: ExecutionState, runtime: AgentRuntime) -> None:
             if payload["passage_ids"]:
                 focus = list(dict.fromkeys([*state.premise_evidence, *state.focus]))
                 focus = [short for short in focus if short not in payload["passage_ids"]][:6]
-                with observation("submission verification", input=payload) as verification_obs:
+                with index_attribution(stage="submission_verification"), observation("submission verification", input=payload) as verification_obs:
                     supported, reason = _verify_submission(state, payload["raw_answer"], payload["passage_ids"], focus)
                     update_observation(verification_obs, output={"supported": supported, "reason": reason},
                                        level="DEFAULT" if supported else "WARNING")
@@ -385,7 +386,8 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
     if settings is not None and not isinstance(settings, AgentSettings):
         raise ValueError("settings must be AgentSettings")
     settings = settings or AgentSettings()
-    with index_question_scope(question_id=question_id, run_id=run_id) as index_context:
+    stable_question_id = question_id or ("interactive:" + hashlib.sha256(question.encode("utf-8")).hexdigest())
+    with index_question_scope(question_id=stable_question_id, run_id=run_id) as index_context:
         return _run_agent_scoped(question, collection, config, settings, on_event,
                                  system_prompt, pipeline_version, index_context, include_index_metrics)
 
@@ -401,16 +403,40 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
     index_context.started = state.started
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph
-    with observation("agent run", input={"question": question, "model": settings.model}) as root:
-        index_context.trace_id = getattr(root, "trace_id", None) or getattr(root, "id", None)
-        runtime.root_observation = root
-        state = invoke_graph(state, runtime)
+    try:
+        with observation("agent run", input={"question": question, "model": settings.model}) as root:
+            trace_id = getattr(root, "trace_id", None)
+            if not trace_id:
+                try:
+                    from opentelemetry import trace as trace_api
+                    span_context = trace_api.get_current_span().get_span_context()
+                    if span_context.is_valid:
+                        trace_id = f"{span_context.trace_id:032x}"
+                except Exception:
+                    trace_id = None
+            index_context.trace_id = trace_id or getattr(root, "id", None)
+            runtime.root_observation = root
+            state = invoke_graph(state, runtime)
+    except BaseException:
+        _publish_index_batch(index_snapshot())
+        raise
     assert state.final_result is not None
     batch = index_snapshot()
+    cited_ids = [str(value).casefold() for value in state.final_result.get("passage_ids", [])]
+    for event in batch["index_access_events"]:
+        returned = [str(value) for value in event.get("returned_passage_ids", [])]
+        event["final_citation_overlap"] = [pid for pid in returned
+                                           if any(pid.casefold().startswith(cite) for cite in cited_ids)]
     if include_index_metrics:
         state.final_result.update(batch)
+    _publish_index_batch(batch)
+    return state.final_result
+
+
+def _publish_index_batch(batch: dict[str, Any]) -> None:
+    """Hand one completed per-question batch to Langfuse's asynchronous exporter."""
     with observation("index access batch", input={
             "logical_access_count": len(batch["index_access_events"]),
-            "qdrant_request_count": len(batch["qdrant_requests"])}) as batch_observation:
+            "qdrant_request_count": len(batch["qdrant_requests"]),
+            "metrics_completeness_errors": len(batch.get("metrics_completeness_errors") or [])}) as batch_observation:
         _update_observation(batch_observation, output=batch)
-    return state.final_result

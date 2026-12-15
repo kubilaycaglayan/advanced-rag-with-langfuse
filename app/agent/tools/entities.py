@@ -13,6 +13,7 @@ from app.retrieval.passages import passage_access
 from app.retrieval.search import entity_cards
 from app.retrieval.search import keywords
 from app.retrieval.search import name_pairs
+from app.index_observability import access_parent, current as current_index_context
 from typing import Any
 import difflib
 
@@ -34,7 +35,11 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
         close = difflib.get_close_matches(missing.casefold(), [card["key"] for card in data["cards"]], n=4, cutoff=0.6)
         return {"error": f"no entity card for {missing!r}", "close_names": close}
     facts, edges = connection_pairs(data, first, second)
-    sources = fact_sources(str(entity_cache_path()))
+    context = current_index_context()
+    entity_parent = next((event["access_id"] for event in reversed(context.events)
+                          if event.get("access_method") == "entity_card_lookup"), None) if context else None
+    with access_parent(entity_parent):
+        sources = fact_sources(str(entity_cache_path()))
     selected_fact_rows = facts[:6]
     source_ids = [member for row in selected_fact_rows for member in sources.get(row["fact"].casefold(), [])]
     member_ids = list(dict.fromkeys([*source_ids, *(member for edge in edges for member in edge.get("members", []))]))
@@ -43,9 +48,8 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
         available_ids.update(str(row["id"]) for row in all_rows)
         by_id = {str(row["id"]): row for row in all_rows}
         return list({member: by_id[member] for member in member_ids if member in by_id}.values())
-    rows = passage_access(state.collection,
-                          read_support,
-                          access_kind="entity_support_read")
+    with access_parent(entity_parent):
+        rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
     shown_facts = [row | {"passage_ids": [member[:8] for member in sources.get(row["fact"].casefold(), [])
                                            if member in available_ids][:6]}
                    for row in selected_fact_rows]
@@ -75,9 +79,11 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
     def read_members(all_rows):
         by_id = {str(row["id"]): row for row in all_rows}
         return [{**by_id[member], "id": str(member)} for member in member_ids if member in by_id]
-    rows = passage_access(state.collection,
-                          read_members,
-                          access_kind="entity_support_read")
+    context = current_index_context()
+    entity_parent = next((event["access_id"] for event in reversed(context.events)
+                          if event.get("access_method") == "entity_card_lookup"), None) if context else None
+    with access_parent(entity_parent):
+        rows = passage_access(state.collection, read_members, access_kind="entity_support_read")
     state.remember(rows)
     about = str(args.get("about") or state.question)
     links = []

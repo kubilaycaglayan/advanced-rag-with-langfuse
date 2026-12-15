@@ -16,6 +16,7 @@ from app.retrieval.search import entity_anchors
 from app.retrieval.search import entity_cards
 from app.retrieval.moments import moment_scene_hits
 from app.retrieval.search import qdrant_client
+from app.index_observability import access_parent, current as current_index_context
 from typing import Any
 import re
 
@@ -29,7 +30,11 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
     characters, the size of one scene window and the per-call token budget.
     """
     members = [str(member) for member in (point.payload.get("members") or [])]
-    rows = scene_member_rows(state.collection, members)
+    context = current_index_context()
+    parent_id = next((event["access_id"] for event in reversed(context.events)
+                      if event.get("access_method") == "dense_scene_search"), None) if context else None
+    with access_parent(parent_id):
+        rows = scene_member_rows(state.collection, members)
     state.remember(rows, query=query)
     if full:
         state.focus_on(rows)
@@ -87,7 +92,11 @@ def _tool_read_scene(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
         if resolved is not None:
             return resolved
         return {"error": error}
-    rows = scene_member_rows(state.collection, [str(member) for member in (point.payload.get("members") or [])])
+    context = current_index_context()
+    parent_id = next((event["access_id"] for event in reversed(context.events)
+                      if event.get("access_method") == "scene_id_lookup"), None) if context else None
+    with access_parent(parent_id):
+        rows = scene_member_rows(state.collection, [str(member) for member in (point.payload.get("members") or [])])
     state.remember(rows)
     state.focus_on(rows)
     return {"scene_id": str(point.id)[:8], "summary": point.payload.get("summary"),
