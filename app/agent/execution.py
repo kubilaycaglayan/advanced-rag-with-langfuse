@@ -46,6 +46,7 @@ import time
 from app.index_observability import attribution as index_attribution
 from app.index_observability import question_scope as index_question_scope
 from app.index_observability import snapshot as index_snapshot
+from app.index_observability import compact_access_batch
 import hashlib
 
 from app.agent.state import ExecutionState, AgentRuntime
@@ -454,6 +455,6 @@ def _publish_index_batch(batch: dict[str, Any]) -> None:
             on_error=telemetry_error) as batch_observation:
         if batch_observation is not None:
             try:
-                batch_observation.update(output=batch)
+                batch_observation.update(output=compact_access_batch(batch))
             except Exception as exc:
                 telemetry_error(exc)

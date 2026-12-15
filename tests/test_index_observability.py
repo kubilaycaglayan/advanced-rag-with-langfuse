@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app.index_observability import access_parent, attribution, find_access_id, qdrant_call, question_scope, run_access, snapshot
+from app.index_observability import access_parent, attribution, compact_access_batch, find_access_id, qdrant_call, question_scope, run_access, snapshot
 
 
 class IndexObservabilityTests(unittest.TestCase):
@@ -63,6 +63,24 @@ class IndexObservabilityTests(unittest.TestCase):
 
     def test_snapshot_without_scope_is_empty(self):
         self.assertEqual(snapshot(), {"index_access_events": [], "qdrant_requests": []})
+
+    def test_compact_batch_deduplicates_provenance_without_mutating_source(self):
+        provenance = {"claim-1": ["passage-a", "passage-b"]}
+        source = {"index_access_events": [
+            {"access_id": "1", "provenance": provenance, "returned_passage_ids": ["passage-a"]},
+            {"access_id": "2", "provenance": provenance, "returned_passage_ids": ["passage-b"]},
+            {"access_id": "3", "provenance": {}},
+        ], "qdrant_requests": []}
+
+        compacted = compact_access_batch(source)
+
+        self.assertEqual(len(compacted["provenance_table"]), 1)
+        reference = compacted["index_access_events"][0]["provenance_ref"]
+        self.assertEqual(compacted["index_access_events"][1]["provenance_ref"], reference)
+        self.assertEqual(compacted["provenance_table"][reference], provenance)
+        self.assertNotIn("provenance", compacted["index_access_events"][0])
+        self.assertEqual(compacted["index_access_events"][2]["access_id"], "3")
+        self.assertEqual(source["index_access_events"][0]["provenance"], provenance)
 
     def test_dense_cache_hit_is_one_logical_access_and_no_qdrant_request(self):
         from app.retrieval.search import query_points_cached

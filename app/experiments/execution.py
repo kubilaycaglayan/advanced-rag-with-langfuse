@@ -27,6 +27,7 @@ from app.experiments.telemetry import _flush_client
 from app.experiments.telemetry import _verify_trace_upload
 from app.experiments.index_report import build_index_observability
 from app.experiments.index_report import enrich_access_events
+from app.index_observability import compact_access_batch
 from app.identity import dataset_snapshot
 from app.indexing.passages import build_index
 from app.observability import observation
@@ -136,6 +137,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
 
         cache_scopes: dict[str, dict[str, Any]] = {}
         cache_statuses: dict[str, str] = {}
+        index_metrics_by_item: dict[str, dict[str, Any]] = {}
 
         def task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
             question = _item_question(item)
@@ -204,6 +206,11 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         with use_intermediate_cache(cache_mode, cache_layers, layer_scope):
                             output = run_resolved_pipeline(str(question), resolved, collection,
                                                           question_id=str(item.id), run_id=execution_id)
+                        index_metrics_by_item[item.id] = {
+                            key: output.pop(key) for key in
+                            ("index_access_events", "qdrant_requests", "metrics_completeness_errors")
+                            if key in output
+                        }
                         output["answer_cache_status"] = cache_status
                         return output
             except Exception as exc:
@@ -266,6 +273,8 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
         score_values: dict[str, list[float]] = {correctness_name: [], "citation_support_v1": []}
         for item_result in result.item_results:
             out = item_result.output
+            if isinstance(out, dict):
+                out.update(index_metrics_by_item.get(item_result.item.id, {}))
             failed = not isinstance(out, dict) or bool(out.get("error"))
             errors += int(failed)
             scores = []
@@ -298,6 +307,8 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                                      correctness_score=correctness_score)
                 if correctness_score is not None and out.get("index_access_events"):
                     try:
+                        compacted = compact_access_batch({
+                            "index_access_events": out["index_access_events"]})
                         with client.start_as_current_observation(
                                 trace_context={"trace_id": item_result.trace_id},
                                 name="index access outcome batch", as_type="span",
@@ -307,7 +318,8 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                                 "question_id": str(item_result.item.id),
                                 "run_id": execution_id,
                                 "trace_id": item_result.trace_id,
-                                "index_access_events": out["index_access_events"],
+                                "index_access_events": compacted["index_access_events"],
+                                "provenance_table": compacted["provenance_table"],
                             })
                     except Exception as exc:
                         out.setdefault("metrics_completeness_errors", []).append(

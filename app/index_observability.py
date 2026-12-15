@@ -9,7 +9,9 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+import hashlib
 import itertools
+import json
 import time
 from typing import Any, Callable, Iterator
 
@@ -218,6 +220,31 @@ def snapshot() -> dict[str, list[dict[str, Any]]]:
         return {"index_access_events": [], "qdrant_requests": []}
     return {"index_access_events": context.events, "qdrant_requests": context.requests,
             "metrics_completeness_errors": context.completeness_errors}
+
+
+def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
+    """Deduplicate repeated provenance maps for Langfuse transport.
+
+    Local experiment results keep the full per-event mapping. Langfuse batches
+    store each unique mapping once and point to it from events, avoiding large
+    repeated entity-card provenance payloads while retaining exact joins.
+    """
+    provenance_table: dict[str, dict[str, list[str]]] = {}
+    compact_events = []
+    for source_event in batch.get("index_access_events", []):
+        event = dict(source_event)
+        provenance = event.pop("provenance", None)
+        if provenance:
+            encoded = json.dumps(provenance, ensure_ascii=False, sort_keys=True,
+                                 separators=(",", ":"))
+            reference = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+            provenance_table.setdefault(reference, provenance)
+            event["provenance_ref"] = reference
+        compact_events.append(event)
+    compact = dict(batch)
+    compact["index_access_events"] = compact_events
+    compact["provenance_table"] = provenance_table
+    return compact
 
 
 def record_qdrant(method: str, collection: str, started: float, result: Any = None,

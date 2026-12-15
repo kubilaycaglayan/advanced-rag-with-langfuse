@@ -16,6 +16,7 @@ from langfuse.api import NotFoundError
 
 from app.identity import question_label, question_session_id
 from app.pipelines.config import ResolvedPipelineConfig
+from app.pipelines.catalog import load_catalog
 from app.pipelines.resolver import resolve
 from app.experiments.store import enqueue
 from app.experiments.store import get_execution
@@ -345,7 +346,7 @@ class Stage3Checks(unittest.TestCase):
     def test_item_and_telemetry_failures_are_reported_separately(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"EXPERIMENT_DATA_DIR": directory}):
             initialize()
-            enqueue("execution-partial", {"dataset_name": "QA.csv", "pipeline": "v2.27", "settings": {},
+            enqueue("execution-partial", {"dataset_name": "QA.csv", "pipeline": "v2.28", "settings": {},
                                           "correctness_evaluator": "answer_correctness_v1"}, None)
             items = [SimpleNamespace(id=f"item-{i}", input={"question": f"q{i}"},
                                      expected_output={"answer": f"a{i}"}, metadata={}) for i in (1, 2)]
@@ -372,10 +373,13 @@ class Stage3Checks(unittest.TestCase):
                 def shutdown(self): pass
             pipeline = {"pipeline_id": "pipeline-test"}
             evaluator = {"evaluator_id": "evaluator-test", "managed_evaluators": managed}
-            with patch.object(experiments_module, "_client", return_value=FakeLangfuse()), \
+            expected_instruction_fingerprint = load_catalog().get("v2.28")["agent"]["instruction_fingerprint"]
+            with patch("app.pipelines.resolver.target_instruction_fingerprint",
+                       return_value=expected_instruction_fingerprint), \
+                 patch.object(experiments_module, "_client", return_value=FakeLangfuse()), \
                  patch.object(experiments_module, "_dataset_for", return_value=(dataset, datetime(2026, 1, 1, tzinfo=timezone.utc))), \
                  patch.object(experiments_module, "load_managed_evaluators", return_value=managed), \
-                 patch.object(experiments_module, "build_index", return_value={"collection": resolve("v2.27").index["collection"]}), \
+                 patch.object(experiments_module, "build_index", return_value={"collection": resolve("v2.28").index["collection"]}), \
                  patch.object(experiments_module, "_verify_trace_upload", return_value=None), \
                  patch.object(experiments_module, "_fingerprints", return_value=(pipeline, evaluator, "checksum")):
                 result = experiments_module.execute_execution("execution-partial")
