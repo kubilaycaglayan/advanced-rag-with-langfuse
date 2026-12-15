@@ -200,7 +200,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                             cached_answer = _cached_output_with_timing(cached_output, cache_source,
                                                                        cache_lookup_seconds)
                             for field in ("index_access_events", "qdrant_requests", "metrics_completeness_errors",
-                                          "metrics_collection_ms", "metrics_export_preparation_ms"):
+                                          "metrics_collection_ms"):
                                 cached_answer.pop(field, None)
                             return cached_answer
                         layer_scope = intermediate_cache_scope(resolved, collection, langfuse_project())
@@ -210,7 +210,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         index_metrics_by_item[item.id] = {
                             key: output.pop(key) for key in
                             ("index_access_events", "qdrant_requests", "metrics_completeness_errors",
-                             "metrics_collection_ms", "metrics_export_preparation_ms")
+                             "metrics_collection_ms")
                             if key in output
                         }
                         output["answer_cache_status"] = cache_status

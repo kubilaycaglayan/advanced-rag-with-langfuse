@@ -39,9 +39,12 @@ from app.observability import update as _update_observation
 from app.pipelines.config import ResolvedPipelineConfig
 from typing import Any
 from typing import Callable
+from contextvars import copy_context
 import json
 import logging
+import queue
 import re
+import threading
 import time
 from app.index_observability import attribution as index_attribution
 from app.index_observability import question_scope as index_question_scope
@@ -52,6 +55,9 @@ import hashlib
 from app.agent.state import ExecutionState, AgentRuntime
 
 logger = logging.getLogger(__name__)
+_INDEX_BATCH_QUEUE: queue.Queue[tuple[Any, dict[str, Any]]] = queue.Queue(maxsize=256)
+_INDEX_BATCH_WORKER: threading.Thread | None = None
+_INDEX_BATCH_WORKER_LOCK = threading.Lock()
 
 
 def update_observation(observation: Any | None, **fields: Any) -> None:
@@ -422,7 +428,7 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
         try:
             state = invoke_graph(state, runtime)
         except BaseException:
-            _publish_index_batch(index_snapshot())
+            _enqueue_index_batch(index_snapshot())
             raise
         assert state.final_result is not None
         batch = index_snapshot()
@@ -431,16 +437,60 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
             returned = [str(value) for value in event.get("returned_passage_ids", [])]
             event["final_citation_overlap"] = [pid for pid in returned
                                                if any(pid.casefold().startswith(cite) for cite in cited_ids)]
-        if include_index_metrics:
-            state.final_result.update(batch)
         # Keep the batch under the question trace; publishing after this context exits
         # creates a separate root trace and breaks trace-based lookup in Langfuse.
-        export_preparation_ms = _publish_index_batch(batch)
-        state.final_result["metrics_export_preparation_ms"] = export_preparation_ms
+        # Capture the context, then let a worker compact and export without holding
+        # the answer path on serialization or observation updates.
+        _enqueue_index_batch(batch)
+        if include_index_metrics:
+            state.final_result.update(batch)
         return state.final_result
 
 
-def _publish_index_batch(batch: dict[str, Any]) -> float:
+def _ensure_index_batch_worker() -> None:
+    global _INDEX_BATCH_WORKER
+    with _INDEX_BATCH_WORKER_LOCK:
+        if _INDEX_BATCH_WORKER is None or not _INDEX_BATCH_WORKER.is_alive():
+            _INDEX_BATCH_WORKER = threading.Thread(target=_index_batch_worker,
+                                                   name="index-metrics-export", daemon=True)
+            _INDEX_BATCH_WORKER.start()
+
+
+def _enqueue_index_batch(batch: dict[str, Any]) -> bool:
+    """Queue the completed metrics batch without waiting for compaction or export."""
+    try:
+        _ensure_index_batch_worker()
+        _INDEX_BATCH_QUEUE.put_nowait((copy_context(), batch))
+        return True
+    except (queue.Full, RuntimeError) as exc:
+        errors = batch.setdefault("metrics_completeness_errors", [])
+        message = f"Index access batch queue failed: {type(exc).__name__}"
+        if message not in errors:
+            errors.append(message)
+        logger.warning("%s", message)
+        return False
+
+
+def _index_batch_worker() -> None:
+    while True:
+        context, batch = _INDEX_BATCH_QUEUE.get()
+        try:
+            context.run(_publish_index_batch, batch)
+        except Exception:
+            logger.warning("Index access batch worker failed", exc_info=True)
+        finally:
+            _INDEX_BATCH_QUEUE.task_done()
+
+
+def flush_pending_index_batches(timeout_seconds: float = 30.0) -> bool:
+    """Wait for queued batches during experiment cleanup, outside answer latency."""
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while _INDEX_BATCH_QUEUE.unfinished_tasks and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return _INDEX_BATCH_QUEUE.unfinished_tasks == 0
+
+
+def _publish_index_batch(batch: dict[str, Any]) -> None:
     """Hand one completed per-question batch to Langfuse's asynchronous exporter."""
     preparation_started = time.perf_counter()
     def telemetry_error(exc: Exception) -> None:
@@ -451,7 +501,7 @@ def _publish_index_batch(batch: dict[str, Any]) -> float:
         logger.warning("%s", message)
 
     compacted = compact_access_batch(batch)
-    compacted["metrics_export_preparation_ms"] = round(
+    compacted["metrics_compaction_ms"] = round(
         (time.perf_counter() - preparation_started) * 1000.0, 3)
     with observation("index access batch", input={
             "logical_access_count": len(batch["index_access_events"]),
@@ -463,4 +513,3 @@ def _publish_index_batch(batch: dict[str, Any]) -> float:
                 batch_observation.update(output=compacted)
             except Exception as exc:
                 telemetry_error(exc)
-    return round((time.perf_counter() - preparation_started) * 1000.0, 3)

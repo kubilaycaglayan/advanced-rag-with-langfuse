@@ -44,15 +44,20 @@ def _flush_client(client: Langfuse, *, timeout_seconds: float = 30.0) -> dict[st
             return
         deadline = time.monotonic() + timeout_seconds
         try:
+            from app.agent.execution import flush_pending_index_batches
+            if not flush_pending_index_batches(timeout_seconds=min(timeout_seconds, 10.0)):
+                result["error"] = "Index access batch export queue drain timed out"
             provider = getattr(resources, "tracer_provider", None)
             if provider is not None and not isinstance(provider, otel_trace_api.ProxyTracerProvider):
                 provider_timeout = max(1000, int(min(timeout_seconds, 10.0) * 1000))
                 if not provider.force_flush(timeout_millis=provider_timeout):
-                    result["error"] = "Langfuse trace exporter flush timed out"
+                    result["error"] = "; ".join(filter(None, [result["error"],
+                                                        "Langfuse trace exporter flush timed out"]))
                     result["completed"] = True
                     return
         except Exception as exc:
-            result["error"] = f"Langfuse trace exporter flush failed: {type(exc).__name__}: {exc}"
+            result["error"] = "; ".join(filter(None, [result["error"],
+                                                        f"Langfuse trace exporter flush failed: {type(exc).__name__}: {exc}"]))
             result["completed"] = True
             return
         for queue_name in ("_score_ingestion_queue", "_media_upload_queue"):
