@@ -35,11 +35,11 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.27")
+        self.assertEqual(base.version, "v2.28")
         self.assertEqual(base.engine, "agent")
         self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.27-"))
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.28-"))
         derived = resolve("v2.27", {"passage_chars": 600})
         self.assertTrue(derived.derived)
         self.assertTrue(derived.pipeline_id.startswith("derived-v2.27-"))
@@ -60,7 +60,7 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.27")
+        self.assertEqual(resolve(engine="agent").version, "v2.28")
 
     def test_catalog_matches_graph_nodes(self):
         declared = {step["name"] for step in load_catalog().get("v2.27")["flow"]}
@@ -175,10 +175,10 @@ class PipelineVersions(TestCase):
 
 
 class SupportedCatalog(TestCase):
-    def test_current_release_is_the_only_catalog_entry(self):
+    def test_current_and_baseline_releases_are_supported(self):
         catalog = load_catalog()
-        self.assertEqual(set(catalog.versions), {"v2.27"})
-        self.assertEqual(set(catalog.releases), {"v2.27"})
+        self.assertEqual(set(catalog.versions), {"v2.27", "v2.28"})
+        self.assertEqual(set(catalog.releases), {"v2.27", "v2.28"})
         for version in ("v1", "v2", *(f"v2.{i}" for i in range(2, 22)), "v2.171"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "unknown pipeline"):
                 resolve(version)
@@ -210,3 +210,28 @@ class SupportedCatalog(TestCase):
             with self.assertRaisesRegex(ValueError, "agent instructions differ"):
                 resolve("v2.27")
         self.assertEqual(resolve().execution_backend, "langgraph")
+
+
+class AdoptedCombination(TestCase):
+    def test_default_matches_only_the_two_adopted_changes(self):
+        baseline = resolve("v2.27")
+        current = resolve()
+        flags = {"first_pass_citations": True, "skip_prefilled_abstention_synthesis": True}
+        experiment = resolve("v2.27", flags)
+        self.assertEqual(current.version, "v2.28")
+        self.assertFalse(current.derived)
+        self.assertEqual(current.agent_settings, experiment.agent_settings)
+        self.assertEqual(current.config, baseline.config)
+        for name in flags:
+            self.assertFalse(getattr(baseline.agent_settings, name))
+            self.assertTrue(getattr(current.agent_settings, name))
+        catalog = load_catalog()
+        self.assertEqual(catalog.releases["v2.27"],
+                         "871729b24c78056a8b99031ee2e3b4338b0d93f87608c11e8cb40197d51e7512")
+        old = dict(catalog.get("v2.27"))
+        new = dict(catalog.get("v2.28"))
+        for key in ("id", "notes"):
+            old.pop(key)
+            new.pop(key)
+        old["agent"] = {**old["agent"], **flags}
+        self.assertEqual(new, old)

@@ -158,3 +158,29 @@ The service restart is an additional reason to interpret historical latency comp
 ## Recorded outcome
 
 The controlled queue and final 90-question validation are complete. The first-pass citation instruction remains adopted by explicit user decision (`cf30d58`), and the prefilled-abstention skip remains adopted after its five-question test (`4a1a133`). Both are combined in `configs/lead1-final-combined.json`. All other implementation attempts are archived and absent from active source. The combined experiment improves average speed and scores but does **not** meet the per-question acceptance limits, so no default release or live deployment was made by this task.
+
+## Adoption update — 2026-12-15
+
+The user explicitly adopted citation instruction + abstention skip as the new default, v2.28. This later decision supersedes the earlier hold on releasing the combination; the measured regressions above remain documented. No other experimental change is included.
+
+| Dataset | Configuration | Questions | Correctness | Mean latency | Citation support |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Additional Questions | Baseline (v2.27) | 11 | 0.7879 | 26.77s | 0.7727 |
+| Additional Questions | Citation instruction | 11 | 0.9220 | 26.38s | 0.8636 |
+| Additional Questions | Citation instruction + abstention skip | 11 | 0.9045 | 24.21s | 0.9545 |
+| set3 | Baseline (v2.27) | 15 | 0.9867 | 23.71s | 0.6000 |
+| set3 | Citation instruction | 15 | 0.8729 | 24.82s | 0.7000 |
+| set3 | Citation instruction + abstention skip | 15 | 0.9243 | 22.16s | 0.7000 |
+| right-set-3 | Baseline (v2.27) | 28 | 0.9199 | 24.08s | 0.7857 |
+| right-set-3 | Citation instruction | 28 | 0.9692 | 23.22s | 0.7857 |
+| right-set-3 | Citation instruction + abstention skip | 28 | 0.9640 | 23.43s | 0.8036 |
+| QA.csv | Baseline (v2.27) | 36 | 0.9567 | 18.07s | 0.6667 |
+| QA.csv | Citation instruction | 36 | 0.9194 | 16.29s | 0.7500 |
+| QA.csv | Citation instruction + abstention skip | 36 | 0.9762 | 16.55s | 0.7361 |
+| All four datasets | Baseline (v2.27) | 90 | 0.9296 | 21.94s | 0.7056 |
+| All four datasets | Citation instruction | 90 | 0.9275 | 21.10s | 0.7667 |
+| All four datasets | Citation instruction + abstention skip | 90 | 0.9550 | 20.56s | 0.7778 |
+
+Source: `results/2026-12-14-lead1-final-combined.json`. These are the saved full-dataset runs, including their original baselines; no new experiment was run for this release.
+
+Release verification: all 60 pipeline, latency, settings, answer-settings and graph integration tests pass. The release test verifies that v2.28 matches the evaluated two-option configuration exactly and preserves the v2.27 release fingerprint.

@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.27, the released LangGraph pipeline with local Ollama `qwen4:35b-a3b`, compounded latency and grounding optimizations, and generalized (de-leaked) sequence, account, entity-name, citation, surname, event, scene-moment, keyword-search, and progress-hint wording.
+The default is v2.28, with first-pass citation instructions and the prefilled abstention synthesis skip added to the released LangGraph pipeline with local Ollama `qwen4:35b-a3b`, compounded latency and grounding optimizations, and generalized (de-leaked) sequence, account, entity-name, citation, surname, event, scene-moment, keyword-search, and progress-hint wording.
 
 ```json
 {
-  "default": "v2.27"
+  "default": "v2.28"
 }
 ```
 
@@ -1591,5 +1591,129 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default pipeline on 2026-12-11. Builds on v2.26 by removing the corpus-specific 'vanger' stopword from _search_progress_hint in app/agent/submission.py. OpenAI GPT-6 Luna remains selectable via agent_provider=openai."
+}
+```
+
+## Version 2.28 — citation instruction and abstention skip
+
+```json
+{
+  "id": "v2.28",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "201d22aca9e6bfb6908f9f8a2913ded3f55d7b133e1e2ddb17d36060685675a7",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "generation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    }
+  },
+  "notes": "Released as the default on 2026-12-15 by explicit user adoption. Identical to v2.27 except first-pass citation instructions and skipping synthesis for qualifying prefilled abstentions. Matches configs/lead1-final-combined.json; full results and documented regressions are in docs/latency-improvements/2026-12-14-lead1-controlled-experiment-summary.md."
 }
 ```

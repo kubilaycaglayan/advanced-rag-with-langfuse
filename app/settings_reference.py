@@ -19,7 +19,8 @@ def display(value: Any) -> str:
     return '`' + json.dumps(value, ensure_ascii=False).replace('|', '\\|') + '`'
 
 
-def render_reference(pipeline: str = 'v2.27', overrides: dict[str, Any] | None = None) -> str:
+def render_reference(pipeline: str | None = None, overrides: dict[str, Any] | None = None) -> str:
+    pipeline = pipeline or load_catalog().default
     resolved = resolve(pipeline, overrides)
     released = load_catalog().get(pipeline)['agent']
     lines = [
