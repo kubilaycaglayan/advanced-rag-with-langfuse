@@ -93,3 +93,12 @@ class FailOpenTelemetry(unittest.TestCase):
                     pass
                 self.assertEqual(len(failures), 1)
                 self.assertIn(f'telemetry {phase} failed', str(failures[0]))
+
+    def test_index_batch_failure_is_reported_without_raising(self):
+        from app.agent.execution import _publish_index_batch
+        client = Mock()
+        client.start_as_current_observation.return_value = BrokenContext('enter')
+        batch = {'index_access_events': [], 'qdrant_requests': [], 'metrics_completeness_errors': []}
+        with use_client(client), patch('app.corpus_profiles.langfuse_enabled', return_value=True):
+            _publish_index_batch(batch)
+        self.assertEqual(batch['metrics_completeness_errors'], ['Index access batch telemetry failed: RuntimeError'])
