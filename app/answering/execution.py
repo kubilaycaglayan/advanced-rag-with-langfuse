@@ -51,6 +51,7 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
               "answer_thinking": None, "translated_question": None,
               "name_completed_question": None, "low_confidence": None,
               "index_access_events": agent.get("index_access_events", []),
-              "qdrant_requests": agent.get("qdrant_requests", [])}
+              "qdrant_requests": agent.get("qdrant_requests", []),
+              "metrics_completeness_errors": agent.get("metrics_completeness_errors", [])}
     result.update(resolved.version_fields)
     return result
