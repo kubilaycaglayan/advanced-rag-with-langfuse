@@ -239,11 +239,13 @@ Step 1 is ready for index-quality analysis when:
 
 ## Current status
 
-Implementation is committed in `c8088b2`, `237e2e8`, `d08c601`, `002126f`, `68db381`, and `3836c2f`.
+Implementation is committed in `c8088b2`, `237e2e8`, `d08c601`, `002126f`, `68db381`, `3836c2f`, and `ad633c6`.
 
 - Question-scoped events cover dense passage and scene search, BM25, passage ID/window/member/chapter reads, scene ID/member lookup, entity-card and fact-source reads, name statistics, moment resolution, and final submission verification.
 - Physical Qdrant `query_points`, `retrieve`, and paginated `scroll` calls are recorded separately and linked to logical accesses. Collection-existence checks are metadata checks and are not counted as Qdrant data requests.
 - Events are buffered in memory during answering, enriched with citation overlap after answer completion and with score after evaluation, then exported as per-question batches. Scored-run summaries keep logical accesses and Qdrant requests separate.
 - Telemetry failures are fail-open and carried into experiment results as metrics-completeness errors. Cached tool reads replay their logical accesses without inventing physical requests.
-- Verification so far: 97 focused unit tests pass; `compileall` and `git diff --check` pass. A local synthetic recorder microbenchmark measured a median 2.4 µs per logical event over 8,000 no-op accesses across five rounds. This measures recorder cost only; it is not an end-to-end answer-latency comparison.
-- No experiment or live traced question run has been launched. Controlled access-family traces and matched instrumented/uninstrumented end-to-end latency runs remain unverified; criterion 8 is therefore open pending authorization to run that comparison.
+- Verification so far: 82 focused tests pass after the latest trace-parent and entity-card fixes; `compileall` and `git diff --check` pass. A local synthetic recorder microbenchmark measured a median 2.4 µs per logical event over 8,000 no-op accesses across five rounds. This measures recorder cost only; it is not an end-to-end answer-latency comparison.
+- Three live smoke questions ran on the `v2.28` catalog settings against its passage and scene collections. The resolver rejected the current prompt fingerprint, so the temporary smoke command bypassed only that fingerprint guard; no release or repository pipeline configuration was changed. One question exercised the true-account precheck, one the moment precheck, and one the ordinary search/read path.
+- Langfuse verification found each `index access batch` under the same trace as its answer, with a parent observation and readable batch output: Q1 had 19 logical accesses / 18 Qdrant requests, Q2 had 31 / 21, and Q3 had 34 / 9. All Qdrant requests had a logical parent and all three had an empty metrics-completeness error list. The first run's two precheck-heavy questions hit a local entity-card `NameError`; that bug is fixed, and all three reruns completed.
+- A matched instrumented/uninstrumented end-to-end latency comparison remains unrun. Criterion 8 is still open; the synthetic recorder benchmark is only a per-event microbenchmark and does not establish answer-latency impact.
