@@ -51,6 +51,24 @@ def current() -> AccessContext | None:
     return _active.get()
 
 
+def find_access_id(*, access_method: str | None = None,
+                   returned_index_id: str | None = None,
+                   returned_passage_id: str | None = None) -> str | None:
+    """Find the latest logical access that returned a specified index or passage ID."""
+    context = current()
+    if context is None:
+        return None
+    for event in reversed(context.events):
+        if access_method is not None and event.get("access_method") != access_method:
+            continue
+        if returned_index_id is not None and returned_index_id not in event.get("returned_index_ids", []):
+            continue
+        if returned_passage_id is not None and returned_passage_id not in event.get("returned_passage_ids", []):
+            continue
+        return event.get("access_id")
+    return None
+
+
 @contextmanager
 def access_parent(access_id: str | None) -> Iterator[None]:
     """Attach a nested index operation to an already completed logical access."""

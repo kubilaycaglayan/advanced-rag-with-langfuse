@@ -7,6 +7,7 @@ from app.context.citations import _passage
 from app.retrieval.passages import resolve_passage_id
 from app.retrieval.passages import passage_access
 from app.retrieval.search import passage_position
+from app.index_observability import access_parent, find_access_id
 from typing import Any
 import re
 
@@ -23,7 +24,9 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         section.sort(key=passage_position)
         position = next((index for index, item in enumerate(section) if item["id"] == row["id"]), None)
         return section[max(0, (position or 0) - before): (position or 0) + after + 1] if position is not None else [row]
-    window = passage_access(state.collection, read_window, access_kind="window_read")
+    parent_id = find_access_id(access_method="passage_read", returned_passage_id=str(row["id"]))
+    with access_parent(parent_id):
+        window = passage_access(state.collection, read_window, access_kind="window_read")
     state.remember(window)
     state.focus_on(window)
     payload: dict[str, Any] = {

@@ -13,6 +13,7 @@ from app.retrieval.entities import resolve_entity
 from app.retrieval.passages import scene_member_rows
 from app.retrieval.search import entity_anchors
 from app.retrieval.search import entity_cards
+from app.index_observability import access_parent, find_access_id
 from typing import Any
 import re
 
@@ -231,8 +232,13 @@ def _tool_true_account(state: AgentState, args: dict[str, Any]) -> dict[str, Any
                 "queries": used,
                 "note": "nothing found; name who else was present and call again, or search the event words directly"}
     chosen = ranked_scenes[0][0] if ranked_scenes else None
-    chosen_rows = (scene_member_rows(state.collection, [str(member) for member in (chosen.payload.get("members") or [])])
-                   if chosen is not None else [])
+    if chosen is not None:
+        parent_id = find_access_id(access_method="dense_scene_search", returned_index_id=str(chosen.id))
+        with access_parent(parent_id):
+            chosen_rows = scene_member_rows(state.collection,
+                                            [str(member) for member in (chosen.payload.get("members") or [])])
+    else:
+        chosen_rows = []
     shown_passages = sorted(passages.values(), key=lambda row: float(row.get("score") or 0), reverse=True)[:2]
     state.remember(chosen_rows)
     state.remember(shown_passages)

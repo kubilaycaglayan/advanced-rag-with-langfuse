@@ -21,6 +21,7 @@ from app.retrieval.search import entity_cards
 from app.retrieval.search import keyword_search
 from app.retrieval.search import name_pairs
 from app.index_observability import access_parent, current as current_index_context
+from app.index_observability import find_access_id
 from typing import Any
 import difflib
 import re
@@ -218,8 +219,10 @@ def _moment_precheck(state: AgentState) -> dict[str, Any] | None:
             scene = max(scored, key=lambda item: (item[0], item[1]))[2]
             point, _ = scene_lookup(state.collection, state.config, scene["scene_id"])
             if point is not None:
-                extra_rows = scene_member_rows(state.collection,
-                                                [str(member) for member in (point.payload.get("members") or [])])
+                parent_id = find_access_id(access_method="scene_id_lookup", returned_index_id=str(point.id))
+                with access_parent(parent_id):
+                    extra_rows = scene_member_rows(state.collection,
+                                                    [str(member) for member in (point.payload.get("members") or [])])
                 # The passage with the speech is the one to put first, and to show whole: the line follows the setup.
                 extra_rows.sort(key=lambda row: 0 if _SPEECH_CUES.search(row.get("text") or "") else 1)
                 state.remember(extra_rows)

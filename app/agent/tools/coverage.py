@@ -12,6 +12,7 @@ from app.retrieval.passages import scene_member_rows
 from app.retrieval.search import entity_anchors
 from app.retrieval.search import entity_cards
 from app.retrieval.search import name_pairs
+from app.index_observability import access_parent, find_access_id
 from typing import Any
 import re
 
@@ -115,9 +116,11 @@ def _scene_chapter(state: AgentState, point: Any) -> tuple:
     members = point.payload.get("members") or []
     if not members:
         return ()
-    selected = passage_access(state.collection,
-                              lambda rows: [row for row in rows if row["id"] == str(members[0])],
-                              access_kind="scene_member_read")
+    parent_id = find_access_id(access_method="dense_scene_search", returned_index_id=str(point.id))
+    with access_parent(parent_id):
+        selected = passage_access(state.collection,
+                                  lambda rows: [row for row in rows if row["id"] == str(members[0])],
+                                  access_kind="scene_member_read")
     row = selected[0] if selected else None
     if not row:
         return ()
@@ -161,7 +164,9 @@ def _coverage_hint(state: AgentState, answer: str) -> dict[str, Any]:
             scene_rows = []
             for point, _ in ranked_scenes:
                 members = [str(member) for member in (point.payload.get("members") or [])][:1]
-                scene_rows += scene_member_rows(state.collection, members)
+                parent_id = find_access_id(access_method="dense_scene_search", returned_index_id=str(point.id))
+                with access_parent(parent_id):
+                    scene_rows += scene_member_rows(state.collection, members)
             state.remember(scene_rows)
             state.focus_on(scene_rows)
             summary["scene_passages"] = [_scene_member(row, 400) for row in scene_rows]

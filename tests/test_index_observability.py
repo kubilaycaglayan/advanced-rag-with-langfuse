@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app.index_observability import attribution, qdrant_call, question_scope, run_access, snapshot
+from app.index_observability import access_parent, attribution, find_access_id, qdrant_call, question_scope, run_access, snapshot
 
 
 class IndexObservabilityTests(unittest.TestCase):
@@ -48,6 +48,18 @@ class IndexObservabilityTests(unittest.TestCase):
             self.assertEqual(request["page_number"], 1)
             self.assertEqual(request["continuation_marker"], "next-page")
             self.assertEqual(request["result_ids"], ["p1", "p2"])
+
+    def test_nested_scene_member_access_links_to_the_matching_search(self):
+        with question_scope(question_id="nested") as context:
+            run_access(index_id="scene_collection:scenes", access_method="dense_scene_search",
+                       access_kind="search", operation=lambda: ["s1", "s2"],
+                       index_ids=lambda rows: rows, passage_ids=lambda rows: ["p1", "p2"])
+            parent_id = find_access_id(access_method="dense_scene_search", returned_index_id="s2")
+            with access_parent(parent_id):
+                run_access(index_id="passage_collection:passages", access_method="passage_read",
+                           access_kind="member_read", operation=lambda: ["p2"],
+                           passage_ids=lambda rows: rows)
+            self.assertEqual(context.events[1]["parent_access_id"], context.events[0]["access_id"])
 
     def test_snapshot_without_scope_is_empty(self):
         self.assertEqual(snapshot(), {"index_access_events": [], "qdrant_requests": []})
