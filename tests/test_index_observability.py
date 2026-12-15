@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app.index_observability import access_parent, attribution, compact_access_batch, find_access_id, qdrant_call, question_scope, run_access, snapshot
+from app.index_observability import access_parent, attribution, compact_access_batch, expand_compact_access_batch, find_access_id, qdrant_call, question_scope, run_access, snapshot
 
 
 class IndexObservabilityTests(unittest.TestCase):
@@ -67,9 +67,15 @@ class IndexObservabilityTests(unittest.TestCase):
     def test_compact_batch_deduplicates_event_data_without_mutating_source(self):
         provenance = {"claim-1": ["passage-a", "passage-b"]}
         source = {"index_access_events": [
-            {"access_id": "1", "provenance": provenance, "returned_passage_ids": ["passage-a"]},
-            {"access_id": "2", "provenance": provenance, "returned_passage_ids": ["passage-b"]},
-            {"access_id": "3", "provenance": {}},
+            {"access_id": "1", "provenance": provenance, "returned_passage_ids": ["passage-a"],
+             "returned_index_ids": ["claim-1"], "result_order": ["passage-a"],
+             "first_seen_by_question": {"passage-a": True}, "final_citation_overlap": []},
+            {"access_id": "2", "provenance": provenance, "returned_passage_ids": ["passage-b"],
+             "returned_index_ids": ["claim-1"], "result_order": ["passage-b"],
+             "first_seen_by_question": {"passage-b": False}, "final_citation_overlap": ["passage-b"]},
+            {"access_id": "3", "provenance": {}, "returned_passage_ids": [],
+             "returned_index_ids": [], "result_order": [], "first_seen_by_question": {},
+             "final_citation_overlap": []},
         ], "qdrant_requests": []}
 
         compacted = compact_access_batch(source)
@@ -83,6 +89,7 @@ class IndexObservabilityTests(unittest.TestCase):
         self.assertEqual(compacted["index_access_events"][2]["access_id"], "3")
         self.assertIn("provenance", compacted["event_data_table"][compacted["index_access_events"][2]["event_data_ref"]])
         self.assertEqual(source["index_access_events"][0]["provenance"], provenance)
+        self.assertEqual(expand_compact_access_batch(compacted), source)
 
     def test_dense_cache_hit_is_one_logical_access_and_no_qdrant_request(self):
         from app.retrieval.search import query_points_cached

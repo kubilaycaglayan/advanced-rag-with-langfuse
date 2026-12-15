@@ -233,22 +233,57 @@ def compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
     compact_events = []
     for source_event in batch.get("index_access_events", []):
         event = dict(source_event)
-        event_data = {}
-        for field_name in ("returned_passage_ids", "returned_index_ids", "result_order",
-                           "provenance", "first_seen_by_question", "final_citation_overlap"):
-            if field_name in event:
-                event_data[field_name] = event.pop(field_name)
-        if event_data:
-            encoded = json.dumps(event_data, ensure_ascii=False, sort_keys=True,
-                                 separators=(",", ":"))
-            reference = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-            event_data_table.setdefault(reference, event_data)
-            event["event_data_ref"] = reference
+        returned_passages = event.get("returned_passage_ids", [])
+        first_seen = event.get("first_seen_by_question", {})
+        event_data = {
+            "returned_passage_ids": event.pop("returned_passage_ids", []),
+            "returned_index_ids": event.pop("returned_index_ids", []),
+            "provenance": event.pop("provenance", {}),
+            "first_seen_passage_ids": [pid for pid, seen in first_seen.items() if seen],
+            "final_citation_overlap": event.pop("final_citation_overlap", []),
+        }
+        event.pop("first_seen_by_question", None)
+        result_order = event.pop("result_order", returned_passages)
+        if result_order != returned_passages:
+            event_data["result_order"] = result_order
+        else:
+            event["result_order_matches_passage_ids"] = True
+        encoded = json.dumps(event_data, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"))
+        reference = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        event_data_table.setdefault(reference, event_data)
+        event["event_data_ref"] = reference
         compact_events.append(event)
     compact = dict(batch)
     compact["index_access_events"] = compact_events
     compact["event_data_table"] = event_data_table
+    compact["event_data_format"] = "deduplicated-index-access-v1"
     return compact
+
+
+def expand_compact_access_batch(batch: dict[str, Any]) -> dict[str, Any]:
+    """Rebuild original event fields from the Langfuse transport representation."""
+    expanded_events = []
+    table = batch.get("event_data_table", {})
+    for compact_event in batch.get("index_access_events", []):
+        event = dict(compact_event)
+        event_data = table[event.pop("event_data_ref")]
+        matches_returned = event.pop("result_order_matches_passage_ids", False)
+        event.update({key: value for key, value in event_data.items()
+                      if key not in {"first_seen_passage_ids"}})
+        if matches_returned:
+            event["result_order"] = list(event_data["returned_passage_ids"])
+        first_seen_ids = set(event_data["first_seen_passage_ids"])
+        event["first_seen_by_question"] = {
+            passage_id: passage_id in first_seen_ids
+            for passage_id in event_data["returned_passage_ids"]
+        }
+        expanded_events.append(event)
+    expanded = dict(batch)
+    for key in ("event_data_table", "event_data_format"):
+        expanded.pop(key, None)
+    expanded["index_access_events"] = expanded_events
+    return expanded
 
 
 def record_qdrant(method: str, collection: str, started: float, result: Any = None,
