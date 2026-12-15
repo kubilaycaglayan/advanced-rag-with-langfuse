@@ -1,0 +1,56 @@
+"""Question-scoped logical-access and physical-request telemetry contracts."""
+from types import SimpleNamespace
+import unittest
+
+from app.index_observability import attribution, qdrant_call, question_scope, run_access, snapshot
+
+
+class IndexObservabilityTests(unittest.TestCase):
+    def test_logical_access_keeps_attribution_cache_and_first_seen(self):
+        with question_scope(question_id="item-1", run_id="run-1") as context:
+            with attribution(stage="prefill"):
+                run_access(index_id="passage_collection:passages", access_method="bm25_keyword_search",
+                           access_kind="search", operation=lambda: ["p1", "p2"],
+                           passage_ids=lambda rows: rows, cache_status="miss",
+                           source_cache_status="memory_miss")
+            with attribution(stage="tool", model_turn=2, tool_name="read_passage", tool_ordinal=3,
+                             tool_observation_id="obs-3"):
+                run_access(index_id="passage_collection:passages", access_method="passage_read",
+                           access_kind="id_read", operation=lambda: ["p2", "p3"],
+                           passage_ids=lambda rows: rows, cache_status="hit")
+            events = context.events
+            self.assertEqual(events[0]["stage"], "prefill")
+            self.assertIsNone(events[0]["tool_ordinal"])
+            self.assertEqual(events[0]["source_cache_status"], "memory_miss")
+            self.assertEqual(events[1]["model_turn"], 2)
+            self.assertEqual(events[1]["tool_ordinal"], 3)
+            self.assertEqual(events[1]["tool_observation_id"], "obs-3")
+            self.assertEqual(events[1]["first_seen_by_question"], {"p2": False, "p3": True})
+            self.assertEqual(events[1]["parent_access_id"], None)
+            self.assertGreaterEqual(events[1]["inner_latency_ms"], 0)
+
+    def test_exception_is_recorded_and_original_exception_propagates(self):
+        with question_scope(question_id="item-2") as context:
+            with self.assertRaisesRegex(RuntimeError, "backend failed"):
+                run_access(index_id="passage_collection:passages", access_method="passage_read",
+                            access_kind="id_read", operation=lambda: (_ for _ in ()).throw(RuntimeError("backend failed")))
+            self.assertEqual(context.events[0]["status"], "error")
+            self.assertIn("backend failed", context.events[0]["error"])
+
+    def test_qdrant_request_links_to_logical_parent_and_records_pages(self):
+        page = ([SimpleNamespace(id="p1"), SimpleNamespace(id="p2")], "next-page")
+        with question_scope(question_id="item-3") as context:
+            run_access(index_id="passage_collection:passages", access_method="passage_read",
+                       access_kind="scan", operation=lambda: qdrant_call("scroll", "passages", lambda: page))
+            request = context.requests[0]
+            self.assertEqual(request["parent_access_id"], context.events[0]["access_id"])
+            self.assertEqual(request["page_number"], 1)
+            self.assertEqual(request["continuation_marker"], "next-page")
+            self.assertEqual(request["result_ids"], ["p1", "p2"])
+
+    def test_snapshot_without_scope_is_empty(self):
+        self.assertEqual(snapshot(), {"index_access_events": [], "qdrant_requests": []})
+
+
+if __name__ == "__main__":
+    unittest.main()

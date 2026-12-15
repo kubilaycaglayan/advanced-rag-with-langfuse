@@ -13,7 +13,7 @@ from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
 from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
-from app.retrieval.passages import passage_index
+from app.retrieval.passages import passage_access
 from app.retrieval.passages import scene_member_rows
 from app.retrieval.scenes import scene_lookup
 from app.retrieval.search import entity_anchors
@@ -72,12 +72,23 @@ def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     if not facts:
         return None
     sources = fact_sources(str(entity_cache_path()))
-    by_id, _ = passage_index(state.collection)
     shown = []
+    support_ids = []
     for row in facts[:4]:
-        ids = [member for member in sources.get(row["fact"].casefold(), []) if member in by_id][:6]
-        shown.append({"fact": row["fact"], "passage_ids": [member[:8] for member in ids]})
-        state.remember([by_id[member] for member in ids])
+        ids = sources.get(row["fact"].casefold(), [])[:6]
+        support_ids.extend(ids)
+        shown.append({"fact": row["fact"], "_support_ids": ids})
+    available_ids = set()
+    def read_support(all_rows):
+        available_ids.update(str(row["id"]) for row in all_rows)
+        by_id = {str(row["id"]): row for row in all_rows}
+        return [by_id[member] for member in support_ids if member in by_id]
+    rows = passage_access(state.collection,
+                          read_support,
+                          access_kind="entity_support_read")
+    state.remember(rows)
+    shown = [{"fact": row["fact"], "passage_ids": [member[:8] for member in row["_support_ids"] if member in available_ids]}
+             for row in shown]
     return {"person_a": first, "person_b": second, "facts": shown,
             "edges": [{key: value for key, value in edge.items() if key != "members"} for edge in edges[:2]]}
 

@@ -17,7 +17,11 @@ from app.agent.tools.search import _tool_semantic_search
 from app.agent.tools.submission import _tool_submit_answer
 from app.cache.intermediate import cache_value as _cache_value
 from app.retrieval.passages import passage_index
+from app.retrieval.search import keyword_index
+from app.index_observability import record_access as _record_access
+from app.index_observability import run_access as _run_access
 from typing import Any
+import time
 
 
 def _run_tool(state: AgentState, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -53,12 +57,57 @@ def _run_tool(state: AgentState, name: str, args: dict[str, Any]) -> tuple[dict[
                     "remembered_ids": list(dict.fromkeys(capture["remembered"])),
                     "focused_ids": list(dict.fromkeys(capture["focused"]))}
 
+        tool_started = time.perf_counter()
+        cache_status = ["bypassed"]
         cached = _cache_value("tool_read", name,
             {"collection": state.collection, "question": state.question, "arguments": args},
             input={"tool": name, "arguments": args}, compute=read,
-            trace_output=lambda value: value.get("payload"))
-        by_id, _ = passage_index(state.collection)
-        rows = [by_id[identifier] for identifier in cached["remembered_ids"] if identifier in by_id]
+            trace_output=lambda value: value.get("payload"),
+            on_cache_status=lambda status: cache_status.__setitem__(0, status))
+        cached_at = time.perf_counter()
+        source_cache_status = ["memory_miss"]
+        def rehydrate_rows():
+            before = keyword_index.cache_info()
+            by_id, _ = passage_index(state.collection)
+            after = keyword_index.cache_info()
+            source_cache_status[0] = "memory_hit" if after.hits > before.hits else "memory_miss"
+            return [by_id[identifier] for identifier in cached["remembered_ids"] if identifier in by_id]
+        rows = _run_access(index_id=f"passage_collection:{state.collection}",
+                           access_method="passage_read", access_kind="id_read",
+                           operation=rehydrate_rows,
+                           passage_ids=lambda selected: [str(row["id"]) for row in selected],
+                           cache_status=cache_status[0],
+                           source_cache_status=lambda: source_cache_status[0])
+        # A tool-result cache hit bypasses the original index helpers. Retain the
+        # logical operation and evidence IDs from the cached, bounded result.
+        if cache_status[0] == "hit":
+            if name in {"entity_card", "find_connections", "find_names"}:
+                payload = cached.get("payload") or {}
+                passage_ids = []
+                index_ids = []
+                def collect(value):
+                    if isinstance(value, dict):
+                        for key, item in value.items():
+                            if key in {"passage_id", "support_passage_ids", "passage_ids", "members"}:
+                                if isinstance(item, list):
+                                    passage_ids.extend(str(x) for x in item)
+                                elif item:
+                                    passage_ids.append(str(item))
+                            if key in {"entity_id", "claim_id", "relationship_id", "entity_ids", "claim_ids"}:
+                                if isinstance(item, list):
+                                    index_ids.extend(str(x) for x in item)
+                                elif item:
+                                    index_ids.append(str(item))
+                            collect(item)
+                    elif isinstance(value, list):
+                        for item in value:
+                            collect(item)
+                collect(payload)
+                _record_access(index_id=f"entity_cards:{state.config.entity_index or 'local'}@{state.config.entity_index_checksum or 'local'}",
+                               access_method="entity_card_lookup", access_kind="artifact_read",
+                               returned_passage_ids=list(dict.fromkeys(passage_ids)),
+                               returned_index_ids=list(dict.fromkeys(index_ids)), cache_status="hit",
+                               started=tool_started, ended=cached_at)
         state.remember(rows)
         focused = set(cached["focused_ids"])
         state.focus_on([row for row in rows if str(row["id"]) in focused])

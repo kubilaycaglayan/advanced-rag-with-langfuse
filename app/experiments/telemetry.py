@@ -73,18 +73,22 @@ def _flush_client(client: Langfuse, *, timeout_seconds: float = 30.0) -> dict[st
     return result
 
 
-def _verify_trace_upload(client: Langfuse, trace_id: str | None, *, attempts: int = 5) -> str | None:
+def _verify_trace_upload(client: Langfuse, trace_id: str | None, *, attempts: int = 5,
+                        require_index_batch: bool = False) -> str | None:
     """Confirm the item task reached Langfuse; exporter flush alone can hide HTTP failures."""
     if not trace_id:
         return "Langfuse experiment item did not return a trace ID"
-    last_error = "Langfuse observations API did not return experiment-item-task"
+    last_error = ("Langfuse observations API did not return experiment-item-task and index access batch"
+                  if require_index_batch else "Langfuse observations API did not return experiment-item-task")
     for attempt in range(attempts):
         try:
             cursor = None
             seen_cursors: set[str] = set()
             while True:
                 page = client.api.observations.get_many(trace_id=trace_id, limit=100, cursor=cursor)
-                if any(observation.name == "experiment-item-task" for observation in page.data or []):
+                names = {observation.name for observation in page.data or []}
+                if ("experiment-item-task" in names
+                        and (not require_index_batch or "index access batch" in names)):
                     return None
                 next_cursor = page.meta.cursor if page.meta else None
                 if not next_cursor or next_cursor in seen_cursors:

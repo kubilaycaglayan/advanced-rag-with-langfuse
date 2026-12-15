@@ -7,7 +7,7 @@ from app.agent.tools.search import _scene_points
 from app.context.citations import _scene_member
 from app.indexing.entities import entity_cards_path
 from app.entity_cards.readers import selected_cards
-from app.retrieval.passages import passage_index
+from app.retrieval.passages import passage_access
 from app.retrieval.passages import scene_member_rows
 from app.retrieval.search import entity_anchors
 from app.retrieval.search import entity_cards
@@ -115,8 +115,10 @@ def _scene_chapter(state: AgentState, point: Any) -> tuple:
     members = point.payload.get("members") or []
     if not members:
         return ()
-    by_id, _ = passage_index(state.collection)
-    row = by_id.get(str(members[0]))
+    selected = passage_access(state.collection,
+                              lambda rows: [row for row in rows if row["id"] == str(members[0])],
+                              access_kind="scene_member_read")
+    row = selected[0] if selected else None
     if not row:
         return ()
     return row.get("book_file"), row.get("section")

@@ -71,7 +71,8 @@ def _redis_key(context: CacheContext, layer: str, key: dict[str, Any]) -> str:
 
 
 def cache_value(layer: str, operation: str, key: dict[str, Any], *, input: Any,
-                compute: Callable[[], Any], trace_output: Callable[[Any], Any] | None = None) -> Any:
+                compute: Callable[[], Any], trace_output: Callable[[Any], Any] | None = None,
+                on_cache_status: Callable[[str], None] | None = None) -> Any:
     """Read or compute a JSON value, and trace its cost/result without affecting the caller on Redis errors."""
     context = _context.get()
     selected = context is not None and layer in context.layers
@@ -112,6 +113,11 @@ def cache_value(layer: str, operation: str, key: dict[str, Any], *, input: Any,
                                 "cache_saved_seconds": round(max(0.0, float(saved_seconds or 0.0)), 6),
                                 "cache_write_status": "not_needed",
                             })
+                            if on_cache_status:
+                                try:
+                                    on_cache_status("hit")
+                                except Exception:
+                                    pass
                             return value
                     status = "miss"
                 except Exception as exc:
@@ -147,6 +153,11 @@ def cache_value(layer: str, operation: str, key: dict[str, Any], *, input: Any,
                 "cache_saved_seconds": saved_seconds,
                 "cache_write_status": write_status,
             })
+            if on_cache_status:
+                try:
+                    on_cache_status(status)
+                except Exception:
+                    pass
             return value
         except BaseException as exc:
             update(span, name=f"cache error: {layer}", level="ERROR", status_message=str(exc), metadata={
@@ -154,4 +165,9 @@ def cache_value(layer: str, operation: str, key: dict[str, Any], *, input: Any,
                 "cache_lookup_seconds": round(max(0.0, lookup_seconds), 6),
                 "cache_compute_seconds": round(max(0.0, compute_seconds), 6),
             })
+            if on_cache_status:
+                try:
+                    on_cache_status("error")
+                except Exception:
+                    pass
             raise

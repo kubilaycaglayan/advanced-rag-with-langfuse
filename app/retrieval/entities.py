@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from app.retrieval.search import keywords
 from app.retrieval.search import name_pairs
+from app.index_observability import run_access as _run_access
 from functools import lru_cache
 from typing import Any
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -61,7 +63,7 @@ saved save hired hire employed employed introduced recommends recommended report
 
 
 @lru_cache(maxsize=2)
-def fact_sources(path: str) -> dict[str, list[str]]:
+def _fact_sources_cached(path: str) -> dict[str, list[str]]:
     """The window passages behind each extracted fact, from the entity cache (the merged card drops the link)."""
     sources: dict[str, list[str]] = {}
     if not os.path.exists(path):
@@ -78,6 +80,25 @@ def fact_sources(path: str) -> dict[str, list[str]]:
                 if fact and members:
                     sources.setdefault(fact, members)
     return sources
+
+
+def fact_sources(path: str) -> dict[str, list[str]]:
+    """Resolve extracted-fact source passages from the local entity artifact."""
+    status = ["memory_miss"]
+    def load():
+        before = _fact_sources_cached.cache_info()
+        result = _fact_sources_cached(path)
+        after = _fact_sources_cached.cache_info()
+        status[0] = "memory_hit" if after.hits > before.hits else "memory_miss"
+        return result
+    return _run_access(index_id=f"entity_fact_sources:{os.path.abspath(path)}",
+                       access_method="entity_fact_source_lookup", access_kind="artifact_read",
+                       operation=load,
+                       passage_ids=lambda mapping: list(dict.fromkeys(pid for ids in mapping.values() for pid in ids)),
+                       index_ids=lambda mapping: ["fact:" + hashlib.sha256(key.encode()).hexdigest() for key in mapping],
+                       provenance=lambda mapping: {"fact:" + hashlib.sha256(key.encode()).hexdigest(): list(ids)
+                                                   for key, ids in mapping.items()},
+                       cache_status=lambda: status[0])
 
 
 def connection_pairs(data: dict[str, Any], first: str, second: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

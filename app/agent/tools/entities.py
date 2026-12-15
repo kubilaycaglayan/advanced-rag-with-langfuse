@@ -9,7 +9,7 @@ from app.retrieval.entities import connection_pairs
 from app.retrieval.entities import fact_sources
 from app.retrieval.entities import rank_facts
 from app.retrieval.entities import resolve_entity
-from app.retrieval.passages import passage_index
+from app.retrieval.passages import passage_access
 from app.retrieval.search import entity_cards
 from app.retrieval.search import keywords
 from app.retrieval.search import name_pairs
@@ -35,13 +35,20 @@ def _tool_find_connections(state: AgentState, args: dict[str, Any]) -> dict[str,
         return {"error": f"no entity card for {missing!r}", "close_names": close}
     facts, edges = connection_pairs(data, first, second)
     sources = fact_sources(str(entity_cache_path()))
-    by_id, _ = passage_index(state.collection)
-    shown_facts = [row | {"passage_ids": [member[:8] for member in sources.get(row["fact"].casefold(), []) if member in by_id][:6]}
-                   for row in facts[:6]]
-    source_ids = [member for row in shown_facts for member in sources.get(row["fact"].casefold(), []) if member in by_id]
-    rows = [by_id[member] for member in source_ids]
-    rows += [by_id[member] for edge in edges for member in edge.get("members", []) if member in by_id]
-    rows = list({row["id"]: row for row in rows}.values())
+    selected_fact_rows = facts[:6]
+    source_ids = [member for row in selected_fact_rows for member in sources.get(row["fact"].casefold(), [])]
+    member_ids = list(dict.fromkeys([*source_ids, *(member for edge in edges for member in edge.get("members", []))]))
+    available_ids = set()
+    def read_support(all_rows):
+        available_ids.update(str(row["id"]) for row in all_rows)
+        by_id = {str(row["id"]): row for row in all_rows}
+        return list({member: by_id[member] for member in member_ids if member in by_id}.values())
+    rows = passage_access(state.collection,
+                          read_support,
+                          access_kind="entity_support_read")
+    shown_facts = [row | {"passage_ids": [member[:8] for member in sources.get(row["fact"].casefold(), [])
+                                           if member in available_ids][:6]}
+                   for row in selected_fact_rows]
     state.remember(rows)
     shown = [{key: value for key, value in edge.items() if key != "members"} for edge in edges[:4]]
     return {"person_a": first, "person_b": second, "facts": shown_facts, "edges": shown,
@@ -64,8 +71,13 @@ def _tool_entity_card(state: AgentState, args: dict[str, Any]) -> dict[str, Any]
         close = difflib.get_close_matches(name.casefold(), [card["key"] for card in data["cards"]], n=4, cutoff=0.6)
         return {"error": f"no entity card for {name!r}", "close_names": close}
     card = next(card for card in data["cards"] if card["key"] == key)
-    by_id, _ = passage_index(state.collection)
-    rows = [by_id[member] | {"id": member} for member in card.get("members", [])[:6] if member in by_id]
+    member_ids = card.get("members", [])[:6]
+    def read_members(all_rows):
+        by_id = {str(row["id"]): row for row in all_rows}
+        return [{**by_id[member], "id": str(member)} for member in member_ids if member in by_id]
+    rows = passage_access(state.collection,
+                          read_members,
+                          access_kind="entity_support_read")
     state.remember(rows)
     about = str(args.get("about") or state.question)
     links = []

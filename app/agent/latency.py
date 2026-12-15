@@ -393,20 +393,25 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
     try:
         from app.indexing.scenes import scene_collection
         from app.retrieval.search import qdrant_client
+        from app.index_observability import qdrant_call, run_access
         from qdrant_client.http import models as qmodels
 
         scol = scene_collection(state.collection, state.config)
         client = qdrant_client()
         if not client.collection_exists(scol):
             return []
-        points, _ = client.scroll(
-            scol,
-            scroll_filter=qmodels.Filter(
-                must=[qmodels.FieldCondition(key="members", match=qmodels.MatchValue(value=str(full_passage_id)))]
-            ),
-            limit=2,
-            with_payload=True,
-        )
+        points, _ = run_access(
+            index_id=f"scene_collection:{scol}", access_method="scene_member_lookup",
+            access_kind="member_read",
+            operation=lambda: qdrant_call("scroll", scol, lambda: client.scroll(
+                scol, scroll_filter=qmodels.Filter(
+                    must=[qmodels.FieldCondition(key="members", match=qmodels.MatchValue(value=str(full_passage_id)))]
+                ), limit=2, with_payload=True)),
+            passage_ids=lambda result: list(dict.fromkeys(str(member) for point in result[0]
+                                                          for member in (point.payload or {}).get("members", []))),
+            index_ids=lambda result: [str(point.id) for point in result[0]],
+            provenance=lambda result: {str(point.id): [str(pid) for pid in (point.payload or {}).get("members", [])]
+                                       for point in result[0]})
         scenes = []
         for point in points:
             payload = point.payload or {}

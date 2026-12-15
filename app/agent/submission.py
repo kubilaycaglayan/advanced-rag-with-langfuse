@@ -16,6 +16,7 @@ from app.models.agent import _tracked_agent_chat
 from app.observability import observation
 from app.observability import update as update_observation
 from app.retrieval.passages import passage_index
+from app.index_observability import run_access as _run_access
 from app.retrieval.search import passage_position
 from app.models.retrieval import reranker
 from typing import Any
@@ -30,19 +31,33 @@ def _verify_submission(state: AgentState, answer: str, ids: list[str], extra_ids
     handled = maybe_handle_verification(state, answer, ids, extra_ids)
     if handled is not None:
         return handled
-    blocks = []
-    by_section: dict[tuple, list[dict[str, Any]]] = {}
-    _, rows = passage_index(state.collection)
-    for row in rows:
-        by_section.setdefault((row.get("book_file"), row.get("section")), []).append(row)
     checked = list(dict.fromkeys([*ids, *extra_ids]))
+    context_by_short: dict[str, list[dict[str, Any]]] = {}
+    def context_rows(rows):
+        by_section: dict[tuple, list[dict[str, Any]]] = {}
+        for row in rows:
+            by_section.setdefault((row.get("book_file"), row.get("section")), []).append(row)
+        selected = {}
+        for short in checked:
+            row = state.evidence.get(short)
+            if not row:
+                continue
+            section = sorted(by_section.get((row.get("book_file"), row.get("section")), [row]), key=passage_position)
+            index = next((number for number, item in enumerate(section) if item["id"] == row["id"]), None)
+            context = section[max(0, (index or 0) - 1): (index or 0) + 2] if index is not None else [row]
+            context_by_short[short] = context
+            selected.update({str(item["id"]): item for item in context})
+        return list(selected.values())
+    context_rows = _run_access(index_id=f"passage_collection:{state.collection}",
+                               access_method="passage_read", access_kind="submission_context_read",
+                               operation=lambda: context_rows(passage_index(state.collection)[1]),
+                               passage_ids=lambda rows: [str(row["id"]) for row in rows])
+    blocks = []
     for position, short in enumerate(checked, 1):
-        row = state.evidence.get(short)
-        if not row:
+        context = context_by_short.get(short)
+        if not context:
             continue
-        section = sorted(by_section.get((row.get("book_file"), row.get("section")), [row]), key=passage_position)
-        index = next((number for number, item in enumerate(section) if item["id"] == row["id"]), None)
-        context = section[max(0, (index or 0) - 1): (index or 0) + 2] if index is not None else [row]
+        row = state.evidence.get(short) or context[0]
         blocks.append(f"[E{position}] id={short} | {row.get('book')} | {row.get('chapter')}\n" + "\n".join(
             f"paragraph {item.get('paragraph')}: {(item.get('text') or '')[:900]}" for item in context))
     prompt = (f"Question: {state.question}\n\nProposed answer: {answer}\n\nPassages:\n" + "\n\n".join(blocks)

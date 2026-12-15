@@ -11,7 +11,8 @@ from app.pipelines.resolver import ResolvedRun
 
 
 def execute_question(question: str, resolved: ResolvedRun, collection: str,
-        on_token: Callable[[str], None] | None = None, on_status: Callable[[str], None] | None = None) -> dict[str, Any]:
+        on_token: Callable[[str], None] | None = None, on_status: Callable[[str], None] | None = None,
+        question_id: str | None = None, run_id: str | None = None) -> dict[str, Any]:
     def on_event(event: dict[str, Any]) -> None:
         if on_status and event.get("type") == "tool":
             on_status(f"searching · {event.get('name')}")
@@ -21,7 +22,8 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
     system_prompt = SYSTEM_PROMPT if resolved.corpus_id == "millennium" else agent_prompt()
     agent = run_graph_agent(question, collection, resolved.config,
                             settings=resolved.agent_settings, on_event=on_event,
-                            system_prompt=system_prompt, pipeline_version=resolved.version)
+                            system_prompt=system_prompt, pipeline_version=resolved.version,
+                            question_id=question_id, run_id=run_id, include_index_metrics=True)
     evidence = list(agent.get("evidence") or [])
     citations = [label if str(label).startswith("[") else f"[{label}]" for label in agent.get("citations") or []]
     if on_status:
@@ -33,6 +35,7 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
             if index < len(words) - 1:
                 time.sleep(0.04)
     result = {"question": question, "answer": agent["answer"], "citations": citations,
+              "passage_ids": agent.get("passage_ids", []),
               "reranked": evidence, "candidates": evidence, "baseline": [],
               "evidence": "\n\n".join(f"[E{position}] {row.get('text', '')}" for position, row in enumerate(evidence, 1)),
               "generated_queries": [call.get("arguments", {}).get("query") for call in agent.get("trace", [])
@@ -46,6 +49,8 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
               "engine": "agent", "mode": "agent", "tool_calls": agent.get("tool_calls"),
               "agent_stopped": agent.get("stopped"), "agent_trace": agent.get("trace", []),
               "answer_thinking": None, "translated_question": None,
-              "name_completed_question": None, "low_confidence": None}
+              "name_completed_question": None, "low_confidence": None,
+              "index_access_events": agent.get("index_access_events", []),
+              "qdrant_requests": agent.get("qdrant_requests", [])}
     result.update(resolved.version_fields)
     return result

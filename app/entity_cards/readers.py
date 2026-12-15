@@ -5,6 +5,7 @@ from functools import lru_cache
 from copy import deepcopy
 
 from app.entity_cards.artifacts import load_artifact
+from app.index_observability import run_access as _run_access
 
 
 def claim_text(claim, entities):
@@ -73,7 +74,7 @@ def _projection(artifact_id, path, manifest_checksum):
     return project(manifest, _read_outputs(path, manifest_checksum))
 
 
-def selected_cards(collection, config):
+def _selected_cards(collection, config):
     if config.entity_index:
         manifest, data = load_artifact(config.entity_index, collection=collection)
         if config.entity_index_checksum and manifest["manifest_checksum"] != config.entity_index_checksum:
@@ -83,6 +84,62 @@ def selected_cards(collection, config):
     from app.retrieval.search import entity_cards
     path = entity_cards_path(collection, config)
     return entity_cards(str(path)) if path.exists() else None
+
+
+def selected_cards(collection, config):
+    """Load the selected artifact and record its identity and evidence mappings."""
+    artifact_id = config.entity_index or "local_entity_cards"
+    checksum = config.entity_index_checksum
+    if not config.entity_index:
+        from app.indexing.entities import entity_cards_path
+        artifact_id = str(entity_cards_path(collection, config))
+    cache_status = ["memory_miss"]
+    def load():
+        cache = _projection if config.entity_index else entity_cards
+        before = cache.cache_info()
+        data = _selected_cards(collection, config)
+        after = cache.cache_info()
+        cache_status[0] = "memory_hit" if after.hits > before.hits else "memory_miss"
+        if data:
+            manifest = data.get("manifest") or {}
+            identity = manifest.get("artifact_id") or artifact_id
+            digest = manifest.get("manifest_checksum") or checksum
+            return data, identity, digest
+        return data, artifact_id, checksum
+    def details(value):
+        data = value[0]
+        if not data:
+            return [], [], {}
+        raw = data.get("data") or {}
+        entities = raw.get("entities") or []
+        claims = raw.get("claims") or []
+        evidence_rows = raw.get("evidence") or []
+        evidence = evidence_rows if isinstance(evidence_rows, dict) else {
+            str(row.get("id")): row for row in evidence_rows if isinstance(row, dict)}
+        index_ids = [str(row.get("id") or row.get("key")) for row in entities]
+        index_ids += [str(row.get("id")) for row in claims]
+        passage_ids = list(dict.fromkeys(str(row.get("passage_id")) for row in evidence.values()
+                                          if row.get("passage_id")))
+        provenance = {str(claim.get("id")): list(dict.fromkeys(
+            str(evidence[support].get("passage_id")) for support in claim.get("support", [])
+            if support in evidence and evidence[support].get("passage_id"))) for claim in claims}
+        provenance.update({str(entity.get("id")): list(dict.fromkeys(
+            str(evidence[eid].get("passage_id")) for eid in entity.get("mention_evidence", [])
+            if eid in evidence and evidence[eid].get("passage_id"))) for entity in entities})
+        if not index_ids:
+            cards = data.get("cards") or []
+            index_ids = [str(card.get("key")) for card in cards]
+            passage_ids = list(dict.fromkeys(str(pid) for card in cards for pid in card.get("members", [])))
+            provenance = {str(card.get("key")): [str(pid) for pid in card.get("members", [])] for card in cards}
+        return index_ids, passage_ids, provenance
+    result = _run_access(index_id=f"entity_cards:{artifact_id}@{checksum or 'local'}",
+                         access_method="entity_card_lookup", access_kind="artifact_read",
+                         operation=load,
+                         cache_status=lambda: cache_status[0],
+                         index_ids=lambda value: details(value)[0],
+                         passage_ids=lambda value: details(value)[1],
+                         provenance=lambda value: details(value)[2])
+    return result[0] if result else None
 
 
 def resolve_name(data, name):
@@ -137,11 +194,14 @@ def tool_card(state, args, data):
 
 
 def remember_support(state, claims, data):
-    from app.retrieval.passages import passage_index
-    by_id, _ = passage_index(state.collection)
+    from app.retrieval.passages import passage_access
     members = list(dict.fromkeys(pid for claim in claims for pid in claim["support_passage_ids"]))
     # Actual supporting passages first; context is available explicitly through read_passage.
-    state.remember([by_id[pid] | {"id": pid} for pid in members if pid in by_id])
+    def read_support(rows):
+        by_id = {str(row["id"]): row for row in rows}
+        return [{**by_id[pid], "id": str(pid)} for pid in members if pid in by_id]
+    rows = passage_access(state.collection, read_support, access_kind="entity_support_read")
+    state.remember(rows)
 
 
 def tool_connections(state, args, data):

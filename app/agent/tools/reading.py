@@ -5,7 +5,7 @@ from app.agent.protocol import _int
 from app.agent.state import AgentState
 from app.context.citations import _passage
 from app.retrieval.passages import resolve_passage_id
-from app.retrieval.passages import passage_index
+from app.retrieval.passages import passage_access
 from app.retrieval.search import passage_position
 from typing import Any
 import re
@@ -18,11 +18,12 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         return {"error": error}
     before = _int(args, "before", 1, 0, 3)
     after = _int(args, "after", 1, 0, 3)
-    _, rows = passage_index(state.collection)
-    section = [item for item in rows if item.get("book_file") == row.get("book_file") and item.get("section") == row.get("section")]
-    section.sort(key=passage_position)
-    position = next((index for index, item in enumerate(section) if item["id"] == row["id"]), None)
-    window = section[max(0, (position or 0) - before): (position or 0) + after + 1] if position is not None else [row]
+    def read_window(rows):
+        section = [item for item in rows if item.get("book_file") == row.get("book_file") and item.get("section") == row.get("section")]
+        section.sort(key=passage_position)
+        position = next((index for index, item in enumerate(section) if item["id"] == row["id"]), None)
+        return section[max(0, (position or 0) - before): (position or 0) + after + 1] if position is not None else [row]
+    window = passage_access(state.collection, read_window, access_kind="window_read")
     state.remember(window)
     state.focus_on(window)
     payload: dict[str, Any] = {
@@ -44,24 +45,32 @@ def _tool_read_chapter(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         return {"error": "book and chapter are required"}
     offset = _int(args, "offset", 0, 0, 200)
     limit = _int(args, "limit", 8, 1, 12)
-    _, rows = passage_index(state.collection)
-    books = sorted({row.get("book") or "" for row in rows})
-    matched_books = [title for title in books if book.casefold() in title.casefold()]
-    if len(matched_books) != 1:
-        return {"error": f"book {book!r} matched {len(matched_books)} books", "books": books}
-    title = matched_books[0]
-    in_book = [row for row in rows if row.get("book") == title]
-    chapters = sorted({row.get("chapter") or "" for row in in_book})
-    if re.fullmatch(r"\d+", chapter):
-        matched = [name for name in chapters if re.match(rf"CHAPTER\s+{chapter}\b", name, re.I)]
-    else:
-        matched = [name for name in chapters if chapter.casefold() in name.casefold()]
-    if len(matched) != 1:
-        return {"error": f"chapter {chapter!r} matched {len(matched)} chapters", "chapters": chapters}
-    chapter_name = matched[0]
-    paragraphs = sorted((row for row in in_book if row.get("chapter") == chapter_name), key=passage_position)
-    window = paragraphs[offset: offset + limit]
+    def read_chapter(rows):
+        books = sorted({row.get("book") or "" for row in rows})
+        matched_books = [title for title in books if book.casefold() in title.casefold()]
+        if len(matched_books) != 1:
+            return {"error": f"book {book!r} matched {len(matched_books)} books", "books": books}
+        title = matched_books[0]
+        in_book = [row for row in rows if row.get("book") == title]
+        chapters = sorted({row.get("chapter") or "" for row in in_book})
+        if re.fullmatch(r"\d+", chapter):
+            matched = [name for name in chapters if re.match(rf"CHAPTER\s+{chapter}\b", name, re.I)]
+        else:
+            matched = [name for name in chapters if chapter.casefold() in name.casefold()]
+        if len(matched) != 1:
+            return {"error": f"chapter {chapter!r} matched {len(matched)} chapters", "chapters": chapters}
+        chapter_name = matched[0]
+        paragraphs = sorted((row for row in in_book if row.get("chapter") == chapter_name), key=passage_position)
+        return {"book": title, "chapter": chapter_name, "total_paragraphs": len(paragraphs),
+                "rows": paragraphs[offset: offset + limit], "offset": offset}
+    result = passage_access(state.collection, read_chapter, access_kind="chapter_read",
+                            returned_ids=lambda value: [str(row["id"]) for row in value.get("rows", [])],
+                            result_status=lambda value: "error" if value.get("error") else ("empty" if not value.get("rows") else "success"))
+    if result.get("error"):
+        return {key: value for key, value in result.items() if key != "rows"}
+    title, chapter_name, total, window = (result["book"], result["chapter"],
+                                          result["total_paragraphs"], result["rows"])
     state.remember(window)
-    return {"book": title, "chapter": chapter_name, "total_paragraphs": len(paragraphs), "offset": offset,
+    return {"book": title, "chapter": chapter_name, "total_paragraphs": total, "offset": offset,
             "passages": [_passage(row, 500) for row in window],
             "note": "call again with a larger offset to continue"}

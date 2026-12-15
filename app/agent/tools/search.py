@@ -5,6 +5,7 @@ from app.agent.protocol import _int
 from app.agent.state import AgentState
 from app.context.citations import _passage
 from app.indexing.scenes import scene_collection
+from app.index_observability import record_access
 from app.retrieval.entities import name_hints
 from app.models.retrieval import encode_query
 from app.pipelines.config import ResolvedPipelineConfig
@@ -14,6 +15,7 @@ from app.models.retrieval import reranker
 from app.retrieval.queries import transform_query
 from app.retrieval.search import qdrant_client
 from typing import Any
+import time
 
 
 def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
@@ -44,11 +46,17 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
     config = state.config
     name = scene_collection(state.collection, config)
     qdrant = qdrant_client()
+    availability_started = time.perf_counter()
     if not qdrant.collection_exists(name):
+        ended = time.perf_counter()
+        record_access(index_id=f"scene_collection:{name}", access_method="dense_scene_search",
+                      access_kind="search", status="error",
+                      error="the scene index is not built for this collection",
+                      started=availability_started, ended=ended)
         return [], "the scene index is not built for this collection"
     vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
     points = query_points_cached(qdrant, name, vector,
-                                  max(state.settings.scene_candidate_count, k * 4), query)
+                                  max(state.settings.scene_candidate_count, k * 4), query, index_kind="scene")
     if not points:
         return [], ""
     scores = reranker(config.reranker_model.name, config.reranker_model.revision).predict(

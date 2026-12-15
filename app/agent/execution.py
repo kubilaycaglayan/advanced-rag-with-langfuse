@@ -42,6 +42,9 @@ from typing import Callable
 import json
 import re
 import time
+from app.index_observability import attribution as index_attribution
+from app.index_observability import question_scope as index_question_scope
+from app.index_observability import snapshot as index_snapshot
 
 from app.agent.state import ExecutionState, AgentRuntime
 
@@ -59,10 +62,11 @@ def update_observation(observation: Any | None, **fields: Any) -> None:
 
 def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
     """Normalize and gather initial evidence in released execution order."""
-    normalized, name_notes = _normalize_question(state)
+    with index_attribution(stage="question_normalization"):
+        normalized, name_notes = _normalize_question(state)
     state.question = normalized
     state.name_notes = name_notes
-    with observation("connection pre-check", input=state.question):
+    with index_attribution(stage="connection_precheck"), observation("connection pre-check", input=state.question):
         precheck = _connection_precheck(state)
     state.messages = [{"role": "system", "content": state.system_prompt},
                                       {"role": "user", "content": normalized}]
@@ -71,7 +75,7 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
                         and is_straightforward_question(state.question))
     if state.settings.initial_scene_probe and not skip_scene_probe:
         started_probe = time.perf_counter()
-        with observation("initial scene probe", input=state.question) as probe_observation:
+        with index_attribution(stage="initial_scene_probe"), observation("initial scene probe", input=state.question) as probe_observation:
             scene, probe_error = _initial_scene_probe(state)
             update_observation(probe_observation,
                                output={"scene": scene, "error": probe_error or None})
@@ -87,7 +91,7 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
         state.trace.append({"tool": "connection pre-check", "arguments": {"person_a": precheck["person_a"],
                                                                           "person_b": precheck["person_b"]},
                             "seconds": 0.0, "error": None, "result_ids": [row["passage_ids"][0] for row in precheck["facts"] if row["passage_ids"]]})
-    with observation("true account pre-check", input=state.question):
+    with index_attribution(stage="true_account_precheck"), observation("true account pre-check", input=state.question):
         true_check = _true_account_precheck(state)
     if true_check:
         messages.append({"role": "user", "content": _true_account_message(true_check)})
@@ -96,14 +100,14 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
                                           "other_people": true_check.get("other_people")},
                             "seconds": 0.0, "error": None,
                             "result_ids": [row["id"] for row in (true_check.get("passages") or [])]})
-    with observation("sequence pre-check", input=state.question):
+    with index_attribution(stage="sequence_precheck"), observation("sequence pre-check", input=state.question):
         sequence_check = _sequence_precheck(state)
     if sequence_check:
         messages.append({"role": "user", "content": _sequence_message(sequence_check)})
         state.trace.append({"tool": "sequence pre-check", "arguments": {"question": state.question},
                             "seconds": 0.0, "error": None,
                             "result_ids": [row["id"][:8] for row in (sequence_check.get("scene_passages") or [])]})
-    with observation("moment pre-check", input=state.question):
+    with index_attribution(stage="moment_precheck"), observation("moment pre-check", input=state.question):
         moment_check = _moment_precheck(state)
     if moment_check:
         messages.append({"role": "user", "content": _moment_message(moment_check)})
@@ -111,14 +115,15 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
                             "seconds": 0.0, "error": None,
                             "result_ids": [row["id"][:8] for row in (moment_check.get("keywords") or [])[:3]
                                            + (moment_check.get("scene_rows") or [])[:6]]})
-    with observation("premise probe", input=state.question) as premise_observation:
+    with index_attribution(stage="premise_probe"), observation("premise probe", input=state.question) as premise_observation:
         premise_message = _premise_probe(state)
         update_observation(premise_observation, output={"passage_ids": state.premise_evidence})
     if premise_message:
         messages.append({"role": "user", "content": premise_message})
         state.trace.append({"tool": "premise probe", "arguments": {"question": state.question},
                             "seconds": 0.0, "error": None, "result_ids": state.premise_evidence})
-    maybe_append_index_prefill(state)
+    with index_attribution(stage="prefill"):
+        maybe_append_index_prefill(state)
     state.route = "decide"
 
 
@@ -128,7 +133,7 @@ def select_model_turn(state: ExecutionState, runtime: AgentRuntime) -> None:
     settings = state.settings
     turn = state.turns
     started = time.perf_counter()
-    with observation(f"agent turn {turn}", as_type="span", input=messages[-2:],
+    with index_attribution(stage="model_turn", model_turn=turn), observation(f"agent turn {turn}", as_type="span", input=messages[-2:],
                      metadata={"provider": settings.provider, "model": settings.model}) as turn_obs:
         reply = _tracked_agent_chat(state, messages, runtime.tool_specs, "tool selection and answer")
         message = reply.get("message") or {}
@@ -180,7 +185,7 @@ def review_answer_text(state: ExecutionState, runtime: AgentRuntime) -> None:
             runtime.emit({"type": "nudge", "turn": turn})
         return
     if state.evidence:
-        with observation("coverage check", input=content):
+        with index_attribution(stage="coverage_check"), observation("coverage check", input=content):
             gap = _coverage_gap(state, content)
         if gap:
             messages.append({"role": "assistant", "content": content})
@@ -191,7 +196,7 @@ def review_answer_text(state: ExecutionState, runtime: AgentRuntime) -> None:
     if ids:
         focus = list(dict.fromkeys([*state.premise_evidence, *state.focus]))
         focus = [short for short in focus if short not in ids][:6]
-        with observation("submission verification", input={"answer": content, "ids": ids}) as verification_obs:
+        with index_attribution(stage="submission_verification"), observation("submission verification", input={"answer": content, "ids": ids}) as verification_obs:
             supported, reason = _verify_submission(state, content, ids, focus)
             update_observation(verification_obs, output={"supported": supported, "reason": reason},
                                level="DEFAULT" if supported else "WARNING")
@@ -253,11 +258,13 @@ def process_reply_tools(state: ExecutionState, runtime: AgentRuntime) -> None:
             arguments = {}
         state.tool_calls += 1
         started = time.perf_counter()
-        with observation(f"tool: {name}", as_type="tool", input=arguments) as tool_obs:
-            try:
-                payload, stop = _run_tool(state, name, arguments)
-            except Exception as exc:  # a tool failure is an observation the agent can recover from
-                payload, stop = {"error": f"{type(exc).__name__}: {exc}"}, False
+        with index_attribution(stage="tool", model_turn=turn, tool_name=name,
+                               tool_ordinal=state.tool_calls), observation(f"tool: {name}", as_type="tool", input=arguments) as tool_obs:
+            with index_attribution(tool_observation_id=getattr(tool_obs, "id", None)):
+                try:
+                    payload, stop = _run_tool(state, name, arguments)
+                except Exception as exc:  # a tool failure is an observation the agent can recover from
+                    payload, stop = {"error": f"{type(exc).__name__}: {exc}"}, False
             update_observation(tool_obs, output=payload,
                                level="ERROR" if isinstance(payload, dict) and payload.get("error") else "DEFAULT",
                                status_message=payload.get("error") if isinstance(payload, dict) else None)
@@ -338,7 +345,7 @@ def draft_budget(state: ExecutionState, runtime: AgentRuntime) -> None:
     """Create one handoff draft; route to shared final preparation without calling it."""
     if state.budget_drafted:
         return
-    with observation("forced answer", input={"reason": state.budget_reason}):
+    with index_attribution(stage="budget_finalization"), observation("forced answer", input={"reason": state.budget_reason}):
         if state.settings.budget_handoff_mode == "legacy":
             content, ids = draft_budget_answer(state, state.messages)
         else:
@@ -355,8 +362,9 @@ def finalize_answer(state: ExecutionState, runtime: AgentRuntime) -> None:
     """Apply the current repair/synthesis rules once and retain the final result."""
     if state.final_prepared:
         return
-    result = prepare_final_answer(state, state.candidate_answer, state.candidate_passage_ids,
-                                  stopped=state.candidate_stopped, raw_answer=state.candidate_raw_answer)
+    with index_attribution(stage="finalization"):
+        result = prepare_final_answer(state, state.candidate_answer, state.candidate_passage_ids,
+                                      stopped=state.candidate_stopped, raw_answer=state.candidate_raw_answer)
     if state.submitted_payload is not None:
         result["submitted"] = state.submitted_payload
     state.final_result = result
@@ -369,21 +377,40 @@ def run_agent(question: str, collection: str, config: ResolvedPipelineConfig | N
               settings: AgentSettings | None = None,
               on_event: Callable[[dict[str, Any]], None] | None = None,
               system_prompt: str | None = None,
-              pipeline_version: str = "v2.27") -> dict[str, Any]:
+              pipeline_version: str = "v2.27", question_id: str | None = None,
+              run_id: str | None = None, include_index_metrics: bool = False) -> dict[str, Any]:
     """Answer through the LangGraph agent execution path."""
     if not question.strip():
         raise ValueError("question must not be blank")
     if settings is not None and not isinstance(settings, AgentSettings):
         raise ValueError("settings must be AgentSettings")
     settings = settings or AgentSettings()
+    with index_question_scope(question_id=question_id, run_id=run_id) as index_context:
+        return _run_agent_scoped(question, collection, config, settings, on_event,
+                                 system_prompt, pipeline_version, index_context, include_index_metrics)
+
+
+def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineConfig | None,
+                      settings: AgentSettings, on_event: Callable[[dict[str, Any]], None] | None,
+                      system_prompt: str | None, pipeline_version: str, index_context: Any,
+                      include_index_metrics: bool) -> dict[str, Any]:
     state = ExecutionState(question=question, asked=question, collection=collection,
                            config=config or ResolvedPipelineConfig(), settings=settings,
                            system_prompt=system_prompt_for(settings, system_prompt),
                            pipeline_version=pipeline_version, started=time.perf_counter())
+    index_context.started = state.started
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph
     with observation("agent run", input={"question": question, "model": settings.model}) as root:
+        index_context.trace_id = getattr(root, "trace_id", None) or getattr(root, "id", None)
         runtime.root_observation = root
         state = invoke_graph(state, runtime)
     assert state.final_result is not None
+    batch = index_snapshot()
+    if include_index_metrics:
+        state.final_result.update(batch)
+    with observation("index access batch", input={
+            "logical_access_count": len(batch["index_access_events"]),
+            "qdrant_request_count": len(batch["qdrant_requests"])}) as batch_observation:
+        _update_observation(batch_observation, output=batch)
     return state.final_result

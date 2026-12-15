@@ -11,6 +11,9 @@ from app.retrieval.queries import prompted
 from app.retrieval.search import complete_names
 from app.retrieval.search import passage_position
 from app.retrieval.search import query_points_cached
+from app.index_observability import qdrant_call
+from app.index_observability import current as _index_context
+from app.index_observability import run_access as _run_access
 from qdrant_client import QdrantClient
 from qdrant_client import models
 from typing import Any
@@ -45,11 +48,11 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
         return [], moment
     name = scene_collection(collection, config)
     vector = encode_query(moment, config.embedding_model.name, config.embedding_model.revision)
-    found = query_points_cached(qdrant, name, vector, config.scene_search_hits, moment)
+    found = query_points_cached(qdrant, name, vector, config.scene_search_hits, moment, index_kind="scene")
     if not found:
         return [], moment
-    first = {str(point.id): dict(point.payload or {}) for point in qdrant.retrieve(
-        collection_name=collection, ids=[scene.payload["members"][0] for scene in found], with_payload=True)}
+    first = {str(point.id): dict(point.payload or {}) for point in qdrant_call("retrieve", collection, lambda: qdrant.retrieve(
+        collection_name=collection, ids=[scene.payload["members"][0] for scene in found], with_payload=True))}
     found.sort(key=lambda scene: passage_position(first[scene.payload["members"][0]]))
     listing = "\n\n".join(f"[{n}] {first[scene.payload['members'][0]].get('book')}, {first[scene.payload['members'][0]].get('chapter') or 'chapter unknown'}: "
                           f"{scene.payload['summary']}" for n, scene in enumerate(found, 1))
@@ -62,14 +65,14 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
     if chosen is None:
         return [], moment
     # The windows holding the chosen window's last passage are that window and the one that continues it.
-    following, _ = qdrant.scroll(collection_name=name, limit=100, with_payload=True, scroll_filter=models.Filter(
-        must=[models.FieldCondition(key="members", match=models.MatchAny(any=[chosen.payload["members"][-1]]))]))
+    following, _ = qdrant_call("scroll", name, lambda: qdrant.scroll(collection_name=name, limit=100, with_payload=True, scroll_filter=models.Filter(
+        must=[models.FieldCondition(key="members", match=models.MatchAny(any=[chosen.payload["members"][-1]]))])))
     span = list(dict.fromkeys([*chosen.payload["members"], *(member for scene in following for member in scene.payload["members"])]))
     if set(span) & {row["id"] for row in evidence}:
         return [], moment
     rows = sorted((dict(point.payload or {}) | {"id": str(point.id), "scene_hit": True, "moment_hit": True, "moment": moment,
                                                 "scene_summary": chosen.payload["summary"]}
-                   for point in qdrant.retrieve(collection_name=collection, ids=[member for member in span if member not in present], with_payload=True)),
+                   for point in qdrant_call("retrieve", collection, lambda: qdrant.retrieve(collection_name=collection, ids=[member for member in span if member not in present], with_payload=True))),
                   key=passage_position)
     for row, score in zip(rows, reranker(config.reranker_model.name, config.reranker_model.revision).predict(
             [(question, row["text"]) for row in rows], show_progress_bar=False)):
@@ -78,6 +81,26 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
 
 
 
-# Keep the public search interface while preserving the existing TypeError
-# diagnostic returned by the known seven-argument caller. This does not fix it.
-moment_scene_hits = _moment_scene_hits
+def moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection: str, qdrant: QdrantClient,
+                      evidence: list[dict[str, Any]], present: set[str]
+                      ) -> tuple[list[dict[str, Any]], str]:
+    """Record the scene-to-passage resolution as a parent for its nested index calls."""
+    context = _index_context()
+    before = len(context.events) if context is not None else 0
+    nested: dict[str, Any] = {"scene_ids": [], "provenance": {}}
+    def resolve():
+        result = _moment_scene_hits(question, config, collection, qdrant, evidence, present)
+        if context is not None:
+            children = context.events[before:]
+            for event in children:
+                if event.get("access_method") == "dense_scene_search":
+                    nested["scene_ids"].extend(event.get("returned_index_ids", []))
+                    nested["provenance"].update(event.get("provenance", {}))
+        return result
+    return _run_access(index_id=f"passage_collection:{collection}",
+                       access_method="passage_read", access_kind="moment_window_read",
+                       operation=resolve,
+                       passage_ids=lambda value: [str(row["id"]) for row in value[0]],
+                       index_ids=lambda value: list(dict.fromkeys(nested["scene_ids"])),
+                       provenance=lambda value: nested["provenance"],
+                       result_status=lambda value: "success" if value[0] or nested["scene_ids"] else "empty")
