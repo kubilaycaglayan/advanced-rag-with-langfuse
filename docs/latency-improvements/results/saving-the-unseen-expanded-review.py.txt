@@ -1,0 +1,49 @@
+import json,sqlite3,statistics,re
+from pathlib import Path
+from datetime import datetime,timezone
+root=Path('docs/latency-improvements');core=json.loads((root/'results/saving-the-unseen-expanded.json').read_text());plan=core['plan'];db=sqlite3.connect('file:data/millennium/experiments.sqlite3?mode=ro',uri=True)
+expected={i['item_id'] for i in plan['items']};runs=[];seen_planned=set()
+for eid,created,status,payload,raw in db.execute("select execution_id,created_at,status,payload_json,result_json from executions where json_extract(payload_json,'$.variant_label') like 'saving-the-unseen-five-%' order by created_at"):
+ if status!='completed':continue
+ p=json.loads(payload);match=re.fullmatch(r'saving-the-unseen-five-(baseline|preserve-draft|concise-rewrite|combined)-(\d+)',p['variant_label'])
+ if not match:continue
+ cond,repeat=match.group(1),int(match.group(2));r=json.loads(raw);m=json.loads((Path('data/millennium/executions')/eid/'manifest.json').read_text())
+ assert p['settings']==plan['settings'][cond] and set(p['item_ids'])==expected and p['dataset_version']==plan['dataset_version'] and p['cache_mode']=='refresh'
+ assert len(r['item_results'])==5
+ key=(cond,repeat);planned=repeat in (1,2,3) and key not in seen_planned
+ if planned:seen_planned.add(key)
+ items=[]
+ for i in r['item_results']:
+  o=i['output'];calls=o['agent_usage']['call_details']
+  items.append(dict(item_id=i['item_id'],question=o['question'],latency=o['latency_seconds'],correctness=i['correctness_score'],citation_support=next(e['value'] for e in i['evaluations'] if e['name']=='citation_support_v1'),answer=o['answer'],evidence=o['candidates'],trace=o['agent_trace'],trace_id=i['trace_id'],evaluations=i['evaluations'],calls=calls,prompt_seconds=sum(v.get('prompt_eval_ms',0) for v in calls)/1000,generation_seconds=sum(v.get('eval_ms',0) for v in calls)/1000,load_seconds=sum(v.get('load_ms',0) for v in calls)/1000,synthesis_calls=sum(v['purpose']=='answer synthesis' for v in calls)))
+ maxload=max(v.get('load_ms',0) for i in items for v in i['calls'])
+ runs.append(dict(condition=cond,repeat_label=repeat,planned=planned,execution_id=eid,run_id=r['dataset_run_id'],created_at=created,snapshot=r['dataset_snapshot_sha256'],evaluator=r['evaluator_id'],source_fingerprint=m['pipeline']['source_fingerprint'],agent_settings=m['pipeline']['agent_settings'],status=status,failures={k:r[k] for k in ['failed_item_count','evaluation_failure_count','telemetry_failure_count']},max_model_load_ms=maxload,cold_model_run=maxload>1000,mean_latency_raw=statistics.mean(i['latency'] for i in items),items=items))
+assert len(seen_planned)==12
+assert len({r['snapshot'] for r in runs})==len({r['evaluator'] for r in runs})==len({r['source_fingerprint'] for r in runs})==1
+assert all(all(v==0 for v in r['failures'].values()) for r in runs)
+def average(rs,field):return statistics.mean(i[field] for run in rs for i in run['items'])
+def warm_latency(rs):
+ perq=[];exclusions=[]
+ for target in plan['items']:
+  observations=[(r,next(i for i in r['items'] if i['item_id']==target['item_id'])) for r in rs]
+  omit=set()
+  if len(observations)==3:
+   first=observations[0][1];later=[i for r,i in observations[1:]]
+   patterns=[[v['purpose'] for v in i['calls']] for i in [first,*later]];pt=[sum(v['prompt_tokens'] for v in i['calls']) for i in [first,*later]];ot=[sum(v['completion_tokens'] for v in i['calls']) for i in [first,*later]]
+   comparable=(patterns[0]==patterns[1]==patterns[2] and max(pt)/max(1,min(pt))<=1.10 and max(ot)/max(1,min(ot))<=1.10)
+   if comparable and first['latency']>1.10*statistics.median(i['latency'] for i in later) and first['prompt_seconds']>2*statistics.median(i['prompt_seconds'] for i in later) and max(i['latency'] for i in later)/min(i['latency'] for i in later)<=1.10:
+    omit.add(observations[0][0]['execution_id']);exclusions.append({'execution_id':observations[0][0]['execution_id'],'item_id':target['item_id'],'latency':first['latency'],'reason':'isolated prompt-processing warm-up spike with comparable model work'})
+  kept=[i['latency'] for r,i in observations if r['execution_id'] not in omit]
+  perq.append({'item_id':target['item_id'],'latencies_used':kept,'mean':statistics.mean(kept)})
+ return {'mean':statistics.mean(q['mean'] for q in perq),'observations_used':sum(len(q['latencies_used']) for q in perq),'question_means':perq,'prompt_warmup_exclusions':exclusions}
+summary=[]
+for cond in ['baseline','preserve-draft','concise-rewrite','combined']:
+ primary=[r for r in runs if r['condition']==cond and r['planned']];warm=[r for r in primary if not r['cold_model_run']];assert len(primary)==3
+ lat=warm_latency(warm)
+ summary.append({'condition':cond,'requested_runs':3,'quality_observations':15,'warm_runs_for_latency':len(warm),'raw_latency_all_requested':average(primary,'latency'),'warm_filtered_latency':lat['mean'],'latency_observations_used':lat['observations_used'],'correctness_all_requested':average(primary,'correctness'),'citation_support_all_requested':average(primary,'citation_support'),'correctness_warm_requested':average(warm,'correctness'),'citation_support_warm_requested':average(warm,'citation_support'),'cold_executions_excluded_from_latency':[r['execution_id'] for r in primary if r['cold_model_run']],'warmup_filter':lat})
+extra=[r for r in runs if not r['planned']];warmextra=[r for r in extra if not r['cold_model_run']];allwarmcombined=[r for r in runs if r['condition']=='combined' and not r['cold_model_run']]
+supp={'extra_runs':len(extra),'extra_warm_runs':len(warmextra),'extra_warm_mean_latency':average(warmextra,'latency'),'extra_quality_all':{'correctness':average(extra,'correctness'),'citation_support':average(extra,'citation_support')},'pooled_warm_combined_runs':len(allwarmcombined),'pooled_warm_combined_mean_latency':average(allwarmcombined,'latency'),'pooled_warm_combined_quality':{'correctness':average(allwarmcombined,'correctness'),'citation_support':average(allwarmcombined,'citation_support')}}
+review={'analysis_time_utc':datetime.now(timezone.utc).isoformat(),'plan':plan,'model_cold_rule':'A five-question execution is cold-model-affected if any answering-model request records load_ms > 1000. Apply to all conditions. Exclude the whole affected execution only from warm latency; preserve every quality score and raw time. This avoids assuming that only the first repeat can be cold.','timing_boundary':'Container/Python startup, dataset fetch and index setup precede run_agent and are outside stored answer latency. Lazy retrieval initialization inside the first question is included; initial-scene-probe is consistently about 2.7s on first questions vs about 0.3s thereafter, equally across conditions. Do not subtract that fixed shared cost. Answering-model loading and prompt processing are inside the measured latency.','primary_summary':summary,'supplementary_user_runs':supp,'runs':runs,'combined_prompt_verification':{'trace_id':'c3efc42103275973c052cf9bf0ed0f71','draft_instruction_present':True,'concise_instruction_present':True,'draft_supplied':True}}
+(root/'results/saving-the-unseen-expanded-reviewed.json').write_text(json.dumps(review,indent=2)+'\n')
+for s in summary:print(json.dumps({k:v for k,v in s.items() if k!='warmup_filter'}))
+print('SUPPLEMENT',json.dumps(supp));print('COLD MODEL RUNS',[(r['execution_id'],r['max_model_load_ms']) for r in runs if r['cold_model_run']]);print('Verified',len(runs),'runs,',sum(len(r['items']) for r in runs),'answers.')

@@ -1,0 +1,211 @@
+diff --git a/app/agent/state.py b/app/agent/state.py
+index 4fe0e06..4694b4a 100644
+--- a/app/agent/state.py
++++ b/app/agent/state.py
+@@ -31,6 +31,7 @@ class AgentState(EvidenceState):
+     rejected_answers: set[str] = field(default_factory=set)
+     premise_evidence: list[str] = field(default_factory=list)
+     search_history: list[tuple[str, set[str]]] = field(default_factory=list)
++    synthesis_draft: tuple[str, list[str]] | None = None
+ 
+ 
+ Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]
+diff --git a/app/agent/submission.py b/app/agent/submission.py
+index 357cebb..dc1f51d 100644
+--- a/app/agent/submission.py
++++ b/app/agent/submission.py
+@@ -5,6 +5,7 @@ from app.agent.prompts import _SYNTHESIS_SYSTEM
+ from app.agent.latency import should_skip_abstention_synthesis
+ from app.agent.latency import should_skip_coverage_rewrite
+ from app.agent.state import AgentState
++from app.agent.synthesis_repairs import record_synthesis_draft, synthesis_prompt_for, synthesis_system_for
+ from app.agent.tools.coverage import _WHAT_HAPPENED
+ from app.agent.tools.coverage import _coverage_hint
+ from app.agent.tools.coverage import _covered_stages
+@@ -184,8 +185,10 @@ def _synthesize(state: AgentState) -> tuple[str, list[str]] | None:
+     blocks = [f"[{row['id'][:8]}] {row.get('book')} | {row.get('chapter')} | paragraph {row.get('paragraph')}\n"
+               f"{(row.get('text') or '')[:900]}" for row in rows]
+     prompt = f"Question: {state.question}\n\nEvidence:\n" + "\n\n".join(blocks)
++    system, prompt = synthesis_prompt_for(state, agent_synthesis_prompt(_SYNTHESIS_SYSTEM), prompt)
++    system = synthesis_system_for(state, system)
+     try:
+-        reply = _tracked_agent_chat(state, [{"role": "system", "content": agent_synthesis_prompt(_SYNTHESIS_SYSTEM)},
++        reply = _tracked_agent_chat(state, [{"role": "system", "content": system},
+                                             {"role": "user", "content": prompt}], None, "answer synthesis")
+         content = ((reply.get("message") or {}).get("content") or "").strip()
+     except Exception:
+@@ -204,6 +207,7 @@ def _synthesize(state: AgentState) -> tuple[str, list[str]] | None:
+ def prepare_final_answer(state: AgentState, answer: str, ids: list[str], *, stopped: str,
+             raw_answer: str | None = None) -> dict[str, Any]:
+     """Answer from the loop, but never abstain while holding evidence that states the answer."""
++    record_synthesis_draft(state, answer, ids)
+     if _WHAT_HAPPENED.search(state.question) and state.evidence:
+         # The answer may look like it covers the sequence while stopping at the discovery. Add the later scenes'
+         # passages, then rewrite when the answer is missing the confrontation or most of the sequence.
+diff --git a/app/pipelines/resolver.py b/app/pipelines/resolver.py
+index 5fbe047..abf93ce 100644
+--- a/app/pipelines/resolver.py
++++ b/app/pipelines/resolver.py
+@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "entity_index"})
++                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "preserve_synthesis_draft", "concise_synthesis", "entity_index"})
+     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
+         allowed.add("agent_reasoning_effort")
+     unknown = set(overrides) - allowed
+@@ -121,7 +121,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
+                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
+                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
+-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis"}
++                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "preserve_synthesis_draft", "concise_synthesis"}
+     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
+     values.update(config_overrides)
+     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
+@@ -204,6 +204,14 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
+         validate_agent_value("skip_prefilled_abstention_synthesis", overrides["skip_prefilled_abstention_synthesis"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                           "skip_prefilled_abstention_synthesis": overrides["skip_prefilled_abstention_synthesis"]})
++    if "preserve_synthesis_draft" in overrides:
++        validate_agent_value("preserve_synthesis_draft", overrides["preserve_synthesis_draft"])
++        agent_settings = AgentSettings(**{**agent_settings.__dict__,
++                                          "preserve_synthesis_draft": overrides["preserve_synthesis_draft"]})
++    if "concise_synthesis" in overrides:
++        validate_agent_value("concise_synthesis", overrides["concise_synthesis"])
++        agent_settings = AgentSettings(**{**agent_settings.__dict__,
++                                          "concise_synthesis": overrides["concise_synthesis"]})
+     if "first_pass_citations" in overrides:
+         validate_agent_value("first_pass_citations", overrides["first_pass_citations"])
+         agent_settings = AgentSettings(**{**agent_settings.__dict__,
+diff --git a/app/settings_definitions.py b/app/settings_definitions.py
+index ef92d7b..116d768 100644
+--- a/app/settings_definitions.py
++++ b/app/settings_definitions.py
+@@ -77,6 +77,8 @@ class AgentSettings:
+     compact_tool_schemas: bool = setting(False, 'boolean', 'Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity.', 'app/agent/latency.py')
+ 
+     skip_prefilled_abstention_synthesis: bool = setting(False, 'boolean', 'Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms.', 'app/agent/latency.py')
++    preserve_synthesis_draft: bool = setting(False, 'boolean', 'Give synthesis the existing draft and preserve supported claims while repairing missing or unsupported content.', 'app/agent/synthesis_repairs.py')
++    concise_synthesis: bool = setting(False, 'boolean', 'Limit synthesis to the requested facts and supporting citations without headings or unrequested background.', 'app/agent/synthesis_repairs.py')
+     first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
+ 
+     def __post_init__(self) -> None:
+diff --git a/docs/langgraph-pipeline-settings.md b/docs/langgraph-pipeline-settings.md
+index 61eac3c..9c0098a 100644
+--- a/docs/langgraph-pipeline-settings.md
++++ b/docs/langgraph-pipeline-settings.md
+@@ -37,6 +37,8 @@ Effective example: pipeline `v2.27`, explicit overrides `{}`. This table describ
+ | `index_prefill` | `false` | `true` | `true` | boolean | Pre-retrieve top BM25, dense semantic, and question-matched entity-card leads in prepare_question before Turn 1 to eliminate exploratory LLM turns. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `compact_tool_schemas` | `false` | `true` | `true` | boolean | Use compact tool schemas (9 active index tools) and a concise system prompt to cut starting prompt tokens and reduce output verbosity. | [app/agent/latency.py](../app/agent/latency.py) |
+ | `skip_prefilled_abstention_synthesis` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms. | [app/agent/latency.py](../app/agent/latency.py) |
++| `preserve_synthesis_draft` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Give synthesis the existing draft and preserve supported claims while repairing missing or unsupported content. | [app/agent/synthesis_repairs.py](../app/agent/synthesis_repairs.py) |
++| `concise_synthesis` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Limit synthesis to the requested facts and supporting citations without headings or unrequested background. | [app/agent/synthesis_repairs.py](../app/agent/synthesis_repairs.py) |
+ | `first_pass_citations` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require sentence-level citations in the first answer to avoid a separate synthesis repair. | [app/agent/latency.py](../app/agent/latency.py) |
+ 
+ ## Embedded runtime limits
+diff --git a/app/agent/synthesis_repairs.py b/app/agent/synthesis_repairs.py
+new file mode 100644
+index 0000000..81e4b6f
+--- /dev/null
++++ b/app/agent/synthesis_repairs.py
+@@ -0,0 +1,36 @@
++"""Optional synthesis behavior kept outside released instruction literals."""
++from __future__ import annotations
++
++from typing import Any
++
++
++def record_synthesis_draft(state: Any, answer: str, ids: list[str]) -> None:
++    if getattr(state.settings, "preserve_synthesis_draft", False):
++        state.synthesis_draft = (answer, list(ids))
++
++
++def synthesis_prompt_for(state: Any, system: str, prompt: str) -> tuple[str, str]:
++    draft = getattr(state, "synthesis_draft", None)
++    if not getattr(state.settings, "preserve_synthesis_draft", False) or not draft:
++        return system, prompt
++    system += (
++        "\nRepair the supplied draft using only the evidence. Keep its supported central answer and "
++        "supported details; change a claim only when evidence requires correction or the question requires "
++        "a missing fact. Do not change the subject, event, actor, or relationship merely to rephrase the answer. "
++        "The draft is not evidence: correct unsupported claims or contradictions instead of preserving them. "
++        "Add the required passage citations and return only the repaired answer."
++    )
++    prompt += "\n\nDraft to repair:\n" + draft[0]
++    return system, prompt
++
++
++def synthesis_system_for(state: Any, system: str) -> str:
++    if not getattr(state.settings, "concise_synthesis", False):
++        return system
++    return system + (
++        "\nAnswer only what the question asks. State the requested facts directly, with supporting citations. "
++        "Include every required part, relevant distinction, and qualification; do not omit facts merely to be brief. "
++        "For a name or single fact, a supported sentence can suffice. For lists or sequences, include all required "
++        "items or stages. Omit headings, introductory phrases, unrelated history, repeated conclusions, and "
++        "background that is unnecessary to answer the question. Do not add claims beyond the supplied evidence."
++    )
+diff --git a/tests/test_synthesis_repairs.py b/tests/test_synthesis_repairs.py
+new file mode 100644
+index 0000000..4e071ab
+--- /dev/null
++++ b/tests/test_synthesis_repairs.py
+@@ -0,0 +1,56 @@
++"""Draft-aware synthesis is opt-in and treats the draft as untrusted."""
++import unittest
++from types import SimpleNamespace
++
++from app.agent.synthesis_repairs import record_synthesis_draft, synthesis_prompt_for
++from app.settings_definitions import AgentSettings
++from app.pipelines.resolver import resolve
++
++
++class SynthesisDraftTests(unittest.TestCase):
++    def test_disabled_behavior_is_identical_and_does_not_capture_draft(self):
++        state = SimpleNamespace(settings=AgentSettings())
++        record_synthesis_draft(state, 'An answer.', ['aaaaaaaa'])
++        self.assertFalse(hasattr(state, 'synthesis_draft'))
++        self.assertEqual(synthesis_prompt_for(state, 'system', 'evidence'), ('system', 'evidence'))
++
++    def test_capture_copies_ids_and_prompt_preserves_correction_requirement(self):
++        state = SimpleNamespace(settings=AgentSettings(preserve_synthesis_draft=True))
++        ids = ['aaaaaaaa']
++        record_synthesis_draft(state, 'An answer.', ids)
++        ids.clear()
++        self.assertEqual(state.synthesis_draft, ('An answer.', ['aaaaaaaa']))
++        system, user = synthesis_prompt_for(state, 'system', 'evidence')
++        self.assertIn('draft is not evidence', system)
++        self.assertIn('correct unsupported claims', system)
++        self.assertTrue(user.startswith('evidence'))
++        self.assertTrue(user.endswith('An answer.'))
++        self.assertTrue(resolve('v2.27', {'preserve_synthesis_draft': True}).agent_settings.preserve_synthesis_draft)
++        with self.assertRaises(ValueError):
++            resolve('v2.27', {'preserve_synthesis_draft': 'yes'})
++
++
++"""Concise synthesis preserves the original grounding contract and broad coverage."""
++import unittest
++from types import SimpleNamespace
++
++from app.agent.synthesis_repairs import synthesis_system_for
++from app.settings_definitions import AgentSettings
++from app.pipelines.resolver import resolve
++
++
++class ConciseSynthesisTests(unittest.TestCase):
++    def test_disabled_instructions_are_unchanged(self):
++        st = SimpleNamespace(settings=AgentSettings())
++        self.assertEqual(synthesis_system_for(st, 'Only use cited evidence.'), 'Only use cited evidence.')
++
++    def test_adds_concision_without_removing_coverage_or_evidence_requirements(self):
++        st = SimpleNamespace(settings=AgentSettings(concise_synthesis=True))
++        prompt = synthesis_system_for(st, 'Only use cited evidence.')
++        self.assertTrue(prompt.startswith('Only use cited evidence.'))
++        self.assertIn('every required part', prompt)
++        self.assertIn('all required items or stages', prompt.replace('\n', ' '))
++        self.assertIn('supporting citations', prompt)
++        self.assertTrue(resolve('v2.27', {'concise_synthesis': True}).agent_settings.concise_synthesis)
++        with self.assertRaises(ValueError):
++            resolve('v2.27', {'concise_synthesis': 'yes'})

@@ -1,0 +1,17 @@
+import json,subprocess,shutil,time
+from pathlib import Path
+plan=json.loads(Path('/tmp/saving-the-unseen-plan.json').read_text());checkout=Path(plan['checkout'])
+for condition,settings in plan['settings'].items():
+ (checkout/f'saving-the-unseen-{condition}.json').write_text(json.dumps(settings)+'\n')
+progress=[]
+for condition in ['baseline','preserve-draft','concise-rewrite']:
+ for repeat in range(1,4):
+  label=f'saving-the-unseen-{condition}-{repeat}'
+  cmd=['docker','compose','run','--no-deps','--rm','-T','-v',str(checkout)+':/workspace','-v',shutil.which('git')+':/usr/local/bin/git:ro','-w','/workspace','-e','GIT_CONFIG_COUNT=1','-e','GIT_CONFIG_KEY_0=safe.directory','-e','GIT_CONFIG_VALUE_0=/workspace','app','python','-m','app.experiments','--dataset',plan['dataset'],'--dataset-version',plan['dataset_version'],'--pipeline','v2.27','--variant',label,'--cache-mode','refresh','--item-id',plan['item_id']]
+  if condition!='baseline':cmd+=['--settings',f'saving-the-unseen-{condition}.json']
+  print('START',label,flush=True);started=time.time()
+  with open('/tmp/'+label+'.log','w') as log:rc=subprocess.run(cmd,stdout=log,stderr=subprocess.STDOUT).returncode
+  progress.append(dict(condition=condition,repeat=repeat,label=label,returncode=rc,started_at=started,finished_at=time.time()))
+  Path('/tmp/saving-the-unseen-progress.json').write_text(json.dumps(progress,indent=2))
+  print('FINISHED',label,'exit',rc,flush=True)
+print('ALL NINE FINISHED',flush=True)

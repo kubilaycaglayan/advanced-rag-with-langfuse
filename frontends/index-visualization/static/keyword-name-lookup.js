@@ -68,7 +68,7 @@ function renderKeyword(data, status, results) {
 
 function renderSemantic(data, status, results) {
   const ranks = new Map(data.candidates.map((row, index) => [row.id, { row, rank: index + 1 }]));
-  status.textContent = data.hits.length ? "Ranked by the v2.20 cross-encoder." : "No semantic matches.";
+  status.textContent = data.hits.length ? `Ranked by the ${data.pipeline} cross-encoder.` : "No semantic matches.";
   results.replaceChildren(...data.hits.map((id) => {
     const {row, rank} = ranks.get(id);
     return resultCard(row,
@@ -94,7 +94,7 @@ function renderLookup(data, status, results) {
 }
 
 function renderQuestion(data, status, results) {
-  status.textContent = data.replacements.length ? "Name rewrites applied by v2.20." : "No name rewrites.";
+  status.textContent = data.replacements.length ? `Name rewrites applied by ${data.pipeline}.` : "No name rewrites.";
   byId("question-preview").replaceChildren(
     element("p", `Original: ${data.question}`),
     element("p", `Normalized: ${data.normalized}`),

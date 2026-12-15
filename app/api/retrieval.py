@@ -35,7 +35,9 @@ class ContextualSearchRequest(SearchRequest):
 
 @lru_cache(maxsize=1)
 def pipeline():
-    return resolve("v2.20")
+    # Retrieval inspection follows the deployed app catalog. The visualization
+    # snapshot may be older or newer than a hard-coded pipeline release.
+    return resolve()
 
 
 @router.post("/retrieval/semantic-search")
@@ -47,13 +49,13 @@ def semantic_search(request: SemanticSearchRequest):
         resolved = pipeline()
         collection = resolved.index["collection"]
         if request.collection != collection:
-            raise HTTPException(409, "Semantic search requires the v2.20 passage snapshot.")
+            raise HTTPException(409, "Semantic search requires the active passage snapshot.")
         candidates, hits = semantic_rankings(resolved.config, collection, query, request.k)
     except HTTPException:
         raise
     except Exception as exc:
         logger.exception("Passage semantic search failed")
-        raise HTTPException(503, "v2.20 semantic search is unavailable.") from exc
+        raise HTTPException(503, f"{resolved.version} semantic search is unavailable.") from exc
     fields = ("id", "book", "chapter", "text", "cosine_similarity", "score")
     return {
         "pipeline": resolved.version,
@@ -72,7 +74,7 @@ def scene_search(request: SemanticSearchRequest):
         config = resolved.config
         collection = scene_collection(resolved.index["collection"], config)
         if request.collection != collection:
-            raise HTTPException(409, "Semantic search requires the v2.20 scene snapshot.")
+            raise HTTPException(409, "Semantic search requires the active scene snapshot.")
         vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
         hits = qdrant_client().query_points(
             collection_name=collection, query=vector, limit=request.k, with_payload=False,
@@ -81,7 +83,7 @@ def scene_search(request: SemanticSearchRequest):
         raise
     except Exception as exc:
         logger.exception("Scene semantic search failed")
-        raise HTTPException(503, "v2.20 scene search is unavailable.") from exc
+        raise HTTPException(503, f"{resolved.version} scene search is unavailable.") from exc
     return {
         "pipeline": resolved.version,
         "collection": collection,
@@ -95,7 +97,7 @@ def passage_query(request: SemanticSearchRequest) -> tuple[str, str]:
         raise HTTPException(400, "Enter a query.")
     collection = pipeline().index["collection"]
     if request.collection != collection:
-        raise HTTPException(409, "This lookup requires the v2.20 passage snapshot.")
+        raise HTTPException(409, "This lookup requires the active passage snapshot.")
     return query, collection
 
 

@@ -474,14 +474,14 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     message = detail if isinstance(detail, str) else "Contextual passage comparison is unavailable."
                     self.send_json({"error": message}, 503)
                 elif exc.code == 409:
-                    self.send_json({"error": f"This request requires the v2.20 {scope} snapshot."}, 409)
+                    self.send_json({"error": f"This request requires the active {scope} snapshot."}, 409)
                 elif exc.code == 422 or exc.code == 400:
                     self.send_json({"error": "Enter a query and request between 1 and 10 results."}, 400)
                 else:
-                    self.send_json({"error": "The v2.20 retrieval request failed."}, 503)
+                    self.send_json({"error": "The retrieval request failed."}, 503)
                 return
             except (OSError, ValueError):
-                self.send_json({"error": "Could not reach the v2.20 retrieval service."}, 503)
+                self.send_json({"error": "Could not reach the retrieval service."}, 503)
                 return
             self.send_json(result)
 
