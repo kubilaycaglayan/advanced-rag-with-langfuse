@@ -36,6 +36,7 @@ class AgentState(EvidenceState):
     passage_scene_cache: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     search_cache: dict[tuple[str, str, int], dict[str, Any]] = field(default_factory=dict)
     initial_scene_score: float | None = None
+    last_evidence_count: int = 0
 
 
 Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]

@@ -82,6 +82,7 @@ class AgentSettings:
     deduplicate_retrievals: bool = setting(False, 'boolean', 'Deduplicate within-question passage reads, scene lookups, search queries, and already-shown passage text.', 'app/agent/latency.py')
     prune_unuseful_retrieval: bool = setting(False, 'boolean', 'Gate low-relevance initial scene and prefill hits by rerank score, skip redundant sequence prechecks, and stop searching once evidence answers the question.', 'app/agent/latency.py')
     prefill_turn1_fastpath: bool = setting(False, 'boolean', 'Show top high-signal prefill and initial scene passages in full and allow Turn-1 submission when prefill already supplies complete evidence.', 'app/agent/latency.py')
+    evidence_saturation_stop: bool = setting(False, 'boolean', 'Append a corpus-agnostic finalize nudge on mid-loop turns when recent tool calls add few or no new passages to evidence.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

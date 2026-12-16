@@ -30,7 +30,7 @@ AGENT_OPTIONAL_KEYS = {
     "smart_index_tools", "index_prefill", "compact_tool_schemas",
     "first_pass_citations", "skip_prefilled_abstention_synthesis",
     "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval",
-    "prefill_turn1_fastpath",
+    "prefill_turn1_fastpath", "evidence_saturation_stop",
 }
 
 
