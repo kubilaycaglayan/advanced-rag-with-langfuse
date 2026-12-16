@@ -36,6 +36,8 @@ _CONNECTION_CUE = re.compile(r"\b(know|knew|known|learn|learned|learnt|meet|met|
 
 def _normalize_question(state: AgentState) -> tuple[str, list[dict[str, str]]]:
     """Replace a name the books do not use with the closest book name (Mikhail -> Mikael Blomkvist)."""
+    if getattr(state.settings, "disable_unused_indexes", False):
+        return state.question, []
     normalized, evidence = inspect_question_names(state.question, state.collection)
     return normalized, [{"from": row["from"], "to": row["to"]} for row in evidence]
 
@@ -60,6 +62,8 @@ def inspect_question_names(question: str, collection: str) -> tuple[str, list[di
 
 def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     """For a question that links two people, put the entity cards' connection facts in front of the model."""
+    if getattr(state.settings, "disable_unused_indexes", False):
+        return None
     if not _CONNECTION_CUE.search(state.question):
         return None
     data = selected_cards(state.collection, state.config)
@@ -130,6 +134,8 @@ def _true_account_precheck(state: AgentState) -> dict[str, Any] | None:
     The model can ask again with a different person, but the reveal must be on the table from the start; otherwise the
     official account wins every rerank and the answer repeats it.
     """
+    if getattr(state.settings, "disable_unused_indexes", False):
+        return None
     if not _DEATH_QUESTION.search(state.question):
         return None
     data = selected_cards(state.collection, state.config)
@@ -222,7 +228,7 @@ def _moment_precheck(state: AgentState) -> dict[str, Any] | None:
     scenes = payload.get("scenes") or []
     if _SPEECH_CUES.search(state.question):
         anchors = set()
-        data = selected_cards(state.collection, state.config)
+        data = None if getattr(state.settings, "disable_unused_indexes", False) else selected_cards(state.collection, state.config)
         if data is not None:
             lookup_started = time.perf_counter()
             anchors = entity_anchors(state.question, data)

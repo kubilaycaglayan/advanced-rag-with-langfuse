@@ -29,6 +29,7 @@ AGENT_OPTIONAL_KEYS = {
     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
     "smart_index_tools", "index_prefill", "compact_tool_schemas",
     "first_pass_citations", "skip_prefilled_abstention_synthesis",
+    "disable_unused_indexes",
 }
 
 

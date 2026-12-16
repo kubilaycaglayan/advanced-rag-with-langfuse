@@ -75,6 +75,8 @@ def _coverage_people(state: AgentState, answer: str) -> list[str]:
     The factory answer names the brickworks but not Niedermann; the brickworks card's facts name him. People from a
     place's card come first, because they are the ones the answer is missing; the people already named follow.
     """
+    if getattr(state.settings, "disable_unused_indexes", False):
+        return []
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []

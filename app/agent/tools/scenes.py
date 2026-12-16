@@ -52,7 +52,10 @@ def _tool_scene_search(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     people = args.get("people") or []
     if isinstance(people, str):
         people = [people]
-    names = [person_full_name(state.collection, str(person).strip()) for person in people if str(person).strip()]
+    if getattr(state.settings, "disable_unused_indexes", False):
+        names = [str(person).strip() for person in people if str(person).strip()]
+    else:
+        names = [person_full_name(state.collection, str(person).strip()) for person in people if str(person).strip()]
     if names:
         query = " ".join([*names, query]).strip()
     if not query:
@@ -113,6 +116,8 @@ def _alias_variants(state: AgentState, moment: str) -> list[str]:
     Dialogue and interior monologue use the nickname even when the question uses the legal name; the scene summary
     follows the passage, so the nickname is often the word that finds the scene.
     """
+    if getattr(state.settings, "disable_unused_indexes", False):
+        return []
     data = selected_cards(state.collection, state.config)
     if data is None:
         return []

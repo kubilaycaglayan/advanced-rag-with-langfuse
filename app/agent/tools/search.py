@@ -79,8 +79,10 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
         hits = [query_centered_passage(row, state.settings.snippet_chars, query) for row in rows]
     else:
         hits = [_passage(row, state.settings.snippet_chars) for row in rows]
-    return {"query": query, "hits": hits,
-            "name_hints": name_hints(state.collection, query)}
+    payload: dict[str, Any] = {"query": query, "hits": hits}
+    if not getattr(state.settings, "disable_unused_indexes", False):
+        payload["name_hints"] = name_hints(state.collection, query)
+    return payload
 
 
 def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
@@ -99,8 +101,10 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
         hits = [query_centered_passage(row, state.settings.snippet_chars, query) for row in rows]
     else:
         hits = [_passage(row, state.settings.snippet_chars) for row in rows]
-    return {"query": query, "hits": hits,
-            "name_hints": name_hints(state.collection, query)}
+    payload: dict[str, Any] = {"query": query, "hits": hits}
+    if not getattr(state.settings, "disable_unused_indexes", False):
+        payload["name_hints"] = name_hints(state.collection, query)
+    return payload
 
 
 def _tool_expand_query(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:

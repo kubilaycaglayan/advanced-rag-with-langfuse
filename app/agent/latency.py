@@ -308,38 +308,40 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
 
     # Pull only high-signal entity-card facts that overlap with non-name question words.
     entity_lines: list[str] = []
-    try:
-        data = selected_cards(state.collection, state.config)
-        if data and data.get("format") != "entity-claims-v2":
-            entity_lookup_started = time.perf_counter()
-            anchors = sorted(entity_anchors(state.question, data))
-            selected_entity_ids = anchors[:2]
-            anchor_words = {w for a in anchors for w in keywords(a)}
-            q_non_name = {w for w in keywords(state.question) if len(w) >= 4 and w not in anchor_words}
-            if q_non_name:
-                by_key = {card["key"]: card for card in data.get("cards", [])}
-                for key in anchors[:2]:
-                    card = by_key.get(key)
-                    if not card:
-                        continue
-                    for fact in rank_facts(card.get("facts", []), state.question)[:8]:
-                        if any(w in keywords(fact) for w in q_non_name):
-                            entity_lines.append(f"- ({key}) {fact}")
-                            if len(entity_lines) >= 3:
-                                break
-                    if len(entity_lines) >= 3:
-                        break
-            record_entity_lookup(index_ids=selected_entity_ids, provenance={},
-                                 started=entity_lookup_started,
-                                 status="success" if selected_entity_ids else "empty")
-    except Exception:
-        entity_lines = []
+    if not getattr(state.settings, "disable_unused_indexes", False):
+        try:
+            data = selected_cards(state.collection, state.config)
+            if data and data.get("format") != "entity-claims-v2":
+                entity_lookup_started = time.perf_counter()
+                anchors = sorted(entity_anchors(state.question, data))
+                selected_entity_ids = anchors[:2]
+                anchor_words = {w for a in anchors for w in keywords(a)}
+                q_non_name = {w for w in keywords(state.question) if len(w) >= 4 and w not in anchor_words}
+                if q_non_name:
+                    by_key = {card["key"]: card for card in data.get("cards", [])}
+                    for key in anchors[:2]:
+                        card = by_key.get(key)
+                        if not card:
+                            continue
+                        for fact in rank_facts(card.get("facts", []), state.question)[:8]:
+                            if any(w in keywords(fact) for w in q_non_name):
+                                entity_lines.append(f"- ({key}) {fact}")
+                                if len(entity_lines) >= 3:
+                                    break
+                        if len(entity_lines) >= 3:
+                            break
+                record_entity_lookup(index_ids=selected_entity_ids, provenance={},
+                                     started=entity_lookup_started,
+                                     status="success" if selected_entity_ids else "empty")
+        except Exception:
+            entity_lines = []
 
     if not added_rows and not entity_lines:
         return
 
+    prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
     lines = [
-        "Initial index retrieval (BM25 + semantic + entity cards) before Turn 1. "
+        f"Initial index retrieval ({prefill_sources}) before Turn 1. "
         "If these passages already completely and unambiguously answer every part of the question, "
         "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
@@ -450,7 +452,7 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
 
     q = {"type": "string", "description": "search query"}
     k = {"type": "integer", "description": "max hits (default 5, max 10)"}
-    return [
+    specs = [
         spec("keyword_search", "BM25 exact-word search for names, phrases, or rare terms.", {"query": q, "k": k}, ["query"]),
         spec("semantic_search", "Dense passage search with cross-encoder reranking.", {"query": q, "k": k}, ["query"]),
         spec("read_passage", "Read full passage by 8-char id with neighbours.",
@@ -462,13 +464,19 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
              {"scene_id": {"type": "string"}}, ["scene_id"]),
         spec("true_account", "Find the true reveal behind an official account of a death, crime, or disappearance.",
              {"person": {"type": "string"}, "event": {"type": "string"}, "other_person": {"type": "string"}}, ["person"]),
-        spec("entity_card", "Character/entity card: spelling, ranked facts, and links.",
-             {"name": {"type": "string"}, "about": {"type": "string"}}, ["name"]),
-        spec("find_connections", "Entity-card facts and edges linking two people.",
-             {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
+    ]
+    if not getattr(state.settings, "disable_unused_indexes", False):
+        specs.extend([
+            spec("entity_card", "Character/entity card: spelling, ranked facts, and links.",
+                 {"name": {"type": "string"}, "about": {"type": "string"}}, ["name"]),
+            spec("find_connections", "Entity-card facts and edges linking two people.",
+                 {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
+        ])
+    specs.append(
         spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
              {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
-    ]
+    )
+    return specs
 
 
 def should_skip_coverage_rewrite(

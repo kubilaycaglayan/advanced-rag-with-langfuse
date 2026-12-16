@@ -78,6 +78,7 @@ class AgentSettings:
 
     skip_prefilled_abstention_synthesis: bool = setting(False, 'boolean', 'Skip rewriting an explicit no-evidence submission after completed prefill and scene retrieval when evidence lacks the question terms.', 'app/agent/latency.py')
     first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
+    disable_unused_indexes: bool = setting(False, 'boolean', 'Remove entity-card, entity fact-source, and passage name-statistics indexes and their tool schemas from the agent pipeline.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)
