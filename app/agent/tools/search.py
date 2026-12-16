@@ -18,13 +18,27 @@ from typing import Any
 import time
 
 
+_EXISTING_COLLECTIONS: set[str] = set()
+
+
+def _collection_exists_cached(client: Any, name: str, *, use_cache: bool = False) -> bool:
+    if use_cache and name in _EXISTING_COLLECTIONS:
+        return True
+    exists = bool(client.collection_exists(name))
+    if exists and use_cache:
+        _EXISTING_COLLECTIONS.add(name)
+    return exists
+
+
 def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
                       k: int, *, vector: list[float] | None = None,
-                      quantized: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+                      quantized: bool = False,
+                      candidate_limit: int | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return dense candidates in Qdrant order and the top cross-encoder hits."""
     if vector is None:
         vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
-    points = query_points_cached(qdrant_client(), collection, vector, max(30, k * 5), query)
+    limit = candidate_limit if candidate_limit is not None else max(30, k * 5)
+    points = query_points_cached(qdrant_client(), collection, vector, limit, query)
     candidates = [dict(point.payload or {}) | {
         "id": str(point.id), "cosine_similarity": point.score,
     } for point in points]
@@ -51,8 +65,11 @@ def _encode_query_for_state(state: "AgentState", query: str) -> list[float]:
 
 def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, Any]]:
     parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    fast_rerank = getattr(state.settings, "fast_retrieval_rerank", False)
     vec = _encode_query_for_state(state, query) if parallel else None
-    _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec, quantized=parallel)
+    cand_limit = max(12, k * 3) if fast_rerank else None
+    _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec,
+                                quantized=parallel or fast_rerank, candidate_limit=cand_limit)
     return [{key: value for key, value in row.items() if key != "cosine_similarity"} for row in hits]
 
 
@@ -61,8 +78,9 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
     config = state.config
     name = scene_collection(state.collection, config)
     qdrant = qdrant_client()
+    fast_rerank = getattr(state.settings, "fast_retrieval_rerank", False)
     availability_started = time.perf_counter()
-    if not qdrant.collection_exists(name):
+    if not _collection_exists_cached(qdrant, name, use_cache=fast_rerank):
         ended = time.perf_counter()
         record_access(index_id=f"scene_collection:{name}", access_method="dense_scene_search",
                       access_kind="search", status="error",
@@ -71,11 +89,13 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
         return [], "the scene index is not built for this collection"
     parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
     vector = _encode_query_for_state(state, query)
+    scene_limit = (min(state.settings.scene_candidate_count, max(12, k * 4))
+                   if fast_rerank else max(state.settings.scene_candidate_count, k * 4))
     points = query_points_cached(qdrant, name, vector,
-                                  max(state.settings.scene_candidate_count, k * 4), query, index_kind="scene")
+                                  scene_limit, query, index_kind="scene")
     if not points:
         return [], ""
-    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel).predict(
+    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel or fast_rerank).predict(
         [(query, point.payload["summary"]) for point in points], show_progress_bar=False)
     ranked = sorted(zip(points, (float(score) for score in scores)), key=lambda pair: pair[1], reverse=True)
     return ranked[:k], ""

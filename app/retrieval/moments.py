@@ -21,7 +21,8 @@ import re
 
 
 def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection: str, qdrant: QdrantClient,
-                       evidence: list[dict[str, Any]], present: set[str]
+                       evidence: list[dict[str, Any]], present: set[str],
+                       *, quantized: bool = False
                        ) -> tuple[list[dict[str, Any]], str]:
     """Passages of the scene that shows the moment the question asks about ("... when they first met in her house"),
     chosen by the generation model among the scenes whose summaries best match that moment. Returns them and the moment.
@@ -74,7 +75,7 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
                                                 "scene_summary": chosen.payload["summary"]}
                    for point in qdrant_call("retrieve", collection, lambda: qdrant.retrieve(collection_name=collection, ids=[member for member in span if member not in present], with_payload=True))),
                   key=passage_position)
-    for row, score in zip(rows, reranker(config.reranker_model.name, config.reranker_model.revision).predict(
+    for row, score in zip(rows, reranker(config.reranker_model.name, config.reranker_model.revision, quantized=quantized).predict(
             [(question, row["text"]) for row in rows], show_progress_bar=False)):
         row["rerank_score"] = float(score)
     return rows, moment
@@ -82,14 +83,15 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
 
 
 def moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection: str, qdrant: QdrantClient,
-                      evidence: list[dict[str, Any]], present: set[str]
+                      evidence: list[dict[str, Any]], present: set[str],
+                      *, quantized: bool = False
                       ) -> tuple[list[dict[str, Any]], str]:
     """Record the scene-to-passage resolution as a parent for its nested index calls."""
     context = _index_context()
     before = len(context.events) if context is not None else 0
     nested: dict[str, Any] = {"scene_ids": [], "provenance": {}}
     def resolve():
-        result = _moment_scene_hits(question, config, collection, qdrant, evidence, present)
+        result = _moment_scene_hits(question, config, collection, qdrant, evidence, present, quantized=quantized)
         if context is not None:
             children = context.events[before:]
             for event in children:

@@ -142,6 +142,7 @@ def _synthesis_rows(state: AgentState, limit: int = 10) -> list[dict[str, Any]]:
     focused = [state.evidence[short] for short in state.focus if short in state.evidence]
     if len(rows) <= limit:
         return rows
+    quant = getattr(state.settings, "fast_retrieval_rerank", False)
     if focused:
         with observation("query-aware evidence reranking", input={
                 "question": state.question,
@@ -154,7 +155,7 @@ def _synthesis_rows(state: AgentState, limit: int = 10) -> list[dict[str, Any]]:
                 short = str(row["id"])[:8]
                 queries = list(dict.fromkeys([state.question, *state.retrieval_queries.get(short, [])[-3:]]))
                 ranked_pairs.extend((short, query, row.get("text") or "") for query in queries)
-            scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision).predict(
+            scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision, quantized=quant).predict(
                 [(query, text) for _, query, text in ranked_pairs], show_progress_bar=False)
             row_scores: dict[str, float] = {}
             for (short, _, _), score in zip(ranked_pairs, scores):
@@ -168,7 +169,7 @@ def _synthesis_rows(state: AgentState, limit: int = 10) -> list[dict[str, Any]]:
                     "reranked_candidate_count": len(ranked_pairs),
                 })
                 return focused
-            scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision).predict(
+            scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision, quantized=quant).predict(
                 [(state.question, row.get("text") or "") for row in rest], show_progress_bar=False)
             ranked = [row for row, score in sorted(zip(rest, (float(value) for value in scores)),
                                                    key=lambda pair: pair[1], reverse=True)[:limit - len(focused)]]
@@ -184,7 +185,7 @@ def _synthesis_rows(state: AgentState, limit: int = 10) -> list[dict[str, Any]]:
     rest = [row for row in rows if row["id"] not in {item["id"] for item in kept}]
     if len(kept) >= limit or not rest:
         return kept
-    scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision).predict(
+    scores = reranker(state.config.reranker_model.name, state.config.reranker_model.revision, quantized=quant).predict(
         [(state.question, row.get("text") or "") for row in rest], show_progress_bar=False)
     ranked = [row for row, score in sorted(zip(rest, (float(value) for value in scores)),
                                            key=lambda pair: pair[1], reverse=True)[:limit - len(kept)]]

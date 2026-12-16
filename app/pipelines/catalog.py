@@ -33,7 +33,7 @@ AGENT_OPTIONAL_KEYS = {
     "prefill_turn1_fastpath", "parallel_retrieval_fastpath",
     "backend_dedup_fastpath", "skip_wasted_coverage_rewrite",
     "native_plain_text_answers", "fast_tier_model_routing",
-    "compact_tool_outputs",
+    "compact_tool_outputs", "fast_retrieval_rerank",
 }
 
 

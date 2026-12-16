@@ -946,9 +946,10 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
         from app.index_observability import qdrant_call, run_access
         from qdrant_client.http import models as qmodels
 
+        from app.agent.tools.search import _collection_exists_cached
         scol = scene_collection(state.collection, state.config)
         client = qdrant_client()
-        if not client.collection_exists(scol):
+        if not _collection_exists_cached(client, scol, use_cache=getattr(state.settings, "fast_retrieval_rerank", False)):
             return []
         points, _ = run_access(
             index_id=f"scene_collection:{scol}", access_method="scene_member_lookup",
