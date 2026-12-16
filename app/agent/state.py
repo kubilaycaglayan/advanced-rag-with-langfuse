@@ -31,12 +31,8 @@ class AgentState(EvidenceState):
     rejected_answers: set[str] = field(default_factory=set)
     premise_evidence: list[str] = field(default_factory=list)
     search_history: list[tuple[str, set[str]]] = field(default_factory=list)
-    shown_full_ids: set[str] = field(default_factory=set)
-    shown_scene_ids: set[str] = field(default_factory=set)
     passage_scene_cache: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    search_cache: dict[tuple[str, str, int], dict[str, Any]] = field(default_factory=dict)
     initial_scene_score: float | None = None
-    last_evidence_count: int = 0
     query_vector_cache: dict[str, list[float]] = field(default_factory=dict)
     prefill_future: Any = None
     tool_prefetch_cache: dict[tuple[str, str, int], Any] = field(default_factory=dict)

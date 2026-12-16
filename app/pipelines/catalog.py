@@ -29,10 +29,9 @@ AGENT_OPTIONAL_KEYS = {
     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
     "smart_index_tools", "index_prefill", "compact_tool_schemas",
     "first_pass_citations", "skip_prefilled_abstention_synthesis",
-    "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval",
-    "prefill_turn1_fastpath", "evidence_saturation_stop", "concise_decode_budget",
-    "parallel_retrieval_fastpath", "backend_dedup_fastpath", "trim_turn1_and_synthesis",
-    "skip_wasted_coverage_rewrite",
+    "disable_unused_indexes", "prune_unuseful_retrieval",
+    "prefill_turn1_fastpath", "parallel_retrieval_fastpath",
+    "backend_dedup_fastpath", "skip_wasted_coverage_rewrite",
 }
 
 

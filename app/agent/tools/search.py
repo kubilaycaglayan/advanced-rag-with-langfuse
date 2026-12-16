@@ -82,19 +82,9 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
 
 
 def _format_search_hits(state: AgentState, rows: list[dict[str, Any]], query: str) -> list[dict[str, Any]]:
-    dedup = getattr(state.settings, "deduplicate_retrievals", False)
     hits = []
     for row in rows:
-        short = str(row["id"])[:8].casefold()
-        if dedup and short in state.shown_full_ids:
-            hits.append({
-                "id": short,
-                "book": row.get("book"),
-                "chapter": row.get("chapter"),
-                "score": round(float(row.get("score") or 0.0), 3),
-                "already_shown_in_full": True,
-            })
-        elif getattr(state.settings, "smart_index_tools", False):
+        if getattr(state.settings, "smart_index_tools", False):
             from app.agent.latency import query_centered_passage
             hits.append(query_centered_passage(row, state.settings.snippet_chars, query))
         else:
@@ -108,10 +98,6 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
         return {"error": "query is required"}
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
-    dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    cache_key = ("semantic_search", " ".join(query.casefold().split()), k)
-    if dedup and cache_key in state.search_cache:
-        return {**state.search_cache[cache_key], "deduplicated": True}
     prefetch_key = ("semantic_search", query, k)
     if getattr(state.settings, "parallel_retrieval_fastpath", False) and prefetch_key in state.tool_prefetch_cache:
         from app.agent.latency import merge_index_context
@@ -126,8 +112,6 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     payload: dict[str, Any] = {"query": query, "hits": hits}
     if not getattr(state.settings, "disable_unused_indexes", False):
         payload["name_hints"] = name_hints(state.collection, query)
-    if dedup:
-        state.search_cache[cache_key] = payload
     return payload
 
 
@@ -137,10 +121,6 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
         return {"error": "query is required"}
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
-    dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    cache_key = ("keyword_search", " ".join(query.casefold().split()), k)
-    if dedup and cache_key in state.search_cache:
-        return {**state.search_cache[cache_key], "deduplicated": True}
     rows = keyword_search(query, state.collection, k)
     if not rows:
         return {"query": query, "hits": [], "note": "no passage shares a content word with this query"}
@@ -151,8 +131,6 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
     payload: dict[str, Any] = {"query": query, "hits": hits}
     if not getattr(state.settings, "disable_unused_indexes", False):
         payload["name_hints"] = name_hints(state.collection, query)
-    if dedup:
-        state.search_cache[cache_key] = payload
     return payload
 
 
