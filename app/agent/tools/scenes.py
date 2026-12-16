@@ -41,9 +41,27 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
     if full:
         state.focus_on(rows)
     shown = rows[:6] if full else rows[:4]
-    return {"scene_id": str(point.id)[:8], "score": round(score, 3), "summary": point.payload.get("summary"),
+    dedup = getattr(state.settings, "deduplicate_retrievals", False)
+    char_limit = 900 if (full and dedup) else (500 if full else 110)
+    scene_short = str(point.id)[:8]
+    if dedup and full:
+        state.shown_scene_ids.add(scene_short)
+        summary_text = str(point.payload.get("summary") or "").strip()
+        if summary_text:
+            scene_entry = {
+                "scene_id": scene_short,
+                "summary": summary_text[:360] + ("…" if len(summary_text) > 360 else ""),
+            }
+            for member in members:
+                state.passage_scene_cache.setdefault(str(member), [])
+                if all(existing["scene_id"] != scene_short for existing in state.passage_scene_cache[str(member)]):
+                    state.passage_scene_cache[str(member)].append(scene_entry)
+        for row in shown:
+            if len(row.get("text") or "") <= char_limit:
+                state.shown_full_ids.add(str(row["id"])[:8].casefold())
+    return {"scene_id": scene_short, "score": round(score, 3), "summary": point.payload.get("summary"),
             "passage_ids": [member[:8] for member in members[:6]],
-            "passages": [_scene_member(row, 500 if full else 110) for row in shown],
+            "passages": [_scene_member(row, char_limit) for row in shown],
             "more_passages": max(0, len(rows) - len(shown)) if full else 0}
 
 
@@ -104,8 +122,15 @@ def _tool_read_scene(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
         rows = scene_member_rows(state.collection, [str(member) for member in (point.payload.get("members") or [])])
     state.remember(rows)
     state.focus_on(rows)
+    dedup = getattr(state.settings, "deduplicate_retrievals", False)
+    char_limit = 900 if dedup else 500
+    if dedup:
+        state.shown_scene_ids.add(str(point.id)[:8])
+        for row in rows[:6]:
+            if len(row.get("text") or "") <= char_limit:
+                state.shown_full_ids.add(str(row["id"])[:8].casefold())
     return {"scene_id": str(point.id)[:8], "summary": point.payload.get("summary"),
-            "passages": [_scene_member(row, 500) for row in rows[:6]],
+            "passages": [_scene_member(row, char_limit) for row in rows[:6]],
             "more_passages": max(0, len(rows) - 6),
             "note": "these passages are evidence; cite the ones the answer relies on"}
 

@@ -398,6 +398,13 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
     """Look up enclosing scene summaries in the scene index to disambiguate pronouns in read_passage."""
     if not getattr(state.settings, "smart_index_tools", False):
         return []
+    dedup = getattr(state.settings, "deduplicate_retrievals", False)
+    if dedup and str(full_passage_id) in state.passage_scene_cache:
+        cached_scenes = state.passage_scene_cache[str(full_passage_id)]
+        unseen = [s for s in cached_scenes if s["scene_id"] not in state.shown_scene_ids]
+        for s in unseen:
+            state.shown_scene_ids.add(s["scene_id"])
+        return unseen
     try:
         from app.indexing.scenes import scene_collection
         from app.retrieval.search import qdrant_client
@@ -426,10 +433,22 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
             summary = str(payload.get("summary") or "").strip()
             if not summary:
                 continue
-            scenes.append({
+            entry = {
                 "scene_id": str(point.id)[:8],
                 "summary": summary[:360] + ("…" if len(summary) > 360 else ""),
-            })
+            }
+            scenes.append(entry)
+            if dedup:
+                for member in (payload.get("members") or []):
+                    state.passage_scene_cache.setdefault(str(member), [])
+                    if all(existing["scene_id"] != entry["scene_id"] for existing in state.passage_scene_cache[str(member)]):
+                        state.passage_scene_cache[str(member)].append(entry)
+        if dedup:
+            state.passage_scene_cache.setdefault(str(full_passage_id), scenes)
+            unseen = [s for s in scenes if s["scene_id"] not in state.shown_scene_ids]
+            for s in unseen:
+                state.shown_scene_ids.add(s["scene_id"])
+            return unseen
         return scenes
     except Exception:
         return []

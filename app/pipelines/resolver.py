@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "entity_index"})
+                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -125,7 +125,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes"}
+                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -216,6 +216,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("disable_unused_indexes", overrides["disable_unused_indexes"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "disable_unused_indexes": overrides["disable_unused_indexes"]})
+    if "deduplicate_retrievals" in overrides:
+        validate_agent_value("deduplicate_retrievals", overrides["deduplicate_retrievals"])
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "deduplicate_retrievals": overrides["deduplicate_retrievals"]})
     if compact_tool_schemas is not None:
         validate_agent_value("compact_tool_schemas", compact_tool_schemas)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

@@ -31,6 +31,10 @@ class AgentState(EvidenceState):
     rejected_answers: set[str] = field(default_factory=set)
     premise_evidence: list[str] = field(default_factory=list)
     search_history: list[tuple[str, set[str]]] = field(default_factory=list)
+    shown_full_ids: set[str] = field(default_factory=set)
+    shown_scene_ids: set[str] = field(default_factory=set)
+    passage_scene_cache: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    search_cache: dict[tuple[str, str, int], dict[str, Any]] = field(default_factory=dict)
 
 
 Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]

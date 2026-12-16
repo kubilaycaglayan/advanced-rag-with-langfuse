@@ -14,11 +14,68 @@ import re
 
 def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     wanted = str(args.get("id") or "")
+    before = _int(args, "before", 1, 0, 3)
+    after = _int(args, "after", 1, 0, 3)
+    if getattr(state.settings, "deduplicate_retrievals", False):
+        token = wanted.strip().strip("[]").casefold()
+        if not token:
+            return {"error": "passage id is required"}
+        resolved_holder: list[Any] = [None, ""]
+        def resolve_and_window(rows):
+            matches = [item for item in rows if str(item["id"]).casefold().startswith(token)]
+            if not matches:
+                resolved_holder[1] = f"no passage starts with {wanted!r}"
+                return []
+            if len(matches) > 1 and not any(str(item["id"]).casefold() == token for item in matches):
+                resolved_holder[1] = f"{wanted!r} matches {len(matches)} passages; give more characters"
+                return []
+            target = next((item for item in matches if str(item["id"]).casefold() == token), matches[0])
+            resolved_holder[0] = target
+            section = [item for item in rows if item.get("book_file") == target.get("book_file") and item.get("section") == target.get("section")]
+            section.sort(key=passage_position)
+            position = next((index for index, item in enumerate(section) if item["id"] == target["id"]), None)
+            return section[max(0, (position or 0) - before): (position or 0) + after + 1] if position is not None else [target]
+        window = passage_access(state.collection, resolve_and_window, access_kind="window_read")
+        row, error = resolved_holder[0], resolved_holder[1]
+        if row is None:
+            return {"error": error}
+        state.remember(window)
+        state.focus_on(window)
+        target_short = str(row["id"])[:8].casefold()
+        all_shorts = [str(item["id"])[:8].casefold() for item in window]
+        if all(short in state.shown_full_ids for short in all_shorts):
+            return {
+                "passage": {"id": target_short, "already_shown_in_full": True},
+                "neighbours": [{"id": s, "already_shown_in_full": True} for s in all_shorts if s != target_short],
+                "note": "This passage and its neighbours were already shown in full earlier; cite them directly without re-reading.",
+            }
+        if target_short in state.shown_full_ids:
+            main_entry: dict[str, Any] = {"id": target_short, "already_shown_in_full": True}
+        else:
+            main_entry = _passage(row, 1600)
+            state.shown_full_ids.add(target_short)
+        neighbours_out: list[dict[str, Any]] = []
+        for item in window:
+            if item["id"] == row["id"]:
+                continue
+            item_short = str(item["id"])[:8].casefold()
+            if item_short in state.shown_full_ids:
+                neighbours_out.append({"id": item_short, "already_shown_in_full": True})
+            else:
+                neighbours_out.append(_passage(item, 500))
+                if len(item.get("text") or "") <= 500:
+                    state.shown_full_ids.add(item_short)
+        payload: dict[str, Any] = {"passage": main_entry, "neighbours": neighbours_out}
+        if getattr(state.settings, "smart_index_tools", False):
+            from app.agent.latency import scene_context_for_passage
+            scenes = scene_context_for_passage(state, str(row["id"]))
+            if scenes:
+                payload["scene_context"] = scenes
+        return payload
+
     row, error = resolve_passage_id(state.collection, wanted)
     if row is None:
         return {"error": error}
-    before = _int(args, "before", 1, 0, 3)
-    after = _int(args, "after", 1, 0, 3)
     def read_window(rows):
         section = [item for item in rows if item.get("book_file") == row.get("book_file") and item.get("section") == row.get("section")]
         section.sort(key=passage_position)
