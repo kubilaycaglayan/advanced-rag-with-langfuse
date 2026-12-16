@@ -426,11 +426,12 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
         )
     if getattr(settings, "concise_decode_budget", False):
         prompt += (
-            "\n\nTool-calling format: NEVER write commentary, reasoning, summaries, or draft answers in plain text "
-            "before a tool call. Whenever you invoke any tool (including search, read_passage, or submit_answer), "
-            "emit ONLY the tool call(s) with zero preceding text. Keep final answers tight and direct: cover every "
-            "required fact clearly with inline [xxxxxxxx] citations in 1 short paragraph (or a compact list if a list "
-            "is requested), with no filler or repetition."
+            "\n\nResponse format: When calling a search or read tool, emit ONLY the tool call(s) with zero "
+            "preceding commentary or explanation. When retrieved passages answer the question, reply directly "
+            "in plain text (do NOT call submit_answer) with inline [xxxxxxxx] passage IDs immediately after each "
+            "factual sentence — call submit_answer ONLY if the source text does not contain the answer at all "
+            "(with no passage_ids). Keep answers tight and direct: cover every required fact in 1 short paragraph "
+            "(or a compact list if requested), with no filler or repetition."
         )
     return prompt
 
