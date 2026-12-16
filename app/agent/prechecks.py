@@ -294,6 +294,8 @@ def _sequence_precheck(state: AgentState) -> dict[str, Any] | None:
     The first search finds the arrival and the discovery; the confrontation is several scenes later and often in a
     different chapter. The people from the question's places and their relations give the search its cast.
     """
+    if getattr(state.settings, "prune_unuseful_retrieval", False) and (state.initial_scene_score or 0.0) >= 5.0:
+        return None
     if not _WHAT_HAPPENED.search(state.question):
         return None
     hint = _coverage_hint(state, "")

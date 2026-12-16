@@ -80,6 +80,7 @@ class AgentSettings:
     first_pass_citations: bool = setting(False, 'boolean', 'Require sentence-level citations in the first answer to avoid a separate synthesis repair.', 'app/agent/latency.py')
     disable_unused_indexes: bool = setting(False, 'boolean', 'Remove entity-card, entity fact-source, and passage name-statistics indexes and their tool schemas from the agent pipeline.', 'app/agent/latency.py')
     deduplicate_retrievals: bool = setting(False, 'boolean', 'Deduplicate within-question passage reads, scene lookups, search queries, and already-shown passage text.', 'app/agent/latency.py')
+    prune_unuseful_retrieval: bool = setting(False, 'boolean', 'Gate low-relevance initial scene and prefill hits by rerank score, skip redundant sequence prechecks, and stop searching once evidence answers the question.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

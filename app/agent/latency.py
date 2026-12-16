@@ -192,9 +192,13 @@ def should_skip_abstention_synthesis(
 
     if (getattr(state.settings, "skip_prefilled_abstention_synthesis", False)
             and stopped == "submit" and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
-            and {"initial scene probe", "index prefill"}.issubset({
-                row.get("tool") for row in state.trace
-                if not row.get("error") and row.get("result_ids")})
+            and (
+                {"initial scene probe", "index prefill"}.issubset({
+                    row.get("tool") for row in state.trace
+                    if not row.get("error") and row.get("result_ids")})
+                or (getattr(state.settings, "prune_unuseful_retrieval", False)
+                    and "initial scene probe" in {row.get("tool") for row in state.trace if not row.get("error")})
+            )
             and not _evidence_matches_question_terms(state)):
         state.trace.append({"tool": "prefilled abstention synthesis skipped", "arguments": {},
                             "seconds": 0.0, "error": None, "result_ids": []})
@@ -297,6 +301,8 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         sem_rows = _semantic_rows(state, state.question, 3)
     except Exception:
         sem_rows = []
+    if getattr(state.settings, "prune_unuseful_retrieval", False):
+        sem_rows = [row for row in sem_rows if float(row.get("score") or 0.0) >= 0.0]
     for row in sem_rows:
         short = str(row["id"])[:8]
         if short not in existing and short not in seen_new:
@@ -390,6 +396,11 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "IDs returned by the tools. Supplying passage_ids alone does not cite a sentence. "
             "When calling submit_answer, include those inline citations inside the answer string and list the "
             "same IDs in passage_ids. Never attach a citation to a claim its passage does not support."
+        )
+    if getattr(settings, "prune_unuseful_retrieval", False):
+        prompt += (
+            "\n\nStop searching as soon as retrieved passages directly answer every part of the question; "
+            "do not run extra confirming searches once you have sufficient supporting passages."
         )
     return prompt
 
