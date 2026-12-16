@@ -42,7 +42,6 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
         state.focus_on(rows)
     shown = rows[:6] if full else rows[:4]
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    fastpath = getattr(state.settings, "prefill_turn1_fastpath", False)
     char_limit = 500 if full else 110
     scene_short = str(point.id)[:8]
     if dedup and full:
@@ -60,27 +59,9 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
         for row in shown:
             if len(row.get("text") or "") <= char_limit:
                 state.shown_full_ids.add(str(row["id"])[:8].casefold())
-    if fastpath and full and shown:
-        from app.retrieval.search import keywords
-        q_terms = {w for w in keywords(query or state.question) if len(w) >= 3}
-        scored_indices = sorted(
-            range(len(shown)),
-            key=lambda i: (-sum(1 for t in q_terms if t in keywords(shown[i].get("text") or "")), i),
-        )
-        full_indices = set(scored_indices[:2])
-        passages_out = []
-        for idx, row in enumerate(shown):
-            limit = 1200 if idx in full_indices else 500
-            entry = _scene_member(row, limit)
-            raw_len = len((row.get("text") or "").replace("\n", " "))
-            if raw_len <= limit:
-                entry["text"] = f"[full] {entry['text']}"
-            passages_out.append(entry)
-    else:
-        passages_out = [_scene_member(row, char_limit) for row in shown]
     return {"scene_id": scene_short, "score": round(score, 3), "summary": point.payload.get("summary"),
             "passage_ids": [member[:8] for member in members[:6]],
-            "passages": passages_out,
+            "passages": [_scene_member(row, char_limit) for row in shown],
             "more_passages": max(0, len(rows) - len(shown)) if full else 0}
 
 
