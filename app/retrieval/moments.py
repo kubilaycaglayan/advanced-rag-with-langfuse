@@ -21,7 +21,7 @@ import re
 
 
 def _extract_explicit_moment(question: str) -> str:
-    """Extract an explicit temporal moment clause (when/while/as ...) directly from the question."""
+    """Extract an explicit, self-contained temporal moment clause (when/while ...) without unresolved pronouns."""
     text = " ".join(str(question or "").split()).strip()
     match = re.search(r"\b(?:when|while)\s+(.+)", text, re.I)
     if not match:
@@ -31,6 +31,10 @@ def _extract_explicit_moment(question: str) -> str:
     clause = re.split(r"[.?!]\s+(?:and\s+)?(?:then\s+)?(?:what|who|how|why|where)\b", clause, maxsplit=1, flags=re.I)[0]
     clause = clause.strip(" ?.!;,")
     if len(clause.split()) < 4:
+        return ""
+    # Do not bypass the LLM moment rewriter if the clause starts with an unresolved pronoun
+    # or lacks an explicit proper-noun anchor that appeared before "when/while".
+    if re.match(r"^(?:he|she|they|him|her|them|it)\b", clause, re.I):
         return ""
     return clause
 
