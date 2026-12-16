@@ -15,7 +15,7 @@ Deliver a measured reduction in answer latency while protecting correctness on Q
 - Variant `lead3-step2-baseline-full-01`, commit `b12cd1db7d813be55689fe266afd3700f0dde78d`, pipeline identity `pipeline-v2.30-d36309ce`, evaluator `answer_correctness_v2`, cache mode `bypass`.
 - Dataset snapshot `2026-12-09T20:35:17.048000+00:00`. All 36 questions scored, with zero evaluation or telemetry failures. The runner verified trace upload and index observations for each item.
 - Mean answer latency **16.41 s**, median **15.89 s**, range **3.04–38.07 s**. Mean correctness **0.9662**.
-- Results and index tables are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/results.json`. Effective configuration, source identity, and artifacts are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/manifest.json`.
+- Results and index tables are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/results.json`. Effective configuration, source identity, and artifacts are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/manifest.json`. These Git-ignored files are in the primary checkout at `/home/ubuntu/dev/millenium`. From a linked worktree, read them there or use the primary checkout’s mounted data directory. For a handoff to a different host, transfer the execution directory or regenerate the baseline using the pinned command below.
 
 | Sample | Answer latency | Correctness | Langfuse trace ID |
 | --- | ---: | ---: | --- |
