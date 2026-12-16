@@ -47,7 +47,7 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
             return {
                 "passage": {"id": target_short, "already_shown_in_full": True},
                 "neighbours": [{"id": s, "already_shown_in_full": True} for s in all_shorts if s != target_short],
-                "note": "This passage and its neighbours were already shown in full earlier; cite them directly without re-reading.",
+                "note": "All passages in this window (max before/after is 3) were already shown in full earlier; do not re-read them—call submit_answer if you have enough evidence or run a different search.",
             }
         if target_short in state.shown_full_ids:
             main_entry: dict[str, Any] = {"id": target_short, "already_shown_in_full": True}

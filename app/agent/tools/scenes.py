@@ -42,7 +42,7 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
         state.focus_on(rows)
     shown = rows[:6] if full else rows[:4]
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    char_limit = 900 if (full and dedup) else (500 if full else 110)
+    char_limit = 500 if full else 110
     scene_short = str(point.id)[:8]
     if dedup and full:
         state.shown_scene_ids.add(scene_short)
@@ -123,7 +123,7 @@ def _tool_read_scene(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     state.remember(rows)
     state.focus_on(rows)
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    char_limit = 900 if dedup else 500
+    char_limit = 500
     if dedup:
         state.shown_scene_ids.add(str(point.id)[:8])
         for row in rows[:6]:
