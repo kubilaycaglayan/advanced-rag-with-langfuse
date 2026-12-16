@@ -397,11 +397,6 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "When calling submit_answer, include those inline citations inside the answer string and list the "
             "same IDs in passage_ids. Never attach a citation to a claim its passage does not support."
         )
-    if getattr(settings, "prune_unuseful_retrieval", False):
-        prompt += (
-            "\n\nStop searching as soon as retrieved passages directly answer every part of the question; "
-            "do not run extra confirming searches once you have sufficient supporting passages."
-        )
     return prompt
 
 

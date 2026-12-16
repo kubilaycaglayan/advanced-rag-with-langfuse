@@ -14,8 +14,11 @@ import re
 
 def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     wanted = str(args.get("id") or "")
-    before = _int(args, "before", 1, 0, 3)
-    after = _int(args, "after", 1, 0, 3)
+    prune = getattr(state.settings, "prune_unuseful_retrieval", False)
+    max_window = 2 if prune else 3
+    neighbour_chars = 350 if prune else 500
+    before = _int(args, "before", 1, 0, max_window)
+    after = _int(args, "after", 1, 0, max_window)
     if getattr(state.settings, "deduplicate_retrievals", False):
         token = wanted.strip().strip("[]").casefold()
         if not token:
@@ -62,8 +65,8 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
             if item_short in state.shown_full_ids:
                 neighbours_out.append({"id": item_short, "already_shown_in_full": True})
             else:
-                neighbours_out.append(_passage(item, 500))
-                if len(item.get("text") or "") <= 500:
+                neighbours_out.append(_passage(item, neighbour_chars))
+                if len(item.get("text") or "") <= neighbour_chars:
                     state.shown_full_ids.add(item_short)
         payload: dict[str, Any] = {"passage": main_entry, "neighbours": neighbours_out}
         if getattr(state.settings, "smart_index_tools", False):
@@ -88,7 +91,7 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     state.focus_on(window)
     payload: dict[str, Any] = {
         "passage": _passage(row, 1600),
-        "neighbours": [_passage(item, 500) for item in window if item["id"] != row["id"]],
+        "neighbours": [_passage(item, neighbour_chars) for item in window if item["id"] != row["id"]],
     }
     if getattr(state.settings, "smart_index_tools", False):
         from app.agent.latency import scene_context_for_passage

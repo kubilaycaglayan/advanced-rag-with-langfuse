@@ -18,8 +18,6 @@ def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> in
     if (is_straightforward_question(state.question)
             and state.settings.straightforward_min_tool_calls < minimum):
         minimum = state.settings.straightforward_min_tool_calls
-    if getattr(state.settings, "prune_unuseful_retrieval", False) and state.evidence:
-        minimum = min(minimum, 1)
     if for_submission and state.speech_hint:
         minimum = min(minimum, 1)
     return minimum

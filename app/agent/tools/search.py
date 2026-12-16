@@ -90,7 +90,8 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     query = str(args.get("query") or "").strip()
     if not query:
         return {"error": "query is required"}
-    k = _int(args, "k", 5, 1, 10)
+    max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
+    k = _int(args, "k", 5, 1, max_k)
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
     cache_key = ("semantic_search", " ".join(query.casefold().split()), k)
     if dedup and cache_key in state.search_cache:
@@ -112,7 +113,8 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
     query = str(args.get("query") or "").strip()
     if not query:
         return {"error": "query is required"}
-    k = _int(args, "k", 5, 1, 10)
+    max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
+    k = _int(args, "k", 5, 1, max_k)
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
     cache_key = ("keyword_search", " ".join(query.casefold().split()), k)
     if dedup and cache_key in state.search_cache:

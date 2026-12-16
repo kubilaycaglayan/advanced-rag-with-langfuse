@@ -1,3 +1,4 @@
 {
-  "prune_unuseful_retrieval": true
+  "prune_unuseful_retrieval": true,
+  "agent_max_turns": 4
 }
