@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "evidence_saturation_stop", "entity_index"})
+                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "evidence_saturation_stop", "concise_decode_budget", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -125,7 +125,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "evidence_saturation_stop"}
+                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "evidence_saturation_stop", "concise_decode_budget"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -232,6 +232,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("evidence_saturation_stop", overrides["evidence_saturation_stop"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "evidence_saturation_stop": overrides["evidence_saturation_stop"]})
+    if "concise_decode_budget" in overrides:
+        validate_agent_value("concise_decode_budget", overrides["concise_decode_budget"])
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "concise_decode_budget": overrides["concise_decode_budget"]})
     if compact_tool_schemas is not None:
         validate_agent_value("compact_tool_schemas", compact_tool_schemas)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

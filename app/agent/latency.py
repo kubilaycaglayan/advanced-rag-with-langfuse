@@ -75,7 +75,8 @@ def final_turn_chat_kwargs(state: AgentState) -> dict[str, Any]:
         and state.settings.max_turns > 1
         and state.turns == state.settings.max_turns
     ):
-        return {"num_predict": min(state.settings.num_predict, 550)}
+        cap = 400 if getattr(state.settings, "concise_decode_budget", False) else 550
+        return {"num_predict": min(state.settings.num_predict, cap)}
     return {}
 
 
@@ -422,6 +423,14 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
         prompt = prompt.replace(
             "- A passage must explicitly state the answer, not merely mention the topic; use read_passage on a promising snippet when surrounding context (who is present, what happened just before/after) is needed before answering.",
             "- A passage must explicitly state the answer, not merely mention the topic. If prefilled passages already explicitly state the complete answer to every part of the question, call submit_answer immediately on Turn 1 without calling read_passage or extra searches; only call read_passage when needed text is cut off or surrounding context is missing.",
+        )
+    if getattr(settings, "concise_decode_budget", False):
+        prompt += (
+            "\n\nTool-calling format: NEVER write commentary, reasoning, summaries, or draft answers in plain text "
+            "before a tool call. Whenever you invoke any tool (including search, read_passage, or submit_answer), "
+            "emit ONLY the tool call(s) with zero preceding text. Keep final answers tight and direct: cover every "
+            "required fact clearly with inline [xxxxxxxx] citations in 1 short paragraph (or a compact list if a list "
+            "is requested), with no filler or repetition."
         )
     return prompt
 
