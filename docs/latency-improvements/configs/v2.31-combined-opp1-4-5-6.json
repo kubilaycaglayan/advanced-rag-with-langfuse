@@ -1,0 +1,6 @@
+{
+  "prefill_turn1_fastpath": true,
+  "parallel_retrieval_fastpath": true,
+  "backend_dedup_fastpath": true,
+  "trim_turn1_and_synthesis": true
+}
