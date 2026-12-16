@@ -134,8 +134,6 @@ def _true_account_precheck(state: AgentState) -> dict[str, Any] | None:
     The model can ask again with a different person, but the reveal must be on the table from the start; otherwise the
     official account wins every rerank and the answer repeats it.
     """
-    if getattr(state.settings, "disable_unused_indexes", False):
-        return None
     if not _DEATH_QUESTION.search(state.question):
         return None
     data = selected_cards(state.collection, state.config)
