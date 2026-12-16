@@ -753,7 +753,7 @@ def should_skip_coverage_rewrite(
     state: AgentState, answer: str, ids: list[str], covered: set[str]
 ) -> bool:
     """Skip redundant coverage rewrite when confrontation and outcome are already well-cited."""
-    if getattr(state.settings, "trim_turn1_and_synthesis", False):
+    if getattr(state.settings, "trim_turn1_and_synthesis", False) or getattr(state.settings, "skip_wasted_coverage_rewrite", False):
         from app.evaluation.judges import is_explicit_abstention
         cited = bool(re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer or ""))
         if len(ids) >= 2 and cited and len((answer or "").strip()) >= 180 and not is_explicit_abstention(answer):

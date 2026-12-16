@@ -87,6 +87,7 @@ class AgentSettings:
     parallel_retrieval_fastpath: bool = setting(False, 'boolean', 'Share query embeddings within a question, run initial scene probe and index prefill concurrently, prefetch batched read-only searches in parallel, and use INT8 dynamic-quantized CPU cross-encoder reranking.', 'app/agent/latency.py')
     backend_dedup_fastpath: bool = setting(False, 'boolean', 'Skip redundant dispatch rehydration on cache bypass, use O(1) cached passage/section tables in single-pass read_passage, and cache scene_member_lookup without altering tool payloads.', 'app/agent/latency.py')
     trim_turn1_and_synthesis: bool = setting(False, 'boolean', 'Skip redundant coverage-rewrite synthesis on already well-cited answers and trim Turn-1 prompt size via terser schemas and compact prefill.', 'app/agent/latency.py')
+    skip_wasted_coverage_rewrite: bool = setting(False, 'boolean', 'Skip redundant coverage-rewrite synthesis when the answer is already substantive and well-cited without altering Turn-1 prefill or tool schemas.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

@@ -1,0 +1,6 @@
+{
+  "prefill_turn1_fastpath": true,
+  "parallel_retrieval_fastpath": true,
+  "backend_dedup_fastpath": true,
+  "skip_wasted_coverage_rewrite": true
+}
