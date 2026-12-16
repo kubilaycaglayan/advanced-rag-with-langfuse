@@ -27,14 +27,6 @@ _PRESERVE_CACHE_BUDGET_PROMPT = (
 _TOOL_SCHEMA_TOKEN_ESTIMATE = 2200
 
 
-_SATURATION_NUDGE = (
-    "Evidence check: your last step added very few new passages. "
-    "If the gathered passages already answer every part of the question, call submit_answer now "
-    "with concise inline [xxxxxxxx] citations instead of searching further. "
-    "Only run one more targeted lookup if a specific required fact is genuinely missing."
-)
-
-
 def maybe_append_final_turn_warning(state: ExecutionState) -> None:
     """Append a KV-cache-friendly reminder on the last allowed model turn or on evidence saturation."""
     current_evidence = len(state.evidence)
@@ -47,11 +39,10 @@ def maybe_append_final_turn_warning(state: ExecutionState) -> None:
         and current_evidence >= 10
         and state.tool_calls >= 2
     ):
-        threshold = 4 if state.turns >= 4 and state.tool_calls >= 4 else 3
+        threshold = 3 if state.turns >= 4 and state.tool_calls >= 3 else 1
         if added <= threshold:
-            prompt = _FINAL_TURN_WARNING if added == 0 else _SATURATION_NUDGE
-            if state.messages and state.messages[-1].get("content") != prompt:
-                state.messages.append({"role": "user", "content": prompt})
+            if state.messages and state.messages[-1].get("content") != _FINAL_TURN_WARNING:
+                state.messages.append({"role": "user", "content": _FINAL_TURN_WARNING})
             return
     if not state.settings.final_turn_warning:
         return
@@ -73,7 +64,13 @@ def is_final_turn_submission_bypass(state: AgentState) -> bool:
 
 def final_turn_chat_kwargs(state: AgentState) -> dict[str, Any]:
     """Keep final-turn answers concise without altering earlier tool-selection turns."""
-    if (
+    is_saturated = (
+        getattr(state.settings, "evidence_saturation_stop", False)
+        and isinstance(getattr(state, "messages", None), list)
+        and bool(state.messages)
+        and state.messages[-1].get("content") == _FINAL_TURN_WARNING
+    )
+    if is_saturated or (
         state.settings.final_turn_warning
         and state.settings.max_turns > 1
         and state.turns == state.settings.max_turns
