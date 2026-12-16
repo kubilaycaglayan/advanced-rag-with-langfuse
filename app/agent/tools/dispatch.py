@@ -141,7 +141,7 @@ def _run_tool(state: AgentState, name: str, args: dict[str, Any]) -> tuple[dict[
                                 replay_parent_ids[cached_event["source_access_id"]] = replayed["access_id"]
                     except Exception:
                         context.completeness_errors.append("Cached logical access could not be replayed")
-        if getattr(state.settings, "deduplicate_retrievals", False) and cache_status[0] != "hit":
+        if (getattr(state.settings, "deduplicate_retrievals", False) or getattr(state.settings, "backend_dedup_fastpath", False)) and cache_status[0] != "hit":
             return cached["payload"], False
         source_cache_status = ["memory_miss"]
         def rehydrate_rows():

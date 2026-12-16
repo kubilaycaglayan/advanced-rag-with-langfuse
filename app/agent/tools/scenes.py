@@ -42,10 +42,12 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
         state.focus_on(rows)
     shown = rows[:6] if full else rows[:4]
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
+    backend_dedup = getattr(state.settings, "backend_dedup_fastpath", False)
     char_limit = 500 if full else 110
     scene_short = str(point.id)[:8]
-    if dedup and full:
-        state.shown_scene_ids.add(scene_short)
+    if (dedup or backend_dedup) and full:
+        if dedup:
+            state.shown_scene_ids.add(scene_short)
         summary_text = str(point.payload.get("summary") or "").strip()
         if summary_text:
             scene_entry = {
@@ -56,9 +58,10 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
                 state.passage_scene_cache.setdefault(str(member), [])
                 if all(existing["scene_id"] != scene_short for existing in state.passage_scene_cache[str(member)]):
                     state.passage_scene_cache[str(member)].append(scene_entry)
-        for row in shown:
-            if len(row.get("text") or "") <= char_limit:
-                state.shown_full_ids.add(str(row["id"])[:8].casefold())
+        if dedup:
+            for row in shown:
+                if len(row.get("text") or "") <= char_limit:
+                    state.shown_full_ids.add(str(row["id"])[:8].casefold())
     return {"scene_id": scene_short, "score": round(score, 3), "summary": point.payload.get("summary"),
             "passage_ids": [member[:8] for member in members[:6]],
             "passages": [_scene_member(row, char_limit) for row in shown],

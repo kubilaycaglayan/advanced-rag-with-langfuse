@@ -599,12 +599,15 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
     if not getattr(state.settings, "smart_index_tools", False):
         return []
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
-    if dedup and str(full_passage_id) in state.passage_scene_cache:
+    backend_dedup = getattr(state.settings, "backend_dedup_fastpath", False)
+    if (dedup or backend_dedup) and str(full_passage_id) in state.passage_scene_cache:
         cached_scenes = state.passage_scene_cache[str(full_passage_id)]
-        unseen = [s for s in cached_scenes if s["scene_id"] not in state.shown_scene_ids]
-        for s in unseen:
-            state.shown_scene_ids.add(s["scene_id"])
-        return unseen
+        if dedup:
+            unseen = [s for s in cached_scenes if s["scene_id"] not in state.shown_scene_ids]
+            for s in unseen:
+                state.shown_scene_ids.add(s["scene_id"])
+            return unseen
+        return list(cached_scenes)
     try:
         from app.indexing.scenes import scene_collection
         from app.retrieval.search import qdrant_client
@@ -638,7 +641,7 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
                 "summary": summary[:360] + ("…" if len(summary) > 360 else ""),
             }
             scenes.append(entry)
-            if dedup:
+            if dedup or backend_dedup:
                 for member in (payload.get("members") or []):
                     state.passage_scene_cache.setdefault(str(member), [])
                     if all(existing["scene_id"] != entry["scene_id"] for existing in state.passage_scene_cache[str(member)]):
@@ -649,6 +652,8 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
             for s in unseen:
                 state.shown_scene_ids.add(s["scene_id"])
             return unseen
+        if backend_dedup:
+            state.passage_scene_cache.setdefault(str(full_passage_id), scenes)
         return scenes
     except Exception:
         return []

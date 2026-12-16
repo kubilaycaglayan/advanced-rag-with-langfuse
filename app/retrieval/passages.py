@@ -3,9 +3,43 @@ from __future__ import annotations
 
 from app.retrieval.search import keyword_index
 from app.retrieval.search import passage_position
-from app.retrieval.search import keyword_index
 from app.index_observability import run_access as _run_access
+from functools import lru_cache
 from typing import Any
+
+
+@lru_cache(maxsize=4)
+def _cached_tables(collection: str, rows_id: int) -> tuple[
+    dict[str, dict[str, Any]],
+    dict[str, list[dict[str, Any]]],
+    dict[tuple[Any, Any], list[dict[str, Any]]],
+    dict[str, tuple[tuple[Any, Any], int]],
+]:
+    rows = keyword_index(collection)[0]
+    by_id: dict[str, dict[str, Any]] = {}
+    by_short: dict[str, list[dict[str, Any]]] = {}
+    by_section: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    for row in rows:
+        rid = str(row["id"])
+        by_id[rid] = row
+        by_short.setdefault(rid[:8].casefold(), []).append(row)
+        by_section.setdefault((row.get("book_file"), row.get("section")), []).append(row)
+    pos_by_id: dict[str, tuple[tuple[Any, Any], int]] = {}
+    for key, section in by_section.items():
+        section.sort(key=passage_position)
+        for idx, item in enumerate(section):
+            pos_by_id[str(item["id"])] = (key, idx)
+    return by_id, by_short, by_section, pos_by_id
+
+
+def passage_lookup_tables(collection: str) -> tuple[
+    dict[str, dict[str, Any]],
+    dict[str, list[dict[str, Any]]],
+    dict[tuple[Any, Any], list[dict[str, Any]]],
+    dict[str, tuple[tuple[Any, Any], int]],
+]:
+    rows = keyword_index(collection)[0]
+    return _cached_tables(collection, id(rows))
 
 
 def passage_index(collection: str) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:

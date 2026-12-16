@@ -85,6 +85,7 @@ class AgentSettings:
     evidence_saturation_stop: bool = setting(False, 'boolean', 'Append a corpus-agnostic finalize nudge on mid-loop turns when recent tool calls add few or no new passages to evidence.', 'app/agent/latency.py')
     concise_decode_budget: bool = setting(False, 'boolean', 'Suppress pre-tool commentary/draft text before tool calls and keep final answers concise with a tighter final-turn token cap.', 'app/agent/latency.py')
     parallel_retrieval_fastpath: bool = setting(False, 'boolean', 'Share query embeddings within a question, run initial scene probe and index prefill concurrently, prefetch batched read-only searches in parallel, and use INT8 dynamic-quantized CPU cross-encoder reranking.', 'app/agent/latency.py')
+    backend_dedup_fastpath: bool = setting(False, 'boolean', 'Skip redundant dispatch rehydration on cache bypass, use O(1) cached passage/section tables in single-pass read_passage, and cache scene_member_lookup without altering tool payloads.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

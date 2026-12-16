@@ -76,6 +76,51 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
                 payload["scene_context"] = scenes
         return payload
 
+    if getattr(state.settings, "backend_dedup_fastpath", False):
+        from app.retrieval.passages import passage_lookup_tables
+        token = wanted.strip().strip("[]").casefold()
+        if not token:
+            return {"error": "passage id is required"}
+        resolved_holder: list[Any] = [None, ""]
+        def fast_resolve_and_window(_rows):
+            by_id, by_short, by_section, pos_by_id = passage_lookup_tables(state.collection)
+            target = by_id.get(wanted.strip().strip("[]"))
+            if target is None:
+                if len(token) == 8:
+                    matches = by_short.get(token, [])
+                else:
+                    matches = [item for item in _rows if str(item["id"]).casefold().startswith(token)]
+                if not matches:
+                    resolved_holder[1] = f"no passage with id {wanted!r}"
+                    return []
+                if len(matches) > 1:
+                    resolved_holder[1] = f"id {wanted!r} is ambiguous ({len(matches)} passages)"
+                    return []
+                target = matches[0]
+            resolved_holder[0] = target
+            loc = pos_by_id.get(str(target["id"]))
+            if loc is None:
+                return [target]
+            sec_key, position = loc
+            section = by_section[sec_key]
+            return section[max(0, position - before): position + after + 1]
+        window = passage_access(state.collection, fast_resolve_and_window, access_kind="window_read")
+        row, error = resolved_holder[0], resolved_holder[1]
+        if row is None:
+            return {"error": error}
+        state.remember(window)
+        state.focus_on(window)
+        payload: dict[str, Any] = {
+            "passage": _passage(row, 1600),
+            "neighbours": [_passage(item, neighbour_chars) for item in window if item["id"] != row["id"]],
+        }
+        if getattr(state.settings, "smart_index_tools", False):
+            from app.agent.latency import scene_context_for_passage
+            scenes = scene_context_for_passage(state, str(row["id"]))
+            if scenes:
+                payload["scene_context"] = scenes
+        return payload
+
     row, error = resolve_passage_id(state.collection, wanted)
     if row is None:
         return {"error": error}
