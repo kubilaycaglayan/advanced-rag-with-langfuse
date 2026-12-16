@@ -36,6 +36,9 @@ class AgentState(EvidenceState):
     query_vector_cache: dict[str, list[float]] = field(default_factory=dict)
     prefill_future: Any = None
     tool_prefetch_cache: dict[tuple[str, str, int], Any] = field(default_factory=dict)
+    shown_snippet_ids: set[str] = field(default_factory=set)
+    shown_full_ids: set[str] = field(default_factory=set)
+    shown_scene_ids: set[str] = field(default_factory=set)
 
 
 Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]

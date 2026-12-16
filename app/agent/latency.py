@@ -187,6 +187,126 @@ def tool_clip_limit_for(state: AgentState) -> int | None:
     return 4500
 
 
+def _seed_shown_from_prefill(state: AgentState) -> None:
+    if state.shown_snippet_ids or state.shown_scene_ids:
+        return
+    for entry in state.trace:
+        tool = entry.get("tool")
+        if tool in {"initial scene probe", "index prefill"}:
+            for pid in (entry.get("result_ids") or []):
+                short = str(pid)[:8].casefold()
+                if short:
+                    state.shown_snippet_ids.add(short)
+            if tool == "initial scene probe" and entry.get("scene_id"):
+                state.shown_scene_ids.add(str(entry["scene_id"])[:8].casefold())
+
+
+def _clip_text(text: str, limit: int | None) -> str:
+    if limit is not None and len(text) > limit:
+        return text[: max(0, limit - 1)] + "…"
+    return text
+
+
+def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
+    """Format tool outputs compactly and stub already-shown snippets when compact_tool_outputs is enabled."""
+    from app.agent.protocol import _clip
+    limit = tool_clip_limit_for(state)
+    if not getattr(state.settings, "compact_tool_outputs", False) or not isinstance(payload, dict) or payload.get("error"):
+        return _clip(payload, limit=limit)
+
+    _seed_shown_from_prefill(state)
+    if name in {"semantic_search", "keyword_search"}:
+        hits = payload.get("hits")
+        if not isinstance(hits, list):
+            return _clip(payload, limit=limit)
+        lines: list[str] = [f"query: {payload.get('query', '')}"]
+        if not hits:
+            lines.append(str(payload.get("note") or "no hits"))
+            return _clip_text("\n".join(lines), limit)
+        for hit in hits:
+            pid = str(hit.get("id") or "")[:8].casefold()
+            score = hit.get("score")
+            score_s = f" ({score:.2f})" if isinstance(score, (int, float)) else ""
+            if pid and (pid in state.shown_snippet_ids or pid in state.shown_full_ids):
+                lines.append(f"[{pid}]{score_s} (already shown earlier)")
+                continue
+            if pid:
+                state.shown_snippet_ids.add(pid)
+            loc = " | ".join(str(x) for x in (hit.get("book"), hit.get("chapter"), f"p.{hit['paragraph']}" if hit.get("paragraph") is not None else "") if x)
+            lines.append(f"[{pid}]{score_s} {loc}: {hit.get('text', '')}")
+        if payload.get("note"):
+            lines.append(f"note: {payload['note']}")
+        return _clip_text("\n".join(lines), limit)
+
+    if name == "read_passage" and isinstance(payload.get("passage"), dict):
+        p = payload["passage"]
+        pid = str(p.get("id") or "")[:8].casefold()
+        loc = " | ".join(str(x) for x in (p.get("book"), p.get("chapter"), f"p.{p['paragraph']}" if p.get("paragraph") is not None else "") if x)
+        lines = []
+        if pid and pid in state.shown_full_ids:
+            lines.append(f"[{pid}] {loc}: (full passage already shown earlier)")
+        else:
+            if pid:
+                state.shown_full_ids.add(pid)
+                state.shown_snippet_ids.add(pid)
+            lines.append(f"[{pid}] {loc}: {p.get('text', '')}")
+        for nb in (payload.get("neighbours") or []):
+            nid = str(nb.get("id") or "")[:8].casefold()
+            npara = f"p.{nb['paragraph']}" if nb.get("paragraph") is not None else ""
+            if nid and nid in state.shown_full_ids:
+                lines.append(f"  [{nid}] {npara}: (already shown in full)")
+            else:
+                if nid:
+                    state.shown_snippet_ids.add(nid)
+                lines.append(f"  [{nid}] {npara}: {nb.get('text', '')}")
+        new_scenes = []
+        for sc in (payload.get("scene_context") or []):
+            sid = str(sc.get("scene_id") or "")[:8].casefold()
+            if sid and sid in state.shown_scene_ids:
+                continue
+            if sid:
+                state.shown_scene_ids.add(sid)
+            new_scenes.append(f"scene[{sid}]: {sc.get('summary', '')}")
+        if new_scenes:
+            lines.extend(new_scenes)
+        return _clip_text("\n".join(lines), limit)
+
+    if name in {"search_scenes", "read_scene"}:
+        if name == "search_scenes" and isinstance(payload.get("scenes"), list):
+            lines = [f"scene query: {payload.get('query', '')}"]
+            for sc in payload["scenes"]:
+                sid = str(sc.get("scene_id") or "")[:8].casefold()
+                if sid:
+                    state.shown_scene_ids.add(sid)
+                score = sc.get("score")
+                score_s = f" ({score:.2f})" if isinstance(score, (int, float)) else ""
+                lines.append(f"scene[{sid}]{score_s}: {sc.get('summary', '')}")
+                for row in (sc.get("passages") or []):
+                    rid = str(row.get("id") or "")[:8].casefold()
+                    if rid and (rid in state.shown_snippet_ids or rid in state.shown_full_ids):
+                        lines.append(f"  [{rid}] (already shown)")
+                    else:
+                        if rid:
+                            state.shown_snippet_ids.add(rid)
+                        lines.append(f"  [{rid}] {row.get('text', '')}")
+            if payload.get("note"):
+                lines.append(f"note: {payload['note']}")
+            return _clip_text("\n".join(lines), limit)
+        if name == "read_scene" and isinstance(payload.get("passages"), list):
+            sid = str(payload.get("scene_id") or "")[:8].casefold()
+            if sid:
+                state.shown_scene_ids.add(sid)
+            lines = [f"scene[{sid}]: {payload.get('summary', '')}"]
+            for row in payload["passages"]:
+                rid = str(row.get("id") or "")[:8].casefold()
+                if rid:
+                    state.shown_snippet_ids.add(rid)
+                lines.append(f"  [{rid}] {row.get('text', '')}")
+            return _clip_text("\n".join(lines), limit)
+
+    return _clip(payload, limit=limit)
+
+
 def _evidence_matches_question_terms(state: AgentState) -> bool:
     """True when a collected passage literally contains the question's core content words."""
     from app.retrieval.search import keywords

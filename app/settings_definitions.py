@@ -86,6 +86,7 @@ class AgentSettings:
     skip_wasted_coverage_rewrite: bool = setting(False, 'boolean', 'Skip redundant coverage-rewrite synthesis calls when the answer is already substantive (>=180 chars), well-cited (>=2 inline passage IDs), and not an abstention (commit e79ad86; default True in v2.32).', 'app/agent/latency.py')
     native_plain_text_answers: bool = setting(False, 'boolean', 'Remove submit_answer from tool schemas and accept direct plain-text cited replies and plain-text abstentions to eliminate double-writing answer text.', 'app/agent/latency.py')
     fast_tier_model_routing: bool = setting(False, 'boolean', 'Use a tool-free fast local model (gemma4:26b) on Turn 1 for high-confidence single-fact prefilled questions, falling back cleanly to the primary agent model whenever evidence is incomplete.', 'app/agent/latency.py')
+    compact_tool_outputs: bool = setting(False, 'boolean', 'Format search, scene, and read_passage tool outputs as compact flat text lines and stub already-shown passage snippets and scene summaries to cut per-turn prompt-eval tokens.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)
