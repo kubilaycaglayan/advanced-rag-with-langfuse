@@ -1,0 +1,4 @@
+{
+  "disable_unused_indexes": true,
+  "prune_unuseful_retrieval": true
+}

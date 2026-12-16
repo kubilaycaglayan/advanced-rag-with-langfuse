@@ -97,7 +97,7 @@ def _initial_scene_probe(state: AgentState) -> tuple[dict[str, Any] | None, str]
         return None, error or "no scene candidate returned"
     point, score = ranked[0]
     state.initial_scene_score = float(score)
-    if getattr(state.settings, "prune_unuseful_retrieval", False) and score < 2.0:
+    if getattr(state.settings, "prune_unuseful_retrieval", False) and score < -3.0:
         return None, ""
     return _scene_payload(state, point, score, full=True, query=state.question), ""
 
