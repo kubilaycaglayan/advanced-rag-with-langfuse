@@ -20,6 +20,9 @@ def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> in
         minimum = state.settings.straightforward_min_tool_calls
     if for_submission and state.speech_hint:
         minimum = min(minimum, 1)
+    if (for_submission and getattr(state.settings, "prefill_turn1_fastpath", False)
+            and state.evidence):
+        minimum = min(minimum, 1)
     return minimum
 
 

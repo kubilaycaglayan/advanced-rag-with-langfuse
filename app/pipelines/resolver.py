@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "entity_index"})
+                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -125,7 +125,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval"}
+                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval", "prefill_turn1_fastpath"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -224,6 +224,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("prune_unuseful_retrieval", overrides["prune_unuseful_retrieval"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "prune_unuseful_retrieval": overrides["prune_unuseful_retrieval"]})
+    if "prefill_turn1_fastpath" in overrides:
+        validate_agent_value("prefill_turn1_fastpath", overrides["prefill_turn1_fastpath"])
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "prefill_turn1_fastpath": overrides["prefill_turn1_fastpath"]})
     if compact_tool_schemas is not None:
         validate_agent_value("compact_tool_schemas", compact_tool_schemas)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

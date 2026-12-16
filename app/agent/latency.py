@@ -290,12 +290,15 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         kw_rows = keyword_search(state.question, state.collection, 3)
     except Exception:
         kw_rows = []
+    top_kw_short: str | None = None
     for row in kw_rows:
         row["score"] = row.get("keyword_score")
         short = str(row["id"])[:8]
         if short not in existing and short not in seen_new:
             seen_new.add(short)
             added_rows.append(row)
+            if top_kw_short is None:
+                top_kw_short = short
 
     try:
         sem_rows = _semantic_rows(state, state.question, 3)
@@ -303,11 +306,14 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         sem_rows = []
     if getattr(state.settings, "prune_unuseful_retrieval", False):
         sem_rows = [row for row in sem_rows if float(row.get("score") or 0.0) >= 0.0]
+    top_sem_short: str | None = None
     for row in sem_rows:
         short = str(row["id"])[:8]
         if short not in existing and short not in seen_new:
             seen_new.add(short)
             added_rows.append(row)
+            if top_sem_short is None:
+                top_sem_short = short
 
     if added_rows:
         state.remember(added_rows, query=state.question)
@@ -346,15 +352,38 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         return
 
     prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
-    lines = [
-        f"Initial index retrieval ({prefill_sources}) before Turn 1. "
-        "If these passages already completely and unambiguously answer every part of the question, "
-        "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
-        "or run targeted searches for any missing details."
-    ]
-    for row in added_rows[:5]:
-        p = query_centered_passage(row, 340, state.question)
-        lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
+    fastpath = getattr(state.settings, "prefill_turn1_fastpath", False)
+    if fastpath:
+        lines = [
+            f"Initial index retrieval ({prefill_sources}) before Turn 1. "
+            "Passages marked [full] already show their complete text — do not call read_passage on them "
+            "unless you need surrounding neighbour passages. "
+            "If the passages above already clearly and completely answer every part of the question, "
+            "call submit_answer directly on Turn 1 with inline [xxxxxxxx] citations; otherwise inspect "
+            "surrounding context with read_passage or run targeted searches for any missing details."
+        ]
+        full_shorts: set[str] = {s for s in (top_sem_short, top_kw_short) if s}
+        for row in added_rows[:5]:
+            if len(full_shorts) >= 2:
+                break
+            full_shorts.add(str(row["id"])[:8])
+        for row in added_rows[:5]:
+            short = str(row["id"])[:8]
+            limit = 1200 if short in full_shorts else 340
+            p = query_centered_passage(row, limit, state.question)
+            raw_len = len((row.get("text") or "").replace("\n", " "))
+            tag = " [full]" if raw_len <= limit else ""
+            lines.append(f"[{p['id']}]{tag} {p['book']} | {p['chapter']} | {p['text']}")
+    else:
+        lines = [
+            f"Initial index retrieval ({prefill_sources}) before Turn 1. "
+            "If these passages already completely and unambiguously answer every part of the question, "
+            "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
+            "or run targeted searches for any missing details."
+        ]
+        for row in added_rows[:5]:
+            p = query_centered_passage(row, 340, state.question)
+            lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
         lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
 
