@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.31, carrying forward v2.30 while adopting `disable_unused_indexes` (removing unused entity-card/fact-source/name-statistics paths and unused tool schemas while preserving `true_account` entity lookup) and `prune_unuseful_retrieval` (dropping low-relevance initial scenes below `-3.0` and negative-score dense prefill hits, and capping tail `k<=6` and neighbour windows `<=2` at 350 chars).
+The default is v2.32, carrying forward v2.31 while adopting `prefill_turn1_fastpath` (replacing the conflicting `read_passage` prompt rule and relaxing `min_tool_calls=1` on prefilled submissions, commit `14b60bc`), `parallel_retrieval_fastpath` (shared query embeddings, concurrent `index_prefill` + `initial_scene_probe`, parallel batched `semantic_search`, and INT8 dynamic-quantized CPU cross-encoder reranking, commit `e727912`), `backend_dedup_fastpath` (O(1) cached passage/section lookup tables, skipping bypass rehydration, and caching `scene_member_lookup` without altering tool payloads, commit `4438d2d`), and `skip_wasted_coverage_rewrite` (skipping redundant coverage-rewrite synthesis on already well-cited substantive answers, commit `e79ad86`).
 
 ```json
 {
-  "default": "v2.31"
+  "default": "v2.32"
 }
 ```
 
@@ -2090,5 +2090,135 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default on 2026-12-16; adopts Combined Arm A2+C4 (disable_unused_indexes + prune_unuseful_retrieval), reducing 4-dataset (90-item) mean latency by 15.0% (21.27s to 18.07s) and not-useful index accesses by 96.8% with zero aggregate correctness loss (0.9129 to 0.9128)."
+}
+```
+
+## Version 2.32 — Turn-1 prefill fastpath, parallel retrieval, backend dedup, and coverage-rewrite skip
+
+```json
+{
+  "id": "v2.32",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Released as the default on 2026-12-16; adopts Combined Final Bundle (prefill_turn1_fastpath 14b60bc + parallel_retrieval_fastpath e727912 + backend_dedup_fastpath 4438d2d + skip_wasted_coverage_rewrite e79ad86), reducing 4-dataset (90-item) mean latency from 18.07s to 17.20s (-4.9%, median 17.46s to 15.69s -10.2%, QA.csv median 9.91s), non-LLM time by 27.0%, and logical index accesses by 30.8% (1394 to 964) with zero aggregate correctness loss (0.9128 to 0.9125) and higher citation support (0.7444 to 0.7667)."
 }
 ```

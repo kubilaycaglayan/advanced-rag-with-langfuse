@@ -66,8 +66,8 @@ class GraphIntegration(unittest.TestCase):
         self.assertEqual(result['evidence'], '[E1] Ada wrote the report.')
         self.assertEqual(result['agent_stopped'], 'content')
         self.assertEqual(h.state.route, 'done')
-        self.assertEqual(resolve().version, 'v2.31')
-        self.assertEqual(resolve('v2.31').execution_backend, 'langgraph')
+        self.assertEqual(resolve().version, 'v2.32')
+        self.assertEqual(resolve('v2.32').execution_backend, 'langgraph')
 
 
     def test_http_ask_and_stream_output_run_actual_graph(self):
