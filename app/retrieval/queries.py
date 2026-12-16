@@ -17,8 +17,8 @@ def transform_query(question: str, config: ResolvedPipelineConfig) -> tuple[str 
     mode = config.retrieval_mode
 
     def transform_cache_key(operation: str) -> dict[str, Any]:
-        return {"query": question, "model": config.generation_model.name,
-                "model_revision": config.generation_model.revision,
+        return {"query": question, "model": config.query_transformation_model.name,
+                "model_revision": config.query_transformation_model.revision,
                 "temperature": config.generation.temperature,
                 "context_length": config.generation.context_length,
                 "output_budgets": list(config.generation.output_budgets), "operation": operation}
@@ -29,7 +29,7 @@ def transform_query(question: str, config: ResolvedPipelineConfig) -> tuple[str 
                 {"role": "system", "content": profile_prompt("hyde_system", PROMPT_TEMPLATES["hyde_system"])}, {"role": "user", "content": question}]
             hypothetical = _cache_value("query", "hyde", transform_cache_key("hyde"),
                 input={"query": question, "operation": "hyde"},
-                compute=lambda: local_generate(messages, config.generation_model.name, config.generation.output_budgets,
+                compute=lambda: local_generate(messages, config.query_transformation_model.name, config.generation.output_budgets,
                     config.generation.temperature, config.generation.context_length,
                     name="hypothetical document generation"))
             _update(obs, output=hypothetical)
@@ -43,7 +43,7 @@ def transform_query(question: str, config: ResolvedPipelineConfig) -> tuple[str 
                 {"role": "user", "content": question}]
             raw = _cache_value("query", "expansion", transform_cache_key("expansion"),
                 input={"query": question, "operation": "expansion"},
-                compute=lambda: local_generate(messages, config.generation_model.name, config.generation.output_budgets,
+                compute=lambda: local_generate(messages, config.query_transformation_model.name, config.generation.output_budgets,
                     config.generation.temperature, config.generation.context_length,
                     name="literary query generation"))
             _update(obs, output=raw)
@@ -59,7 +59,7 @@ def transform_query(question: str, config: ResolvedPipelineConfig) -> tuple[str 
                 {"role": "system", "content": profile_prompt("grammar_system", PROMPT_TEMPLATES["grammar_system"])}, {"role": "user", "content": question}]
             corrected = _cache_value("query", "grammar", transform_cache_key("grammar"),
                 input={"query": question, "operation": "grammar"},
-                compute=lambda: local_generate(messages, config.generation_model.name, config.generation.output_budgets,
+                compute=lambda: local_generate(messages, config.query_transformation_model.name, config.generation.output_budgets,
                     config.generation.temperature, config.generation.context_length,
                     name="grammar corrected query generation"))
             _update(obs, output=corrected)
@@ -85,5 +85,5 @@ def prompted(system: str, user: str, config: ResolvedPipelineConfig, name: str) 
     """One generation-model request using the active corpus's local template."""
     messages = [{"role": "system", "content": profile_prompt(system, PROMPT_TEMPLATES[system])},
                 {"role": "user", "content": user}]
-    return local_generate(messages, config.generation_model.name, config.generation.output_budgets,
+    return local_generate(messages, config.query_transformation_model.name, config.generation.output_budgets,
                    config.generation.temperature, config.generation.context_length, name=name)

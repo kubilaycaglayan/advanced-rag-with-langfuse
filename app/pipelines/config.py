@@ -49,7 +49,7 @@ class ResolvedPipelineConfig:
     passage_chars: int = 1200
     embedding_model: ModelIdentity = ModelIdentity("sentence-transformers/multi-qa-MiniLM-L6-cos-v1")
     reranker_model: ModelIdentity = ModelIdentity("cross-encoder/ms-marco-MiniLM-L-6-v2")
-    generation_model: ModelIdentity = ModelIdentity("qwen3:8b")
+    query_transformation_model: ModelIdentity = ModelIdentity("qwen3:8b")
     generation: GenerationSettings = GenerationSettings()
     min_passage_chars: int = 400
     passage_overlap: int = 0
@@ -72,7 +72,7 @@ class ResolvedPipelineConfig:
             value = getattr(self, field_name)
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError(f"{field_name} must be a non-empty string or null")
-        for name in ("embedding_model", "reranker_model", "generation_model"):
+        for name in ("embedding_model", "reranker_model", "query_transformation_model"):
             if not isinstance(getattr(self, name), ModelIdentity):
                 raise ValueError(f"{name} must be a model identity")
         if self.scene_summary_model is not None and not isinstance(self.scene_summary_model, ModelIdentity):
@@ -126,7 +126,7 @@ class ResolvedPipelineConfig:
                 "min_passage_chars": int(os.getenv("MIN_PASSAGE_CHARS", "400")),
                 "embedding_model": os.getenv("EMBEDDING_MODEL", "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"),
                 "reranker_model": os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"),
-                "generation_model": os.getenv("GENERATION_MODEL", "qwen3:8b"),
+                "query_transformation_model": os.getenv("QUERY_TRANSFORMATION_MODEL", "qwen3:8b"),
             })
         defaults.update(value)
         value = defaults
@@ -134,7 +134,7 @@ class ResolvedPipelineConfig:
         unknown = set(value) - allowed
         if unknown:
             raise ValueError(f"unknown config fields: {', '.join(sorted(unknown))}")
-        for key in ("embedding_model", "reranker_model", "generation_model", "scene_summary_model"):
+        for key in ("embedding_model", "reranker_model", "query_transformation_model", "scene_summary_model"):
             if key == "scene_summary_model" and value.get(key) is None:
                 continue
             if key in value and isinstance(value[key], str):

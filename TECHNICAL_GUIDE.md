@@ -14,8 +14,8 @@ conversation without tools. See [the catalog](pipelines.md) and
 
 The catalog defaults to local Ollama `qwen3.6:35b`. The Millennium frontend
 explicitly selects OpenAI `gpt-6-luna` with high reasoning effort. Both choices
-use v2.16. Query transformations still use the configured local generation
-model, and embeddings/reranking stay local.
+use v2.16. Query transformations still use the configured local
+`query_transformation_model`, and embeddings/reranking stay local.
 
 ## Configuration
 

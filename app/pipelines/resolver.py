@@ -112,7 +112,11 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     source_checksum = corpus_checksum()
     selected_id = corpus_id()
     values = dict(block["settings"])
-    values.update(block["models"])
+    models = dict(block["models"])
+    # Released v2.16–v2.29 definitions retain their immutable historical key.
+    if "generation_model" in models:
+        models["query_transformation_model"] = models.pop("generation_model")
+    values.update(models)
     if "generation" in overrides and isinstance(overrides["generation"], Mapping):
         overrides["generation"] = {**values["generation"], **overrides["generation"]}
     agent_override_keys = {"agent_provider", "agent_model", "agent_think", "agent_context_length",

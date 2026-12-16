@@ -71,9 +71,12 @@ class SceneSearchChecks(unittest.TestCase):
         self.assertTrue(ResolvedPipelineConfig.from_mapping({"scene_thinking": True}).scene_thinking)
         with self.assertRaises(ValueError):
             ResolvedPipelineConfig.from_mapping({"scene_thinking": "yes"})
-        # null: the generation model writes the summaries, as before the setting existed.
-        self.assertEqual(scenes.summary_model(ResolvedPipelineConfig.from_mapping({"scene_summary_model": None})), "qwen3:8b")
-        self.assertNotEqual(scenes.scene_collection("c", config), scenes.scene_collection("c", ResolvedPipelineConfig.from_mapping({"scene_summary_model": None})))
+        # Scene summaries require their own explicit model; there is no query-model fallback.
+        without_summary_model = ResolvedPipelineConfig.from_mapping({"scene_summary_model": None})
+        with self.assertRaisesRegex(ValueError, "scene_summary_model must be configured"):
+            scenes.summary_model(without_summary_model)
+        with self.assertRaisesRegex(ValueError, "scene_summary_model must be configured"):
+            scenes.scene_collection("c", without_summary_model)
         for bad in ({"scene_window": 0}, {"scene_stride": 7}, {"scene_window": 21, "scene_stride": 3}, {"scene_search_hits": 0}):
             with self.assertRaises(ValueError):
                 ResolvedPipelineConfig.from_mapping(bad)

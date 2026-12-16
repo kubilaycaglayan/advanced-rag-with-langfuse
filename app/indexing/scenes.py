@@ -34,8 +34,10 @@ from app.pipelines.config import ResolvedPipelineConfig
 
 
 def summary_model(config: ResolvedPipelineConfig) -> str:
-    """The model that writes the summaries: scene_summary_model, or the generation model when it is not set."""
-    return (config.scene_summary_model or config.generation_model).name
+    """Return the separately configured model that writes scene summaries."""
+    if config.scene_summary_model is None:
+        raise ValueError("scene_summary_model must be configured to build scene summaries")
+    return config.scene_summary_model.name
 
 
 def _cache_path() -> Path:
@@ -158,9 +160,8 @@ def _summarise(points: list[Any], config: ResolvedPipelineConfig, names: list[st
 
 
 def _release_summary_model(config: ResolvedPipelineConfig) -> None:
-    """Unload a separate summarising model once its calls are done, so it does not stay resident next to the
-    generation model."""
-    if summary_model(config) != config.generation_model.name:
+    """Unload the summary model once its calls are done unless it is also the query model."""
+    if summary_model(config) != config.query_transformation_model.name:
         requests.post(os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/") + "/api/generate",
                       json={"model": summary_model(config), "keep_alive": 0}, timeout=(10, 60))
 

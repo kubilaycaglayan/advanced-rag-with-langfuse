@@ -15,13 +15,15 @@ class AnsweringObservabilityTests(unittest.TestCase):
             "metrics_completeness_errors": ["Index access batch telemetry failed: RuntimeError"],
         }
         resolved = SimpleNamespace(
-            corpus_id="millennium", config=SimpleNamespace(generation_model=SimpleNamespace(name="model")),
+            corpus_id="millennium", config=SimpleNamespace(query_transformation_model=SimpleNamespace(name="model")),
             agent_settings=SimpleNamespace(provider="openai", model="model"), version="v-test",
             version_fields={},
         )
         with patch("app.answering.execution.run_graph_agent", return_value=agent):
             result = execute_question("Question?", resolved, "passages")
         self.assertEqual(result["metrics_completeness_errors"], agent["metrics_completeness_errors"])
+        self.assertEqual(result["query_transformation_model"], "model")
+        self.assertEqual(result["agent_model"], "model")
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ def _fingerprints(config: ResolvedPipelineConfig, managed_evaluators: dict[str, 
     corpus_checksum = hashlib.sha256(canonical_json(corpus_manifest).encode()).hexdigest()
     enriched = config.manifest()
     enriched["prompt_hashes"] = {}
-    enriched["generation_model"] = config.generation_model.__dict__
+    enriched["query_transformation_model"] = config.query_transformation_model.__dict__
     enriched["embedding_model"] = {"name": config.embedding_model.name, "revision": config.embedding_model.revision}
     enriched["reranker_model"] = {"name": config.reranker_model.name, "revision": config.reranker_model.revision}
     enriched["corpus_checksum"] = corpus_checksum

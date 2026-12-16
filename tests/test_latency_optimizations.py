@@ -34,15 +34,15 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertFalse(should_skip_abstention_synthesis(st, answer, [], "content", False))
         st.trace[1]["error"] = "failed"
         self.assertFalse(should_skip_abstention_synthesis(st, answer, [], "submit", False))
-        self.assertTrue(resolve("v2.27", {"skip_prefilled_abstention_synthesis": True})
+        self.assertTrue(resolve("v2.30", {"skip_prefilled_abstention_synthesis": True})
                         .agent_settings.skip_prefilled_abstention_synthesis)
         with self.assertRaises(ValueError):
-            resolve("v2.27", {"skip_prefilled_abstention_synthesis": "yes"})
+            resolve("v2.30", {"skip_prefilled_abstention_synthesis": "yes"})
 
     def test_first_pass_citations_is_opt_in_and_preserves_repair(self):
         from app.agent.latency import system_prompt_for
-        baseline = resolve("v2.27")
-        candidate = resolve("v2.27", {"first_pass_citations": True})
+        baseline = resolve("v2.30", {"first_pass_citations": False})
+        candidate = resolve("v2.30", {"first_pass_citations": True})
         self.assertFalse(baseline.agent_settings.first_pass_citations)
         self.assertTrue(candidate.derived)
         original = system_prompt_for(baseline.agent_settings, None)
@@ -52,16 +52,16 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertEqual(candidate.agent_settings.skip_redundant_synthesis,
                          baseline.agent_settings.skip_redundant_synthesis)
         with self.assertRaises(ValueError):
-            resolve("v2.27", {"first_pass_citations": "true"})
+            resolve("v2.30", {"first_pass_citations": "true"})
 
 
     def test_v2_23_fingerprints_unchanged(self):
-        released = load_catalog().get("v2.27")["agent"]
+        released = load_catalog().get("v2.30")["agent"]
         self.assertEqual(target_instruction_fingerprint(), released["instruction_fingerprint"])
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.28")
+        self.assertEqual(default_run.version, "v2.30")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -77,8 +77,8 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(s.index_prefill)
         self.assertTrue(s.compact_tool_schemas)
 
-        luna_run = resolve("v2.27", {"agent_provider": "openai"})
-        self.assertEqual(luna_run.version, "v2.27")
+        luna_run = resolve("v2.30", {"agent_provider": "openai"})
+        self.assertEqual(luna_run.version, "v2.30")
         self.assertTrue(luna_run.derived)
         ls = luna_run.agent_settings
         self.assertEqual(ls.provider, "openai")
@@ -91,7 +91,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(ls.compact_tool_schemas)
 
     def test_resolver_accepts_item1_overrides(self):
-        resolved = resolve("v2.27", {
+        resolved = resolve("v2.30", {
             "agent_provider": "ollama",
             "agent_model": "qwen4:35b-a3b",
             "final_turn_warning": True,
@@ -100,7 +100,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(resolved.agent_settings.final_turn_warning)
         self.assertEqual(resolved.agent_settings.budget_handoff_mode, "preserve_cache")
         with self.assertRaises(ValueError):
-            resolve("v2.27", {"budget_handoff_mode": "invalid"})
+            resolve("v2.30", {"budget_handoff_mode": "invalid"})
 
     def test_final_turn_warning_appended_on_last_turn_and_bypasses_min_calls(self):
         settings = AgentSettings(
@@ -260,10 +260,10 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
 
     def test_agent_min_tool_calls_override_resolves_and_validates(self):
-        resolved = resolve("v2.27", {"agent_min_tool_calls": 2})
+        resolved = resolve("v2.30", {"agent_min_tool_calls": 2})
         self.assertEqual(resolved.agent_settings.min_tool_calls, 2)
         with self.assertRaises(ValueError):
-            resolve("v2.27", {"agent_min_tool_calls": -1})
+            resolve("v2.30", {"agent_min_tool_calls": -1})
 
 
     def test_skip_redundant_synthesis_on_clean_abstention_and_well_cited_answer(self):
@@ -411,7 +411,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             focus_on=lambda rows: None,
         )
         with patch("app.agent.tools.reading.resolve_passage_id", return_value=(A, None)), \
-             patch("app.agent.tools.reading.passage_index", return_value=({}, [A, B])), \
+             patch("app.agent.tools.reading.passage_access", side_effect=lambda _collection, reader, **_kwargs: reader([A, B])), \
              patch("app.agent.latency.scene_context_for_passage",
                    return_value=[{"scene_id": "889467df", "summary": "Blomkvist enters Salander's home."}]):
             out = _tool_read_passage(st, {"id": "aaaaaaaa"})

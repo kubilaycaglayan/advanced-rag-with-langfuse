@@ -20,7 +20,7 @@ PENDING_DAYS = 30
 PENDING_SECONDS = PENDING_DAYS * 24 * 60 * 60
 ANSWER_FIELDS = {
     "question", "answer", "citations", "reranked", "candidates", "baseline", "evidence",
-    "generated_queries", "generation_model", "agent_model", "agent_provider", "engine", "mode",
+    "generated_queries", "query_transformation_model", "agent_model", "agent_provider", "engine", "mode",
     "pipeline_id", "pipeline_version", "pipeline_derived", "pipeline_status", "corpus_id",
     "corpus_checksum", "profile_id", "profile_identity", "prompt_identity", "prompts",
 }

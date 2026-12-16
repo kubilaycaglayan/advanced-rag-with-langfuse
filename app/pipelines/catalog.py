@@ -15,7 +15,8 @@ CATALOG = ROOT / "pipelines.md"
 RELEASES = ROOT / "pipelines.sha256"
 FINGERPRINT_KEYS = ("id", "engine", "flow", "agent", "settings", "prompts", "index", "models")
 VERSION_KEYS = set(FINGERPRINT_KEYS) | {"status", "notes", "code"}
-MODEL_KEYS = {"embedding_model", "reranker_model", "generation_model", "scene_summary_model"}
+MODEL_KEYS = {"embedding_model", "reranker_model", "query_transformation_model", "scene_summary_model"}
+LEGACY_MODEL_KEYS = {"embedding_model", "reranker_model", "generation_model", "scene_summary_model"}
 PIPELINE_SETTINGS = {"retrieval_mode", "hyde", "expansion_count", "name_completion", "scene_search_hits",
                "scene_window", "scene_stride", "passage_chars", "min_passage_chars", "passage_overlap",
                "generation", "parallel_transformations", "scene_thinking"}
@@ -110,8 +111,8 @@ def load_catalog(path: Path = CATALOG, releases_path: Path = RELEASES) -> Pipeli
         required_settings = PIPELINE_SETTINGS
         if set(block["settings"]) != required_settings:
             raise ValueError(f"{version}: settings must match engine settings; missing={sorted(required_settings - set(block['settings']))}, extra={sorted(set(block['settings']) - required_settings)}")
-        if set(block["models"]) != MODEL_KEYS:
-            raise ValueError(f"{version}: models must list generation, embedding, reranker, and scene summary")
+        if set(block["models"]) not in (MODEL_KEYS, LEGACY_MODEL_KEYS):
+            raise ValueError(f"{version}: models must list query transformation, embedding, reranker, and scene summary")
         if block["prompts"]:
             raise ValueError(f"{version}: agent must not pin managed RAG prompts")
         if (not isinstance(block["agent"], dict) or
