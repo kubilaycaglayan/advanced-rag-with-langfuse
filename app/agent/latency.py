@@ -747,6 +747,88 @@ def start_prefill_prefetch(state: AgentState) -> None:
     state.prefill_future = _retrieval_pool().submit(ctx.run, _run_prefill)
 
 
+def _parse_prefetch_target(state: AgentState, call: dict[str, Any], allowed_tools: set[str]) -> tuple[str, str, int] | None:
+    from app.agent.protocol import _int
+    from app.retrieval.entities import person_full_name
+
+    max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
+    fn = call.get("function") or {}
+    tname = str(fn.get("name") or "")
+    if tname not in allowed_tools:
+        return None
+    arguments = fn.get("arguments") or {}
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            arguments = {}
+    if not isinstance(arguments, dict):
+        return None
+    query = str(arguments.get("query") or "").strip()
+    if tname == "search_scenes":
+        people = arguments.get("people") or []
+        if isinstance(people, str):
+            people = [people]
+        if getattr(state.settings, "disable_unused_indexes", False):
+            names = [str(p).strip() for p in people if str(p).strip()]
+        else:
+            names = [person_full_name(state.collection, str(p).strip()) for p in people if str(p).strip()]
+        if names:
+            query = " ".join([*names, query]).strip()
+        k = _int(arguments, "k", 2, 1, 5)
+    else:
+        k = _int(arguments, "k", 5, 1, max_k)
+    if not query:
+        return None
+    return (tname, query, k)
+
+
+def submit_streamed_tool_prefetch(state: AgentState, call: dict[str, Any]) -> None:
+    """Start prefetching one read-only tool call asynchronously as soon as it streams from the model."""
+    if not getattr(state.settings, "streaming_tool_pipeline", False):
+        return
+    target = _parse_prefetch_target(state, call, {"semantic_search", "keyword_search", "search_scenes"})
+    if target is None or target in state.tool_prefetch_cache:
+        return
+    from contextvars import copy_context
+    from app.agent.tools.search import _scene_points, _semantic_rows
+    from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.search import keyword_search
+
+    parent = current_index_context()
+    parent_started = parent.started if parent is not None else None
+    q_id = parent.question_id if parent is not None else None
+    r_id = parent.run_id if parent is not None else None
+    t_id = parent.trace_id if parent is not None else None
+    tname, query, k = target
+
+    def _run_one() -> Any:
+        with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
+            if parent_started is not None:
+                child.started = parent_started
+            if tname == "semantic_search":
+                return _semantic_rows(state, query, k), child
+            if tname == "keyword_search":
+                return keyword_search(query, state.collection, k), child
+            ranked, err = _scene_points(state, query, k)
+            return ranked, err, child
+
+    state.tool_prefetch_cache[target] = _retrieval_pool().submit(copy_context().run, _run_one)
+
+
+def consume_prefetched_tool(state: AgentState, key: tuple[str, str, int]) -> Any | None:
+    """Retrieve a prefetched tool result (or resolve a streaming Future) if present."""
+    if key not in state.tool_prefetch_cache:
+        return None
+    item = state.tool_prefetch_cache.pop(key)
+    if hasattr(item, "result"):
+        try:
+            return item.result()
+        except Exception:
+            return None
+    return item
+
+
 def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> None:
     """Concurrently prefetch multiple independent search/scene tool calls in a multi-tool turn."""
     parallel_sem = getattr(state.settings, "parallel_retrieval_fastpath", False)
@@ -754,49 +836,19 @@ def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> N
     if (not parallel_sem and not parallel_mixed) or len(calls) < 2:
         return
     from contextvars import copy_context
-    from app.agent.protocol import _int
     from app.agent.tools.search import _scene_points, _semantic_rows
     from app.index_observability import current as current_index_context, question_scope
-    from app.retrieval.entities import person_full_name
     from app.retrieval.search import keyword_search
 
-    max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     allowed_tools = {"semantic_search", "keyword_search", "search_scenes"} if parallel_mixed else {"semantic_search"}
     targets: list[tuple[str, str, int]] = []
     seen_keys: set[tuple[str, str, int]] = set()
     for call in calls:
-        fn = call.get("function") or {}
-        tname = str(fn.get("name") or "")
-        if tname not in allowed_tools:
+        target = _parse_prefetch_target(state, call, allowed_tools)
+        if target is None or target in seen_keys or target in state.tool_prefetch_cache:
             continue
-        arguments = fn.get("arguments") or {}
-        if isinstance(arguments, str):
-            try:
-                arguments = json.loads(arguments)
-            except ValueError:
-                arguments = {}
-        if not isinstance(arguments, dict):
-            continue
-        query = str(arguments.get("query") or "").strip()
-        if tname == "search_scenes":
-            people = arguments.get("people") or []
-            if isinstance(people, str):
-                people = [people]
-            if getattr(state.settings, "disable_unused_indexes", False):
-                names = [str(p).strip() for p in people if str(p).strip()]
-            else:
-                names = [person_full_name(state.collection, str(p).strip()) for p in people if str(p).strip()]
-            if names:
-                query = " ".join([*names, query]).strip()
-            k = _int(arguments, "k", 2, 1, 5)
-        else:
-            k = _int(arguments, "k", 5, 1, max_k)
-        if not query:
-            continue
-        key = (tname, query, k)
-        if key not in seen_keys:
-            seen_keys.add(key)
-            targets.append(key)
+        seen_keys.add(target)
+        targets.append(target)
     if len(targets) < 2:
         return
 

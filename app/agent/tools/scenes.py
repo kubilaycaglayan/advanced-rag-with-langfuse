@@ -77,9 +77,13 @@ def _tool_scene_search(state: AgentState, args: dict[str, Any]) -> dict[str, Any
     k = _int(args, "k", 2, 1, 5)
     full = bool(args.get("full"))
     prefetch_key = ("search_scenes", query, k)
-    if getattr(state.settings, "parallel_prechecks_and_tools", False) and prefetch_key in state.tool_prefetch_cache:
-        from app.agent.latency import merge_index_context
-        ranked, error, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+    prefetched = None
+    if (getattr(state.settings, "parallel_prechecks_and_tools", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        ranked, error, child_ctx = prefetched
         merge_index_context(child_ctx)
     else:
         ranked, error = _scene_points(state, query, k)

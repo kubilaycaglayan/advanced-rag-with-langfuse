@@ -116,9 +116,13 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
     prefetch_key = ("semantic_search", query, k)
-    if getattr(state.settings, "parallel_retrieval_fastpath", False) and prefetch_key in state.tool_prefetch_cache:
-        from app.agent.latency import merge_index_context
-        rows, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+    prefetched = None
+    if (getattr(state.settings, "parallel_retrieval_fastpath", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        rows, child_ctx = prefetched
         merge_index_context(child_ctx)
     else:
         rows = _semantic_rows(state, query, k)
@@ -139,9 +143,13 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
     prefetch_key = ("keyword_search", query, k)
-    if getattr(state.settings, "parallel_prechecks_and_tools", False) and prefetch_key in state.tool_prefetch_cache:
-        from app.agent.latency import merge_index_context
-        rows, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+    prefetched = None
+    if (getattr(state.settings, "parallel_prechecks_and_tools", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        rows, child_ctx = prefetched
         merge_index_context(child_ctx)
     else:
         rows = keyword_search(query, state.collection, k)

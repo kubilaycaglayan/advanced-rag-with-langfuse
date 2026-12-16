@@ -35,6 +35,7 @@ AGENT_OPTIONAL_KEYS = {
     "native_plain_text_answers", "fast_tier_model_routing",
     "compact_tool_outputs", "fast_retrieval_rerank",
     "turn5_tail_fixes", "parallel_prechecks_and_tools",
+    "streaming_tool_pipeline",
 }
 
 
