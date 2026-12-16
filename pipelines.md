@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.30, carrying forward v2.29 with the same agent behavior and model identities while naming the retrieval transformation model by its role.
+The default is v2.31, carrying forward v2.30 while adopting `disable_unused_indexes` (removing unused entity-card/fact-source/name-statistics paths and unused tool schemas while preserving `true_account` entity lookup) and `prune_unuseful_retrieval` (dropping low-relevance initial scenes below `-3.0` and negative-score dense prefill hits, and capping tail `k<=6` and neighbour windows `<=2` at 350 chars).
 
 ```json
 {
-  "default": "v2.30"
+  "default": "v2.31"
 }
 ```
 
@@ -1964,5 +1964,131 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default on 2026-12-16; renames generation_model to query_transformation_model without changing model identity or agent behavior."
+}
+```
+
+## Version 2.31 — unused index removal and low-relevance retrieval pruning
+
+```json
+{
+  "id": "v2.31",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Released as the default on 2026-12-16; adopts Combined Arm A2+C4 (disable_unused_indexes + prune_unuseful_retrieval), reducing 4-dataset (90-item) mean latency by 15.0% (21.27s to 18.07s) and not-useful index accesses by 96.8% with zero aggregate correctness loss (0.9129 to 0.9128)."
 }
 ```

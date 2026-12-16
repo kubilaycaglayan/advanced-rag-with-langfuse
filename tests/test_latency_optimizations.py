@@ -61,7 +61,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.30")
+        self.assertEqual(default_run.version, "v2.31")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -76,6 +76,8 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(s.smart_index_tools)
         self.assertTrue(s.index_prefill)
         self.assertTrue(s.compact_tool_schemas)
+        self.assertTrue(s.disable_unused_indexes)
+        self.assertTrue(s.prune_unuseful_retrieval)
 
         luna_run = resolve("v2.30", {"agent_provider": "openai"})
         self.assertEqual(luna_run.version, "v2.30")

@@ -35,14 +35,16 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.30")
+        self.assertEqual(base.version, "v2.31")
         self.assertEqual(base.engine, "agent")
         self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.30-"))
-        derived = resolve("v2.30", {"passage_chars": 600})
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.31-"))
+        self.assertTrue(base.agent_settings.disable_unused_indexes)
+        self.assertTrue(base.agent_settings.prune_unuseful_retrieval)
+        derived = resolve("v2.31", {"passage_chars": 600})
         self.assertTrue(derived.derived)
-        self.assertTrue(derived.pipeline_id.startswith("derived-v2.30-"))
+        self.assertTrue(derived.pipeline_id.startswith("derived-v2.31-"))
         self.assertEqual(derived.config.passage_chars, 600)
         self.assertEqual(derived.prompts, {})
 
@@ -60,7 +62,7 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.30")
+        self.assertEqual(resolve(engine="agent").version, "v2.31")
 
     def test_catalog_matches_graph_nodes(self):
         declared = {step["name"] for step in load_catalog().get("v2.27")["flow"]}
@@ -180,7 +182,8 @@ class SupportedCatalog(TestCase):
     def test_current_and_baseline_releases_are_supported(self):
         catalog = load_catalog()
         self.assertEqual(set(catalog.versions), set(catalog.releases))
-        self.assertEqual(catalog.default, "v2.30")
+        self.assertEqual(catalog.default, "v2.31")
+        self.assertIn("v2.31", catalog.versions)
         self.assertIn("v2.30", catalog.versions)
         for version in ("v1", "v2", *(f"v2.{i}" for i in range(2, 22)), "v2.171"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "unknown pipeline"):
@@ -218,11 +221,18 @@ class SupportedCatalog(TestCase):
 class AdoptedCombination(TestCase):
     def test_renamed_release_preserves_v2_29_behavior(self):
         baseline = resolve("v2.29")
+        v230 = resolve("v2.30")
         current = resolve()
-        self.assertEqual(current.version, "v2.30")
+        self.assertEqual(v230.version, "v2.30")
+        self.assertFalse(v230.derived)
+        self.assertEqual(v230.agent_settings, baseline.agent_settings)
+        self.assertEqual(v230.config, baseline.config)
+        self.assertEqual(current.version, "v2.31")
         self.assertFalse(current.derived)
-        self.assertEqual(current.agent_settings, baseline.agent_settings)
-        self.assertEqual(current.config, baseline.config)
+        self.assertTrue(current.agent_settings.disable_unused_indexes)
+        self.assertTrue(current.agent_settings.prune_unuseful_retrieval)
+        self.assertFalse(v230.agent_settings.disable_unused_indexes)
+        self.assertFalse(v230.agent_settings.prune_unuseful_retrieval)
         catalog = load_catalog()
         self.assertEqual(catalog.releases["v2.27"],
                          "871729b24c78056a8b99031ee2e3b4338b0d93f87608c11e8cb40197d51e7512")
