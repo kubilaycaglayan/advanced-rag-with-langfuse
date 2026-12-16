@@ -426,6 +426,13 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "When calling submit_answer, include those inline citations inside the answer string and list the "
             "same IDs in passage_ids. Never attach a citation to a claim its passage does not support."
         )
+    if getattr(settings, "prefill_turn1_fastpath", False):
+        prompt += (
+            "\n\nPrefilled passages marked [full] already contain their complete text, and initial scene passages "
+            "are already in consecutive reading order. Do NOT call read_passage on a [full] passage that already "
+            "explicitly answers the question — call submit_answer directly on Turn 1 with inline [xxxxxxxx] citations. "
+            "Only call read_passage or search tools if a needed detail is still missing or cut off."
+        )
     return prompt
 
 

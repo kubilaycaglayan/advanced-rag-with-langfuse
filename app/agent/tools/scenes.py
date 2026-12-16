@@ -70,7 +70,7 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
         full_indices = set(scored_indices[:2])
         passages_out = []
         for idx, row in enumerate(shown):
-            limit = 1200 if idx in full_indices else 400
+            limit = 1200 if idx in full_indices else 500
             entry = _scene_member(row, limit)
             raw_len = len((row.get("text") or "").replace("\n", " "))
             if raw_len <= limit:
