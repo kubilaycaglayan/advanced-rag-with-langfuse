@@ -6,15 +6,23 @@ from functools import lru_cache
 from sentence_transformers import CrossEncoder
 from sentence_transformers import SentenceTransformer
 from typing import Any
+import threading
+
+_MODEL_LOAD_LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=4)
-def embedder(name: str, revision: str | None = None) -> SentenceTransformer:
+def _embedder_unlocked(name: str, revision: str | None = None) -> SentenceTransformer:
     return SentenceTransformer(name, device="cpu", revision=revision)
 
 
+def embedder(name: str, revision: str | None = None) -> SentenceTransformer:
+    with _MODEL_LOAD_LOCK:
+        return _embedder_unlocked(name, revision)
+
+
 @lru_cache(maxsize=8)
-def reranker(name: str, revision: str | None = None, *, quantized: bool = False) -> Any:
+def _reranker_unlocked(name: str, revision: str | None = None, *, quantized: bool = False) -> Any:
     class CachedCrossEncoder:
         def __init__(self) -> None:
             self.model = CrossEncoder(name, device="cpu", revision=revision)
@@ -39,6 +47,11 @@ def reranker(name: str, revision: str | None = None, *, quantized: bool = False)
             return np.asarray(values)
 
     return CachedCrossEncoder()
+
+
+def reranker(name: str, revision: str | None = None, *, quantized: bool = False) -> Any:
+    with _MODEL_LOAD_LOCK:
+        return _reranker_unlocked(name, revision, quantized=quantized)
 
 
 def encode_query(text: str, model: str, revision: str | None = None) -> list[float]:
