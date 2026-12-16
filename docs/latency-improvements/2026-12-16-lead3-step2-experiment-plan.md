@@ -2,12 +2,15 @@
 
 Deliver a measured reduction in answer latency while protecting correctness on QA.csv. Each target question gets three independent comparisons against its fresh baseline. Run every baseline, candidate, retry, and combined experiment through the Langfuse dataset runner. Keep a running repository report keyed by Langfuse run and trace IDs.
 
-## 1. Establish the baseline first
+## 1. Start with the completed baseline
 
-1. Once v2.30 is committed, pin that commit. Create a clean baseline worktree there. Use separate branches/worktrees for index bypass, repeated retrieval, and retrievals classified as Not useful. Start each candidate from the same baseline commit. Record branch, commit, worktree, and effective pipeline identity before every run. Keep existing working changes intact.
-2. In Langfuse, open QA.csv, pin a dataset snapshot, and resolve the exact item IDs for the questions below. Match the input text and record the IDs in the log. Record the effective answer, transformation and embedding models, correctness evaluator, collection names, artifact versions or checksums, and evaluator settings. Use the same service endpoints and settings throughout. When using a linked worktree, ensure its Git metadata is readable inside the container at the paths its Git pointers reference, and that Compose resolves the same data, corpus, and environment as the main checkout.
-3. Run **all of QA.csv on unmodified v2.30** before inspecting individual traces. Save the Langfuse dataset run ID, execution ID, per-item trace IDs, report tables, and local result path from the runner. Confirm every expected item has a score, an uploaded trace and complete index telemetry. Resolve failures before taking measurements from the run. Use this run as the reference for answers, scoring and full dataset comparison.
-4. Before judging a one-question candidate, rerun that item on the baseline with the same one-item command. Full dataset items can have a different cache history. For later gates, run the same ordered item set on baseline and candidate with comparable process and backend cache conditions. Use a fresh one-off container for each run. Record cache outcomes and compare cold loads and warm accesses separately. If a result is near the threshold or affected by startup/backend noise, alternate baseline and candidate for two additional pairs, retain all results, and use median latency for the decision.
+Open the Q01 Langfuse trace linked below and review its model calls, retrieval events and tool payloads. The full QA.csv baseline is complete and validated. Use it to decide which observed retrieval behavior to address first. Record the proposed change and the evidence that motivates it before launching a matched one-question baseline or editing pipeline code.
+
+Q01 took 24.60 s with five model calls and 29 logical index accesses. Inspect the early search and read payloads against the later targeted search. Repeated IDs alone do not show that a read delivered the same text or cost another model turn.
+
+Use the repository's existing experiment setup. For each comparison, record the branch, commit and effective pipeline identity. Keep each candidate's changes independent so it can be compared directly with v2.30.
+
+Run matched baselines and candidates on the same item IDs, snapshot, models, evaluator and artifacts with comparable cache conditions. If a result is near the threshold or affected by startup or backend noise, alternate baseline and candidate for two additional pairs, retain all results, and use median latency for the decision. Confirm runs have scores, uploaded item traces, and complete index telemetry before using them in a comparison.
 
 ### Completed v2.30 QA.csv baseline
 
@@ -15,7 +18,7 @@ Deliver a measured reduction in answer latency while protecting correctness on Q
 - Variant `lead3-step2-baseline-full-01`, commit `b12cd1db7d813be55689fe266afd3700f0dde78d`, pipeline identity `pipeline-v2.30-d36309ce`, evaluator `answer_correctness_v2`, cache mode `bypass`.
 - Dataset snapshot `2026-12-09T20:35:17.048000+00:00`. All 36 questions scored, with zero evaluation or telemetry failures. The runner verified trace upload and index observations for each item.
 - Mean answer latency **16.41 s**, median **15.89 s**, range **3.04–38.07 s**. Mean correctness **0.9662**.
-- Results and index tables are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/results.json`. Effective configuration, source identity, and artifacts are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/manifest.json`. These Git-ignored files are in the primary checkout at `/home/ubuntu/dev/millenium`. From a linked worktree, read them there or use the primary checkout’s mounted data directory. For a handoff to a different host, transfer the execution directory or regenerate the baseline using the pinned command below.
+- Results and index tables are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/results.json`. Effective configuration, source identity, and artifacts are in `data/millennium/executions/e07587ae-0b36-45eb-8e80-d80705188cb5/manifest.json`. These local artifacts are under `/home/ubuntu/dev/millenium`.
 
 | Sample | Answer latency | Correctness | Langfuse trace ID |
 | --- | ---: | ---: | --- |
@@ -30,7 +33,7 @@ Use this dataset run for the full QA.csv comparison. Run matched one-item baseli
 
 ### Command template
 
-Run at the root of the selected checkout, with its Compose environment ready. Fill in the pinned snapshot and, for a candidate, the registered draft pipeline ID if it differs from v2.30. Pin the same correctness evaluator for every run. The runner's default comes from `app/evaluation/specs.py`; use its resolved CLI name explicitly.
+Use this command when a matched run is needed. Run from the repository root with the existing Compose environment. Fill in the pinned snapshot and, for a candidate, the registered draft pipeline ID if it differs from v2.30. Pin the same correctness evaluator for every run. The runner's default comes from `app/evaluation/specs.py`; use its resolved CLI name explicitly.
 
 ```bash
 set -euo pipefail
@@ -62,7 +65,7 @@ docker compose run --no-deps --rm -T \
     "${item_flags[@]}"
 ```
 
-Use a unique variant such as `lead3-step2-q01-repeat-r01` for each attempt. If settings overrides are needed, put the JSON in the mounted checkout and pass `--settings /workspace/<relative-path>`. Share the same settings across arms except for the candidate's specific change. Confirm the returned dataset run exists in Langfuse and open the individual traces. A local result alone does not complete the run.
+Use a unique variant such as `lead3-step2-q01-repeat-r01` for each attempt. If settings overrides are needed, put the JSON in the repository and pass `--settings /workspace/<relative-path>`. Share the same settings across arms except for the candidate's specific change. Confirm the returned dataset run exists in Langfuse and open the individual traces. A local result alone does not complete the run.
 
 ## 2. Work through these QA.csv questions in order
 
