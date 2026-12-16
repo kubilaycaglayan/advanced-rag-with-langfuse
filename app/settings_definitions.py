@@ -85,6 +85,7 @@ class AgentSettings:
     backend_dedup_fastpath: bool = setting(False, 'boolean', 'Skip redundant dispatch rehydration on cache bypass, resolve read_passage windows in a single O(1) cached passage/section table lookup, and cache scene_member_lookup without altering tool payloads (commit 4438d2d; default True in v2.32).', 'app/agent/latency.py')
     skip_wasted_coverage_rewrite: bool = setting(False, 'boolean', 'Skip redundant coverage-rewrite synthesis calls when the answer is already substantive (>=180 chars), well-cited (>=2 inline passage IDs), and not an abstention (commit e79ad86; default True in v2.32).', 'app/agent/latency.py')
     native_plain_text_answers: bool = setting(False, 'boolean', 'Remove submit_answer from tool schemas and accept direct plain-text cited replies and plain-text abstentions to eliminate double-writing answer text.', 'app/agent/latency.py')
+    fast_tier_model_routing: bool = setting(False, 'boolean', 'Use a tool-free fast local model (gemma4:26b) on Turn 1 for high-confidence single-fact prefilled questions, falling back cleanly to the primary agent model whenever evidence is incomplete.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

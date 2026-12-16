@@ -238,8 +238,108 @@ def should_skip_abstention_synthesis(
     return False
 
 
+_FAST_TIER_COMPLEX_RE = re.compile(
+    r"\b(?:why|importance|significance|summar(?:y|ize)|list|all|every|compare|comparison|"
+    r"sequence|describe|explain|what happened|how did|how does|how was|killed|murder\w*|"
+    r"died?|death|relationship|related|between|affair|complex|help(?:ed)?|first met|first know)\b",
+    re.I,
+)
+
+_FAST_TIER_SYSTEM = (
+    "You answer questions strictly from the retrieved passages provided — never from memory or outside knowledge.\n"
+    "Rules:\n"
+    "- If the passages explicitly and completely state the answer to every part of the question, write a concise, "
+    "complete answer (1-2 short sentences or a short paragraph) citing every factual sentence with the exact "
+    "8-character passage ID in square brackets like [a1b2c3d4].\n"
+    "- Never guess pronouns, names, dates, or roles not explicitly stated in the passages.\n"
+    "- If ANY needed detail is missing, cut off, uncertain, or not explicitly stated in the passages, reply with "
+    "ONLY the single word: SEARCH"
+)
+
+
+def maybe_fast_tier_turn1(state: ExecutionState, runtime: AgentRuntime) -> bool:
+    """Try a tool-free fast local model (gemma4:26b) on Turn 1 for high-confidence single-fact prefilled questions.
+
+    Falls back silently to the primary agent model whenever evidence is incomplete or an error occurs.
+    """
+    if not getattr(state.settings, "fast_tier_model_routing", False):
+        return False
+    if state.turns != 1 or state.settings.provider != "ollama" or not state.evidence:
+        return False
+    if state.premise_evidence or state.speech_hint:
+        return False
+    if state.initial_scene_score is None or state.initial_scene_score < 1.5:
+        return False
+    q = " ".join(str(state.question or "").split()).strip()
+    if not q or len(q.split()) > 25 or q.count("?") > 1 or _FAST_TIER_COMPLEX_RE.search(q):
+        return False
+    from app.agent.submission import _looks_like_abstention
+    from app.agent.tools.coverage import _coverage_gap
+    from app.models.agent import _ollama_chat, _record_agent_usage
+    from app.observability import observation, update as update_observation
+    import time
+
+    fast_settings = state.settings.with_model("gemma4:26b")
+    fast_settings = type(fast_settings)(**{
+        **fast_settings.__dict__,
+        "context_length": min(fast_settings.context_length, 8192),
+        "num_predict": 240,
+        "think": False,
+    })
+    fast_messages = [{"role": "system", "content": _FAST_TIER_SYSTEM}, *state.messages[1:]]
+    started = time.perf_counter()
+    try:
+        with observation("fast-tier turn 1", as_type="generation", model="gemma4:26b",
+                         input={"question": q, "initial_scene_score": state.initial_scene_score}) as obs:
+            reply = _ollama_chat(fast_messages, None, fast_settings, compact=False, num_predict=240)
+            # Record under the actual fast-tier model so telemetry stays exact.
+            orig_settings = state.settings
+            state.settings = fast_settings
+            try:
+                _record_agent_usage(state, reply, "tool selection and answer")
+            finally:
+                state.settings = orig_settings
+            content = ((reply.get("message") or {}).get("content") or "").strip()
+            update_observation(obs, output={"content": content[:500]})
+    except Exception:
+        return False
+
+    if not content or re.search(r"\bSEARCH\b", content) or _looks_like_abstention(content):
+        return False
+    ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
+           if short.casefold() in state.evidence]
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return False
+    if _coverage_gap(state, content):
+        return False
+
+    runtime.emit({"type": "turn", "turn": state.turns, "seconds": round(time.perf_counter() - started, 2),
+                  "content": content[:1000], "tool_calls": []})
+    state.pending_reply = reply
+    state.pending_content = content
+    state.pending_calls = []
+    state.next_tool_index = 0
+    state.verification_supported = None
+    state.verification_reason = ""
+    setattr(state, "_fast_tier_accepted", True)
+    state.route = "review"
+    return True
+
+
 def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime) -> bool:
-    """Handle no-tool plain-text replies when native_plain_text_answers is enabled (outside released fingerprint)."""
+    """Handle no-tool plain-text replies when native_plain_text_answers or fast_tier_model_routing accepts them."""
+    if getattr(state, "_fast_tier_accepted", False):
+        setattr(state, "_fast_tier_accepted", False)
+        content = state.pending_content
+        ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
+               if short.casefold() in state.evidence]
+        state.candidate_answer = content
+        state.candidate_passage_ids = list(dict.fromkeys(ids))
+        state.candidate_stopped = "fast_tier"
+        state.candidate_raw_answer = None
+        state.route = "final"
+        return True
     if not getattr(state.settings, "native_plain_text_answers", False):
         return False
     from app.agent.protocol import _clip

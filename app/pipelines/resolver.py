@@ -103,7 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "conditional_scene_search", "agent_disable_provider_prompt_cache",
                     "final_turn_warning", "budget_handoff_mode", "verification_mode",
                     "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "entity_index"})
+                    "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "fast_tier_model_routing", "entity_index"})
     if (agent_provider if agent_provider is not None else block["agent"]["provider"]) == "openai":
         allowed.add("agent_reasoning_effort")
     unknown = set(overrides) - allowed
@@ -125,7 +125,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "conditional_scene_search", "agent_disable_provider_prompt_cache",
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
-                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers"}
+                           "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "fast_tier_model_routing"}
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -240,6 +240,10 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         validate_agent_value("native_plain_text_answers", overrides["native_plain_text_answers"])
         agent_settings = AgentSettings(**{**agent_settings.__dict__,
                                           "native_plain_text_answers": overrides["native_plain_text_answers"]})
+    if "fast_tier_model_routing" in overrides:
+        validate_agent_value("fast_tier_model_routing", overrides["fast_tier_model_routing"])
+        agent_settings = AgentSettings(**{**agent_settings.__dict__,
+                                          "fast_tier_model_routing": overrides["fast_tier_model_routing"]})
     if compact_tool_schemas is not None:
         validate_agent_value("compact_tool_schemas", compact_tool_schemas)
         agent_settings = AgentSettings(**{**agent_settings.__dict__,

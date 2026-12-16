@@ -27,6 +27,7 @@ from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
 from app.agent.latency import maybe_append_index_prefill
+from app.agent.latency import maybe_fast_tier_turn1
 from app.agent.latency import maybe_review_native_plain_text
 from app.agent.latency import prefetch_parallel_tools
 from app.agent.latency import system_prompt_for
@@ -142,6 +143,8 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
 
 def select_model_turn(state: ExecutionState, runtime: AgentRuntime) -> None:
     """Run one model-selection turn and expose the pending reply."""
+    if maybe_fast_tier_turn1(state, runtime):
+        return
     messages = state.messages
     settings = state.settings
     turn = state.turns
