@@ -27,6 +27,7 @@ from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
 from app.agent.latency import maybe_append_index_prefill
+from app.agent.latency import maybe_review_native_plain_text
 from app.agent.latency import prefetch_parallel_tools
 from app.agent.latency import system_prompt_for
 from app.agent.latency import tool_clip_limit_for
@@ -171,6 +172,8 @@ def select_model_turn(state: ExecutionState, runtime: AgentRuntime) -> None:
 
 def review_answer_text(state: ExecutionState, runtime: AgentRuntime) -> None:
     """Apply the existing no-tool review and feedback order."""
+    if maybe_review_native_plain_text(state, runtime):
+        return
     messages = state.messages
     content = state.pending_content
     turn = state.turns

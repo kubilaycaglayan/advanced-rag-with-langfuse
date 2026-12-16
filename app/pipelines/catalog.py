@@ -32,6 +32,7 @@ AGENT_OPTIONAL_KEYS = {
     "disable_unused_indexes", "prune_unuseful_retrieval",
     "prefill_turn1_fastpath", "parallel_retrieval_fastpath",
     "backend_dedup_fastpath", "skip_wasted_coverage_rewrite",
+    "native_plain_text_answers",
 }
 
 

@@ -24,6 +24,22 @@ _PRESERVE_CACHE_BUDGET_PROMPT = (
     "If the evidence does not answer the question, say so."
 )
 
+_FINAL_TURN_WARNING_NATIVE = (
+    "Final turn: this is your last step. Do not run more searches. "
+    "Reply directly in plain text. "
+    "Write a concise, complete answer (1-2 short paragraphs covering every part of the question, key people, and full "
+    "sequence of events) from the evidence already gathered, citing supporting 8-character passage IDs in square brackets "
+    "[xxxxxxxx]. If the passages do not contain the answer at all, say only that the source texts do not contain this "
+    "information without citing unrelated passage IDs."
+)
+
+_PRESERVE_CACHE_BUDGET_PROMPT_NATIVE = (
+    "You have reached the step limit. Reply in plain text ONLY — do NOT call any tool. "
+    "Answer concisely (1-2 short paragraphs) while covering every part of the question, key people, and full sequence "
+    "of events from the evidence in the conversation, citing 8-character passage IDs in square brackets [xxxxxxxx]. "
+    "If the evidence does not answer the question, say so."
+)
+
 _TOOL_SCHEMA_TOKEN_ESTIMATE = 2200
 
 
@@ -33,9 +49,12 @@ def maybe_append_final_turn_warning(state: ExecutionState) -> None:
         return
     if state.settings.max_turns <= 1 or state.turns != state.settings.max_turns:
         return
-    if state.messages and state.messages[-1].get("content") == _FINAL_TURN_WARNING:
+    warning = (_FINAL_TURN_WARNING_NATIVE
+               if getattr(state.settings, "native_plain_text_answers", False)
+               else _FINAL_TURN_WARNING)
+    if state.messages and state.messages[-1].get("content") == warning:
         return
-    state.messages.append({"role": "user", "content": _FINAL_TURN_WARNING})
+    state.messages.append({"role": "user", "content": warning})
 
 
 def is_final_turn_submission_bypass(state: AgentState) -> bool:
@@ -138,7 +157,10 @@ def draft_budget_answer_with_mode(
     # mode == "preserve_cache": keep exact tool_specs and append-only messages so Ollama
     # reuses the KV cache from the last turn instead of re-prefilling from token 0.
     final_messages = [dict(message) for message in state.messages]
-    final_messages.append({"role": "user", "content": _PRESERVE_CACHE_BUDGET_PROMPT})
+    budget_prompt = (_PRESERVE_CACHE_BUDGET_PROMPT_NATIVE
+                     if getattr(state.settings, "native_plain_text_answers", False)
+                     else _PRESERVE_CACHE_BUDGET_PROMPT)
+    final_messages.append({"role": "user", "content": budget_prompt})
     reply = _tracked_agent_chat(
         state, final_messages, runtime.tool_specs or None, "forced answer",
         compact=False, num_predict=min(state.settings.num_predict, 550),
@@ -190,8 +212,10 @@ def should_skip_abstention_synthesis(
     from app.agent.submission import _looks_like_abstention
     from app.evaluation.judges import is_explicit_abstention
 
+    native = getattr(state.settings, "native_plain_text_answers", False)
+    valid_stops = {"submit", "content"} if native else {"submit"}
     if (getattr(state.settings, "skip_prefilled_abstention_synthesis", False)
-            and stopped == "submit" and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
+            and stopped in valid_stops and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
             and (
                 {"initial scene probe", "index prefill"}.issubset({
                     row.get("tool") for row in state.trace
@@ -203,7 +227,7 @@ def should_skip_abstention_synthesis(
         state.trace.append({"tool": "prefilled abstention synthesis skipped", "arguments": {},
                             "seconds": 0.0, "error": None, "result_ids": []})
         return True
-    if stopped == "submit" and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
+    if stopped in valid_stops and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
         # Do not skip if a collected passage literally contains the question's distinctive terms
         # (e.g., "Armageddon" appearing past snippet_chars in a matched passage).
         if _evidence_matches_question_terms(state):
@@ -212,6 +236,96 @@ def should_skip_abstention_synthesis(
     if len(ids) >= 2 and cited and len((answer or "").strip()) >= 200 and not is_explicit_abstention(answer):
         return True
     return False
+
+
+def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime) -> bool:
+    """Handle no-tool plain-text replies when native_plain_text_answers is enabled (outside released fingerprint)."""
+    if not getattr(state.settings, "native_plain_text_answers", False):
+        return False
+    from app.agent.protocol import _clip
+    from app.agent.submission import _answer_key, _looks_like_abstention, _verify_submission
+    from app.agent.tools.coverage import _coverage_gap
+    from app.agent.tools.submission import minimum_tool_calls
+    from app.index_observability import attribution as index_attribution
+    from app.observability import observation, update as update_observation
+    from app.settings_definitions import runtime_limits
+
+    messages = state.messages
+    content = state.pending_content
+    turn = state.turns
+    state.route = "decide"
+    ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
+           if short.casefold() in state.evidence]
+    ids = list(dict.fromkeys(ids))
+    if _answer_key(content) in state.rejected_answers:
+        with observation("rejected answer", input={"answer": content}, metadata={"path": "text"}) as rejected:
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "user", "content": "That central answer was already rejected. Resolve the contradiction or give a different, supported answer."})
+            update_observation(rejected, level="WARNING", output={"reason": "previously rejected"})
+        return True
+    minimum = minimum_tool_calls(state, for_submission=True)
+    # Count the plain-text submission turn equivalently to submit_answer (+1) so Turn-1 prefilled answers pass.
+    if state.tool_calls + 1 < minimum and state.nudges < runtime_limits().nudge_limit:
+        state.nudges += 1
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": (
+            f"You have made {state.tool_calls} tool calls; investigate more before answering (at least "
+            f"{minimum}). Check each part of the question and search for the part the "
+            "passages do not yet state.")})
+        with observation("minimum tool nudge", input={"turn": turn}):
+            runtime.emit({"type": "nudge", "turn": turn})
+        return True
+    if state.evidence:
+        with index_attribution(stage="coverage_check"), observation("coverage check", input=content):
+            gap = _coverage_gap(state, content)
+        if gap:
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "tool", "content": _clip(gap)})
+            runtime.emit({"type": "coverage", "covered": gap.get("covered_stages"),
+                          "people": gap.get("people_involved")})
+            return True
+    if ids:
+        focus = list(dict.fromkeys([*state.premise_evidence, *state.focus]))
+        focus = [short for short in focus if short not in ids][:6]
+        with index_attribution(stage="submission_verification"), observation("submission verification", input={"answer": content, "ids": ids}) as verification_obs:
+            supported, reason = _verify_submission(state, content, ids, focus)
+            update_observation(verification_obs, output={"supported": supported, "reason": reason},
+                               level="DEFAULT" if supported else "WARNING")
+        state.verification_supported, state.verification_reason = supported, reason
+        runtime.emit({"type": "verify", "supported": supported, "reason": reason})
+        if not supported:
+            state.rejected_answers.add(_answer_key(content))
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "tool", "content": _clip({
+                "error": "the answer is not supported by the cited passages", "reason": reason,
+                "note": "search again: find a passage that names the person and states the answer, then reply with citations"})})
+            return True
+    if not ids and state.evidence and _looks_like_abstention(content):
+        state.candidate_answer = content
+        state.candidate_passage_ids = []
+        state.candidate_stopped = "content"
+        state.candidate_raw_answer = None
+        state.route = "final"
+        return True
+    if not ids and state.nudges < runtime_limits().nudge_limit:
+        state.nudges += 1
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": (
+            "You did not call a tool or cite passage IDs. If you have enough evidence, reply in plain text "
+            "citing supporting 8-character passage IDs in square brackets [xxxxxxxx]; otherwise continue searching.")})
+        with observation("no tool nudge", input={"turn": turn}):
+            runtime.emit({"type": "nudge", "turn": turn})
+        return True
+    if not ids:
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": "Reply with a supported answer citing 8-character passage IDs [xxxxxxxx], or say the evidence is insufficient."})
+        return True
+    state.candidate_answer = content
+    state.candidate_passage_ids = ids
+    state.candidate_stopped = "content"
+    state.candidate_raw_answer = None
+    state.route = "final"
+    return True
 
 
 def query_centered_passage(row: dict[str, Any], chars: int, query: str) -> dict[str, Any]:
@@ -505,10 +619,15 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         return
 
     prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
+    answer_action = (
+        "you may reply directly in plain text with inline [xxxxxxxx] passage citations"
+        if getattr(state.settings, "native_plain_text_answers", False)
+        else "you may call submit_answer directly"
+    )
     lines = [
         f"Initial index retrieval ({prefill_sources}) before Turn 1. "
         "If these passages already completely and unambiguously answer every part of the question, "
-        "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
+        f"{answer_action}; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
     ]
     for row in added_rows[:5]:
@@ -560,6 +679,36 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
         prompt = prompt.replace(
             "- A passage must explicitly state the answer, not merely mention the topic; use read_passage on a promising snippet when surrounding context (who is present, what happened just before/after) is needed before answering.",
             "- A passage must explicitly state the answer, not merely mention the topic. If prefilled passages already explicitly state the complete answer to every part of the question, call submit_answer immediately on Turn 1 without calling read_passage or extra searches; only call read_passage when needed text is cut off or surrounding context is missing.",
+        )
+    if getattr(settings, "native_plain_text_answers", False):
+        prompt = (
+            prompt
+            .replace(
+                "call submit_answer as soon as retrieved passages clearly answer every part of the question.",
+                "reply directly in plain text (without calling another tool) as soon as retrieved passages clearly answer every part of the question.",
+            )
+            .replace(
+                "call submit_answer immediately on Turn 1 without calling read_passage or extra searches",
+                "reply directly in plain text with inline [xxxxxxxx] citations on Turn 1 without calling read_passage or extra searches",
+            )
+            .replace(
+                "in the passages you cite in passage_ids — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, include that neighbour's 8-char ID in passage_ids too",
+                "in the passages you cite inline — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, cite that neighbour's 8-char ID inline too",
+            )
+            .replace(
+                "citing each factual sentence with exact 8-char passage IDs in square brackets like [a1b2c3d4], and list all cited IDs in passage_ids.",
+                "citing each factual sentence with exact 8-char passage IDs in square brackets like [a1b2c3d4].",
+            )
+            .replace(
+                "call submit_answer saying ONLY that the books do not contain this information (do not answer from outside knowledge), with no passage_ids.",
+                "reply directly in plain text saying ONLY that the source texts do not contain this information (do not answer from outside knowledge), without citing unrelated passage IDs.",
+            )
+            .replace(
+                "Supplying passage_ids alone does not cite a sentence. "
+                "When calling submit_answer, include those inline citations inside the answer string and list the "
+                "same IDs in passage_ids. ",
+                "Reply directly in plain text when ready to answer (do not wrap your answer in a tool call). ",
+            )
         )
     return prompt
 
@@ -653,10 +802,11 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
             spec("find_connections", "Entity-card facts and edges linking two people.",
                  {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
         ])
-    specs.append(
-        spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
-             {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
-    )
+    if not getattr(state.settings, "native_plain_text_answers", False):
+        specs.append(
+            spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
+                 {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
+        )
     return specs
 
 
