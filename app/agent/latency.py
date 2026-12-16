@@ -377,11 +377,61 @@ _FAST_TIER_SYSTEM = (
 )
 
 
+_COMMON_CAP_WORDS = frozenset({
+    "Who", "What", "When", "Where", "Why", "How", "Which", "Does", "Did", "According",
+    "For", "The", "Are", "Was", "Were", "Has", "Have", "Had", "Can", "Could", "Would",
+    "Should", "After", "Before", "During", "Under", "About", "From", "Into", "Over",
+    "With", "List", "Give", "Explain", "Describe", "Name", "Tell", "Find",
+})
+_CORPUS_CAP_VOCAB: dict[str, dict[str, int]] = {}
+_BROAD_OVERVIEW_RE = re.compile(r"\b(?:summar(?:y|ize)|sumary|overview|top\s+\d+|most important)\b", re.I)
+
+
+def maybe_recover_misspelled_names(state: AgentState) -> tuple[str, list[dict[str, str]]]:
+    """Zero-overhead misspelled proper-noun recovery when disable_unused_indexes is enabled.
+
+    Checks capitalized tokens against an in-memory corpus token frequency map; only invokes
+    inspect_question_names when a capitalized proper noun is missing/rare (<3 mentions) in the corpus.
+    """
+    tokens = [tok for tok in dict.fromkeys(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", state.question))
+              if tok not in _COMMON_CAP_WORDS]
+    if not tokens:
+        return state.question, []
+    vocab = _CORPUS_CAP_VOCAB.get(state.collection)
+    if vocab is None:
+        from collections import Counter
+        from app.retrieval.passages import passage_index
+        counts: Counter[str] = Counter()
+        for row in passage_index(state.collection)[1]:
+            counts.update(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", row.get("text") or ""))
+        vocab = dict(counts)
+        _CORPUS_CAP_VOCAB[state.collection] = vocab
+    if all(vocab.get(tok, 0) >= 3 for tok in tokens):
+        return state.question, []
+    from app.agent.prechecks import inspect_question_names
+    normalized, evidence = inspect_question_names(state.question, state.collection)
+    return normalized, [{"from": row["from"], "to": row["to"]} for row in evidence]
+
+
 def maybe_fast_tier_turn1(state: ExecutionState, runtime: AgentRuntime) -> bool:
-    """Try a tool-free fast local model (gemma4:26b) on Turn 1 for high-confidence single-fact prefilled questions.
+    """Handle direct false-premise resolution (turn5_tail_fixes) and fast-tier Turn-1 routing (gemma4:26b).
 
     Falls back silently to the primary agent model whenever evidence is incomplete or an error occurs.
     """
+    if getattr(state.settings, "turn5_tail_fixes", False) and state.turns == 1 and state.premise_evidence:
+        from app.agent.submission import _direct_premise_resolution
+        resolved = _direct_premise_resolution(state)
+        if resolved is not None:
+            answer, _ids = resolved
+            state.pending_reply = None
+            state.pending_content = answer
+            state.pending_calls = []
+            state.next_tool_index = 0
+            state.verification_supported = None
+            state.verification_reason = ""
+            setattr(state, "_fast_tier_accepted", "premise")
+            state.route = "review"
+            return True
     if not getattr(state.settings, "fast_tier_model_routing", False):
         return False
     if state.turns != 1 or state.settings.provider != "ollama" or not state.evidence:
@@ -449,14 +499,15 @@ def maybe_fast_tier_turn1(state: ExecutionState, runtime: AgentRuntime) -> bool:
 
 def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime) -> bool:
     """Handle no-tool plain-text replies when native_plain_text_answers or fast_tier_model_routing accepts them."""
-    if getattr(state, "_fast_tier_accepted", False):
+    accepted_tag = getattr(state, "_fast_tier_accepted", False)
+    if accepted_tag:
         setattr(state, "_fast_tier_accepted", False)
         content = state.pending_content
         ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
                if short.casefold() in state.evidence]
         state.candidate_answer = content
         state.candidate_passage_ids = list(dict.fromkeys(ids))
-        state.candidate_stopped = "fast_tier"
+        state.candidate_stopped = accepted_tag if isinstance(accepted_tag, str) else "fast_tier"
         state.candidate_raw_answer = None
         state.route = "final"
         return True
@@ -855,6 +906,19 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
         lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
+    if getattr(state.settings, "turn5_tail_fixes", False) and _BROAD_OVERVIEW_RE.search(state.question):
+        try:
+            from app.agent.tools.search import _scene_points
+            ranked_scenes, scene_err = _scene_points(state, state.question, 5)
+            if not scene_err and ranked_scenes:
+                overview_lines = ["Broad scene overview (use read_scene or cite member passages as needed):"]
+                for pt, _sc in ranked_scenes:
+                    members = [str(m)[:8] for m in (pt.payload.get("members") or [])[:4]]
+                    summ = str(pt.payload.get("summary") or "").strip()[:260]
+                    overview_lines.append(f"- scene[{str(pt.id)[:8]}] (passages {','.join(members)}): {summ}")
+                lines.append("\n".join(overview_lines))
+        except Exception:
+            pass
 
     state.messages.append({"role": "user", "content": "\n\n".join(lines)})
     state.trace.append({

@@ -67,9 +67,8 @@ def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, An
     parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
     fast_rerank = getattr(state.settings, "fast_retrieval_rerank", False)
     vec = _encode_query_for_state(state, query) if parallel else None
-    cand_limit = max(12, k * 3) if fast_rerank else None
     _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec,
-                                quantized=parallel or fast_rerank, candidate_limit=cand_limit)
+                                quantized=parallel or fast_rerank)
     return [{key: value for key, value in row.items() if key != "cosine_similarity"} for row in hits]
 
 
@@ -89,10 +88,8 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
         return [], "the scene index is not built for this collection"
     parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
     vector = _encode_query_for_state(state, query)
-    scene_limit = (min(state.settings.scene_candidate_count, max(12, k * 4))
-                   if fast_rerank else max(state.settings.scene_candidate_count, k * 4))
     points = query_points_cached(qdrant, name, vector,
-                                  scene_limit, query, index_kind="scene")
+                                  max(state.settings.scene_candidate_count, k * 4), query, index_kind="scene")
     if not points:
         return [], ""
     scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel or fast_rerank).predict(

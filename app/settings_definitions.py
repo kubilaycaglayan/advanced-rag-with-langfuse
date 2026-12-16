@@ -87,7 +87,8 @@ class AgentSettings:
     native_plain_text_answers: bool = setting(False, 'boolean', 'Remove submit_answer from tool schemas and accept direct plain-text cited replies and plain-text abstentions to eliminate double-writing answer text.', 'app/agent/latency.py')
     fast_tier_model_routing: bool = setting(False, 'boolean', 'Use a tool-free fast local model (gemma4:26b) on Turn 1 for high-confidence single-fact prefilled questions, falling back cleanly to the primary agent model whenever evidence is incomplete.', 'app/agent/latency.py')
     compact_tool_outputs: bool = setting(False, 'boolean', 'Format search, scene, and read_passage tool outputs as compact flat text lines and stub already-shown passage snippets and scene summaries to cut per-turn prompt-eval tokens.', 'app/agent/latency.py')
-    fast_retrieval_rerank: bool = setting(False, 'boolean', 'Cap dense and scene cross-encoder rerank candidate pools adaptively (12-15 instead of 30), cache positive Qdrant collection existence checks, and use quantized INT8 reranking in synthesis and moment paths.', 'app/agent/latency.py')
+    fast_retrieval_rerank: bool = setting(False, 'boolean', 'Cache positive Qdrant collection existence checks and use quantized INT8 reranking in synthesis and moment paths without reducing candidate recall.', 'app/agent/latency.py')
+    turn5_tail_fixes: bool = setting(False, 'boolean', 'Enable direct false-premise resolution on Turn 1 when premise_evidence confirms the subject is alive, zero-hit misspelled-name recovery when disable_unused_indexes is active, and concise scene-overview prefill for broad summary/list queries.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)
