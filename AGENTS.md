@@ -41,3 +41,5 @@ Do not obfuscate the file paths by expressing them as clickable items. Right win
 
 Do not use corpus-specific words/terms/names in pipeline prompts.
 Use generalizable, corpus-agnostic wording.
+
+When working on optimizations(Performance, Speed, RAM, and other resources) check @EXPERIMENTING.md
