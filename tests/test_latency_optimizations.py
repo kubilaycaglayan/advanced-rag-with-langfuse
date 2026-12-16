@@ -420,5 +420,47 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             self.assertEqual(out["scene_context"][0]["scene_id"], "889467df")
 
 
+    def test_v2_31_combined_final_flags_resolve_and_preserve_release_fingerprint(self):
+        base = resolve("v2.31")
+        derived = resolve("v2.31", {
+            "prefill_turn1_fastpath": True,
+            "parallel_retrieval_fastpath": True,
+            "backend_dedup_fastpath": True,
+            "skip_wasted_coverage_rewrite": True,
+        })
+        self.assertFalse(base.derived)
+        self.assertTrue(derived.derived)
+        self.assertEqual(base.fingerprint, derived.fingerprint)
+        self.assertTrue(derived.agent_settings.prefill_turn1_fastpath)
+        self.assertTrue(derived.agent_settings.parallel_retrieval_fastpath)
+        self.assertTrue(derived.agent_settings.backend_dedup_fastpath)
+        self.assertTrue(derived.agent_settings.skip_wasted_coverage_rewrite)
+
+
+    def test_prefill_turn1_fastpath_allows_turn1_submit_on_non_straightforward_question(self):
+        from app.agent.tools.submission import minimum_tool_calls
+        from types import SimpleNamespace
+        st = SimpleNamespace(
+            question="Harriet flees to what country?",
+            settings=AgentSettings(min_tool_calls=2, straightforward_min_tool_calls=1, prefill_turn1_fastpath=True),
+            turns=1,
+            speech_hint=None,
+            evidence={"aaaaaaaa": A},
+        )
+        self.assertEqual(minimum_tool_calls(st, for_submission=True), 1)
+        st_off = SimpleNamespace(**{**st.__dict__, "settings": AgentSettings(min_tool_calls=2, straightforward_min_tool_calls=1)})
+        self.assertEqual(minimum_tool_calls(st_off, for_submission=True), 2)
+
+
+    def test_skip_wasted_coverage_rewrite_skips_well_cited_substantive_answer(self):
+        from app.agent.latency import should_skip_coverage_rewrite
+        from types import SimpleNamespace
+        answer = "A" * 200 + " [aaaaaaaa] [bbbbbbbb]."
+        st = SimpleNamespace(settings=AgentSettings(skip_wasted_coverage_rewrite=True))
+        self.assertTrue(should_skip_coverage_rewrite(st, answer, ["aaaaaaaa", "bbbbbbbb"], {"outcome"}))
+        st_off = SimpleNamespace(settings=AgentSettings(skip_redundant_synthesis=True))
+        self.assertFalse(should_skip_coverage_rewrite(st_off, answer, ["aaaaaaaa", "bbbbbbbb"], {"outcome"}))
+
+
 if __name__ == "__main__":
     unittest.main()
