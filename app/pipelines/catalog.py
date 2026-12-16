@@ -31,6 +31,7 @@ AGENT_OPTIONAL_KEYS = {
     "first_pass_citations", "skip_prefilled_abstention_synthesis",
     "disable_unused_indexes", "deduplicate_retrievals", "prune_unuseful_retrieval",
     "prefill_turn1_fastpath", "evidence_saturation_stop", "concise_decode_budget",
+    "parallel_retrieval_fastpath",
 }
 
 

@@ -27,6 +27,7 @@ from app.agent.submission import _verify_submission
 from app.agent.latency import draft_budget_answer_with_mode
 from app.agent.latency import maybe_append_final_turn_warning
 from app.agent.latency import maybe_append_index_prefill
+from app.agent.latency import prefetch_parallel_tools
 from app.agent.latency import system_prompt_for
 from app.agent.latency import tool_clip_limit_for
 from app.agent.tools.coverage import _coverage_gap
@@ -255,6 +256,7 @@ def process_reply_tools(state: ExecutionState, runtime: AgentRuntime) -> None:
                      "tool_calls": [{"id": call.get("id"), "function": {"name": call.get("function", {}).get("name"),
                                                                        "arguments": call.get("function", {}).get("arguments", {})}}
                                     for call in calls]})
+    prefetch_parallel_tools(state, calls[state.next_tool_index:])
     for call in calls[state.next_tool_index:]:
         state.next_tool_index += 1
         function = call.get("function") or {}

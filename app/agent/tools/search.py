@@ -19,16 +19,18 @@ import time
 
 
 def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
-                      k: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+                      k: int, *, vector: list[float] | None = None,
+                      quantized: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return dense candidates in Qdrant order and the top cross-encoder hits."""
-    vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
+    if vector is None:
+        vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
     points = query_points_cached(qdrant_client(), collection, vector, max(30, k * 5), query)
     candidates = [dict(point.payload or {}) | {
         "id": str(point.id), "cosine_similarity": point.score,
     } for point in points]
     if not candidates:
         return [], []
-    scores = reranker(config.reranker_model.name, config.reranker_model.revision).predict(
+    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=quantized).predict(
         [(query, row["text"]) for row in candidates], show_progress_bar=False)
     for row, score in zip(candidates, scores):
         row["score"] = float(score)
@@ -36,8 +38,21 @@ def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: st
     return candidates, hits
 
 
+def _encode_query_for_state(state: "AgentState", query: str) -> list[float]:
+    if getattr(state.settings, "parallel_retrieval_fastpath", False):
+        cached = state.query_vector_cache.get(query)
+        if cached is not None:
+            return cached
+        vec = encode_query(query, state.config.embedding_model.name, state.config.embedding_model.revision)
+        state.query_vector_cache[query] = vec
+        return vec
+    return encode_query(query, state.config.embedding_model.name, state.config.embedding_model.revision)
+
+
 def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, Any]]:
-    _, hits = semantic_rankings(state.config, state.collection, query, k)
+    parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    vec = _encode_query_for_state(state, query) if parallel else None
+    _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec, quantized=parallel)
     return [{key: value for key, value in row.items() if key != "cosine_similarity"} for row in hits]
 
 
@@ -54,12 +69,13 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
                       error="the scene index is not built for this collection",
                       started=availability_started, ended=ended)
         return [], "the scene index is not built for this collection"
-    vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
+    parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    vector = _encode_query_for_state(state, query)
     points = query_points_cached(qdrant, name, vector,
                                   max(state.settings.scene_candidate_count, k * 4), query, index_kind="scene")
     if not points:
         return [], ""
-    scores = reranker(config.reranker_model.name, config.reranker_model.revision).predict(
+    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel).predict(
         [(query, point.payload["summary"]) for point in points], show_progress_bar=False)
     ranked = sorted(zip(points, (float(score) for score in scores)), key=lambda pair: pair[1], reverse=True)
     return ranked[:k], ""
@@ -96,7 +112,13 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     cache_key = ("semantic_search", " ".join(query.casefold().split()), k)
     if dedup and cache_key in state.search_cache:
         return {**state.search_cache[cache_key], "deduplicated": True}
-    rows = _semantic_rows(state, query, k)
+    prefetch_key = ("semantic_search", query, k)
+    if getattr(state.settings, "parallel_retrieval_fastpath", False) and prefetch_key in state.tool_prefetch_cache:
+        from app.agent.latency import merge_index_context
+        rows, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+        merge_index_context(child_ctx)
+    else:
+        rows = _semantic_rows(state, query, k)
     if not rows:
         return {"query": query, "hits": []}
     state.remember(rows, query=query)

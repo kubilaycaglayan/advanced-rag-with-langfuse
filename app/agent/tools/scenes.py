@@ -92,6 +92,9 @@ def _tool_scene_search(state: AgentState, args: dict[str, Any]) -> dict[str, Any
 
 def _initial_scene_probe(state: AgentState) -> tuple[dict[str, Any] | None, str]:
     """Offer the best scene's source passages before the agent chooses any tools."""
+    if getattr(state.settings, "parallel_retrieval_fastpath", False):
+        from app.agent.latency import start_prefill_prefetch
+        start_prefill_prefetch(state)
     ranked, error = _scene_points(state, state.question, 1)
     if error or not ranked:
         return None, error or "no scene candidate returned"

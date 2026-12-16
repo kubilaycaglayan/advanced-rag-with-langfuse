@@ -292,6 +292,155 @@ def fallback_read_scene_as_passage(state: AgentState, wanted: str) -> dict[str, 
     }
 
 
+_RETRIEVAL_POOL: Any = None
+
+
+def _retrieval_pool() -> Any:
+    global _RETRIEVAL_POOL
+    if _RETRIEVAL_POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _RETRIEVAL_POOL = ThreadPoolExecutor(max_workers=4)
+    return _RETRIEVAL_POOL
+
+
+def merge_index_context(child: Any) -> None:
+    """Merge an isolated worker AccessContext into the current question AccessContext in deterministic order."""
+    from app.index_observability import current as current_index_context
+    parent = current_index_context()
+    if parent is None or child is None:
+        return
+    id_map: dict[str, str] = {}
+    for event in child.events:
+        old_id = event.get("access_id")
+        new_id = f"{next(parent.sequence):06d}"
+        if old_id:
+            id_map[old_id] = new_id
+        merged = dict(event)
+        merged["question_id"] = parent.question_id
+        merged["run_id"] = parent.run_id
+        merged["trace_id"] = parent.trace_id
+        merged["access_id"] = new_id
+        old_parent = event.get("parent_access_id")
+        merged["parent_access_id"] = id_map.get(old_parent, parent.parent_access_id) if old_parent else parent.parent_access_id
+        merged["stage"] = parent.stage
+        merged["model_turn"] = parent.model_turn
+        merged["tool_name"] = parent.tool_name
+        merged["tool_ordinal"] = parent.tool_ordinal
+        merged["tool_observation_id"] = parent.tool_observation_id
+        pids = list(merged.get("returned_passage_ids") or [])
+        merged["first_seen_by_question"] = {pid: pid not in parent.seen_passages for pid in pids}
+        parent.seen_passages.update(pids)
+        parent.events.append(merged)
+    for req in child.requests:
+        merged_req = dict(req)
+        merged_req["question_id"] = parent.question_id
+        merged_req["run_id"] = parent.run_id
+        merged_req["trace_id"] = parent.trace_id
+        old_parent = req.get("parent_access_id")
+        merged_req["parent_access_id"] = id_map.get(old_parent, parent.parent_access_id) if old_parent else parent.parent_access_id
+        merged_req["request_id"] = f"qdrant-{len(parent.requests) + 1:06d}"
+        parent.requests.append(merged_req)
+    parent.completeness_errors.extend(child.completeness_errors)
+
+
+def start_prefill_prefetch(state: AgentState) -> None:
+    """Kick off BM25 + dense prefill concurrently while initial_scene_probe runs."""
+    if not getattr(state.settings, "parallel_retrieval_fastpath", False):
+        return
+    if not getattr(state.settings, "index_prefill", False) or state.prefill_future is not None:
+        return
+    from contextvars import copy_context
+    from app.agent.tools.search import _encode_query_for_state, _semantic_rows
+    from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.search import keyword_search
+
+    # Pre-encode the question vector once on the main thread so both scene probe and dense prefill share it.
+    try:
+        _encode_query_for_state(state, state.question)
+    except Exception:
+        pass
+
+    parent = current_index_context()
+    parent_started = parent.started if parent is not None else None
+    q_id = parent.question_id if parent is not None else None
+    r_id = parent.run_id if parent is not None else None
+    t_id = parent.trace_id if parent is not None else None
+
+    def _run_prefill() -> tuple[list[dict[str, Any]], list[dict[str, Any]], Any]:
+        with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
+            if parent_started is not None:
+                child.started = parent_started
+            try:
+                kw = keyword_search(state.question, state.collection, 3)
+            except Exception:
+                kw = []
+            try:
+                sem = _semantic_rows(state, state.question, 3)
+            except Exception:
+                sem = []
+            return kw, sem, child
+
+    ctx = copy_context()
+    state.prefill_future = _retrieval_pool().submit(ctx.run, _run_prefill)
+
+
+def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> None:
+    """Concurrently prefetch multiple semantic_search calls in a multi-tool turn."""
+    if not getattr(state.settings, "parallel_retrieval_fastpath", False) or len(calls) < 2:
+        return
+    from contextvars import copy_context
+    from app.agent.protocol import _int
+    from app.agent.tools.search import _semantic_rows
+    from app.index_observability import current as current_index_context, question_scope
+
+    max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
+    targets: list[tuple[str, int]] = []
+    seen_keys: set[tuple[str, int]] = set()
+    for call in calls:
+        fn = call.get("function") or {}
+        if str(fn.get("name") or "") != "semantic_search":
+            continue
+        arguments = fn.get("arguments") or {}
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                arguments = {}
+        if not isinstance(arguments, dict):
+            continue
+        query = str(arguments.get("query") or "").strip()
+        if not query:
+            continue
+        k = _int(arguments, "k", 5, 1, max_k)
+        key = (query, k)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            targets.append(key)
+    if len(targets) < 2:
+        return
+
+    parent = current_index_context()
+    parent_started = parent.started if parent is not None else None
+    q_id = parent.question_id if parent is not None else None
+    r_id = parent.run_id if parent is not None else None
+    t_id = parent.trace_id if parent is not None else None
+
+    def _run_one(query: str, k: int) -> tuple[list[dict[str, Any]], Any]:
+        with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
+            if parent_started is not None:
+                child.started = parent_started
+            rows = _semantic_rows(state, query, k)
+            return rows, child
+
+    pool = _retrieval_pool()
+    futures = [((q, k), pool.submit(copy_context().run, _run_one, q, k)) for q, k in targets[:3]]
+    for (q, k), fut in futures:
+        try:
+            state.tool_prefetch_cache[("semantic_search", q, k)] = fut.result()
+        except Exception:
+            pass
+
+
 def maybe_append_index_prefill(state: ExecutionState) -> None:
     """Pre-retrieve fast BM25, dense semantic, and question-matched entity-card leads before Turn 1."""
     if not getattr(state.settings, "index_prefill", False):
@@ -308,10 +457,24 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     added_rows: list[dict[str, Any]] = []
     seen_new: set[str] = set()
 
-    try:
-        kw_rows = keyword_search(state.question, state.collection, 3)
-    except Exception:
-        kw_rows = []
+    if state.prefill_future is not None:
+        fut = state.prefill_future
+        state.prefill_future = None
+        try:
+            kw_rows, sem_rows, child_ctx = fut.result()
+            merge_index_context(child_ctx)
+        except Exception:
+            kw_rows, sem_rows = [], []
+    else:
+        try:
+            kw_rows = keyword_search(state.question, state.collection, 3)
+        except Exception:
+            kw_rows = []
+        try:
+            sem_rows = _semantic_rows(state, state.question, 3)
+        except Exception:
+            sem_rows = []
+
     for row in kw_rows:
         row["score"] = row.get("keyword_score")
         short = str(row["id"])[:8]
@@ -319,10 +482,6 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             seen_new.add(short)
             added_rows.append(row)
 
-    try:
-        sem_rows = _semantic_rows(state, state.question, 3)
-    except Exception:
-        sem_rows = []
     if getattr(state.settings, "prune_unuseful_retrieval", False):
         sem_rows = [row for row in sem_rows if float(row.get("score") or 0.0) >= 0.0]
     for row in sem_rows:

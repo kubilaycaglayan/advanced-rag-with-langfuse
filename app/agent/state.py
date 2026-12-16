@@ -37,6 +37,9 @@ class AgentState(EvidenceState):
     search_cache: dict[tuple[str, str, int], dict[str, Any]] = field(default_factory=dict)
     initial_scene_score: float | None = None
     last_evidence_count: int = 0
+    query_vector_cache: dict[str, list[float]] = field(default_factory=dict)
+    prefill_future: Any = None
+    tool_prefetch_cache: dict[tuple[str, str, int], Any] = field(default_factory=dict)
 
 
 Route = Literal["prepare", "decide", "select", "tools", "review", "budget", "final", "done"]
