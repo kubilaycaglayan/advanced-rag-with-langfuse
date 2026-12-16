@@ -89,6 +89,7 @@ class AgentSettings:
     compact_tool_outputs: bool = setting(False, 'boolean', 'Format search, scene, and read_passage tool outputs as compact flat text lines and stub already-shown passage snippets and scene summaries to cut per-turn prompt-eval tokens.', 'app/agent/latency.py')
     fast_retrieval_rerank: bool = setting(False, 'boolean', 'Cache positive Qdrant collection existence checks and use quantized INT8 reranking in synthesis and moment paths without reducing candidate recall.', 'app/agent/latency.py')
     turn5_tail_fixes: bool = setting(False, 'boolean', 'Enable direct false-premise resolution on Turn 1 when premise_evidence confirms the subject is alive, zero-hit misspelled-name recovery when disable_unused_indexes is active, and concise scene-overview prefill for broad summary/list queries.', 'app/agent/latency.py')
+    parallel_prechecks_and_tools: bool = setting(False, 'boolean', 'Extract explicit when/while moment clauses without the extra LLM call in moment prechecks, parallelize moment scene queries, and extend parallel tool prefetching to mixed semantic_search, keyword_search, and search_scenes batches.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

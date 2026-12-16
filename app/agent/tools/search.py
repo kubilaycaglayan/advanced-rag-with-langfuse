@@ -138,7 +138,13 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
         return {"error": "query is required"}
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
-    rows = keyword_search(query, state.collection, k)
+    prefetch_key = ("keyword_search", query, k)
+    if getattr(state.settings, "parallel_prechecks_and_tools", False) and prefetch_key in state.tool_prefetch_cache:
+        from app.agent.latency import merge_index_context
+        rows, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+        merge_index_context(child_ctx)
+    else:
+        rows = keyword_search(query, state.collection, k)
     if not rows:
         return {"query": query, "hits": [], "note": "no passage shares a content word with this query"}
     for row in rows:

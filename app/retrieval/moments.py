@@ -20,9 +20,24 @@ from typing import Any
 import re
 
 
+def _extract_explicit_moment(question: str) -> str:
+    """Extract an explicit temporal moment clause (when/while/as ...) directly from the question."""
+    text = " ".join(str(question or "").split()).strip()
+    match = re.search(r"\b(?:when|while)\s+(.+)", text, re.I)
+    if not match:
+        return ""
+    clause = match.group(1).strip()
+    # Drop trailing interrogative sentence ("... And then what did X say?")
+    clause = re.split(r"[.?!]\s+(?:and\s+)?(?:then\s+)?(?:what|who|how|why|where)\b", clause, maxsplit=1, flags=re.I)[0]
+    clause = clause.strip(" ?.!;,")
+    if len(clause.split()) < 4:
+        return ""
+    return clause
+
+
 def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection: str, qdrant: QdrantClient,
                        evidence: list[dict[str, Any]], present: set[str],
-                       *, quantized: bool = False
+                       *, quantized: bool = False, fast_moment: bool = False
                        ) -> tuple[list[dict[str, Any]], str]:
     """Passages of the scene that shows the moment the question asks about ("... when they first met in her house"),
     chosen by the generation model among the scenes whose summaries best match that moment. Returns them and the moment.
@@ -35,12 +50,14 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
     is added when the question names no moment, no summary shows it, or the evidence already holds a passage of it.
     """
     with _observe("moment description", input=question) as obs:
-        reply = prompted("scene_moment_system", question, config, "moment description")
-        # The reply also states the detail asked for (DETAIL: ...); asking for it separately keeps it out of the moment.
-        moment = next((line.partition(":")[2].strip().strip('"') for line in reply.splitlines()
-                       if line.strip().upper().startswith("MOMENT:")), "")
-        if moment.casefold().rstrip(".") == "none":
-            moment = ""
+        moment = _extract_explicit_moment(question) if fast_moment else ""
+        if not moment:
+            reply = prompted("scene_moment_system", question, config, "moment description")
+            # The reply also states the detail asked for (DETAIL: ...); asking for it separately keeps it out of the moment.
+            moment = next((line.partition(":")[2].strip().strip('"') for line in reply.splitlines()
+                           if line.strip().upper().startswith("MOMENT:")), "")
+            if moment.casefold().rstrip(".") == "none":
+                moment = ""
         # Summaries name people the way the books do, so a bare first name is completed as in retrieval.
         if moment and config.name_completion:
             moment = complete_names(moment, collection)
@@ -84,14 +101,15 @@ def _moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection
 
 def moment_scene_hits(question: str, config: ResolvedPipelineConfig, collection: str, qdrant: QdrantClient,
                       evidence: list[dict[str, Any]], present: set[str],
-                      *, quantized: bool = False
+                      *, quantized: bool = False, fast_moment: bool = False
                       ) -> tuple[list[dict[str, Any]], str]:
     """Record the scene-to-passage resolution as a parent for its nested index calls."""
     context = _index_context()
     before = len(context.events) if context is not None else 0
     nested: dict[str, Any] = {"scene_ids": [], "provenance": {}}
     def resolve():
-        result = _moment_scene_hits(question, config, collection, qdrant, evidence, present, quantized=quantized)
+        result = _moment_scene_hits(question, config, collection, qdrant, evidence, present,
+                                    quantized=quantized, fast_moment=fast_moment)
         if context is not None:
             children = context.events[before:]
             for event in children:

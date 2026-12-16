@@ -748,20 +748,26 @@ def start_prefill_prefetch(state: AgentState) -> None:
 
 
 def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> None:
-    """Concurrently prefetch multiple semantic_search calls in a multi-tool turn."""
-    if not getattr(state.settings, "parallel_retrieval_fastpath", False) or len(calls) < 2:
+    """Concurrently prefetch multiple independent search/scene tool calls in a multi-tool turn."""
+    parallel_sem = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    parallel_mixed = getattr(state.settings, "parallel_prechecks_and_tools", False)
+    if (not parallel_sem and not parallel_mixed) or len(calls) < 2:
         return
     from contextvars import copy_context
     from app.agent.protocol import _int
-    from app.agent.tools.search import _semantic_rows
+    from app.agent.tools.search import _scene_points, _semantic_rows
     from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.entities import person_full_name
+    from app.retrieval.search import keyword_search
 
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
-    targets: list[tuple[str, int]] = []
-    seen_keys: set[tuple[str, int]] = set()
+    allowed_tools = {"semantic_search", "keyword_search", "search_scenes"} if parallel_mixed else {"semantic_search"}
+    targets: list[tuple[str, str, int]] = []
+    seen_keys: set[tuple[str, str, int]] = set()
     for call in calls:
         fn = call.get("function") or {}
-        if str(fn.get("name") or "") != "semantic_search":
+        tname = str(fn.get("name") or "")
+        if tname not in allowed_tools:
             continue
         arguments = fn.get("arguments") or {}
         if isinstance(arguments, str):
@@ -772,10 +778,22 @@ def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> N
         if not isinstance(arguments, dict):
             continue
         query = str(arguments.get("query") or "").strip()
+        if tname == "search_scenes":
+            people = arguments.get("people") or []
+            if isinstance(people, str):
+                people = [people]
+            if getattr(state.settings, "disable_unused_indexes", False):
+                names = [str(p).strip() for p in people if str(p).strip()]
+            else:
+                names = [person_full_name(state.collection, str(p).strip()) for p in people if str(p).strip()]
+            if names:
+                query = " ".join([*names, query]).strip()
+            k = _int(arguments, "k", 2, 1, 5)
+        else:
+            k = _int(arguments, "k", 5, 1, max_k)
         if not query:
             continue
-        k = _int(arguments, "k", 5, 1, max_k)
-        key = (query, k)
+        key = (tname, query, k)
         if key not in seen_keys:
             seen_keys.add(key)
             targets.append(key)
@@ -788,18 +806,22 @@ def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> N
     r_id = parent.run_id if parent is not None else None
     t_id = parent.trace_id if parent is not None else None
 
-    def _run_one(query: str, k: int) -> tuple[list[dict[str, Any]], Any]:
+    def _run_one(tname: str, query: str, k: int) -> Any:
         with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
             if parent_started is not None:
                 child.started = parent_started
-            rows = _semantic_rows(state, query, k)
-            return rows, child
+            if tname == "semantic_search":
+                return _semantic_rows(state, query, k), child
+            if tname == "keyword_search":
+                return keyword_search(query, state.collection, k), child
+            ranked, err = _scene_points(state, query, k)
+            return ranked, err, child
 
     pool = _retrieval_pool()
-    futures = [((q, k), pool.submit(copy_context().run, _run_one, q, k)) for q, k in targets[:3]]
-    for (q, k), fut in futures:
+    futures = [((t, q, k), pool.submit(copy_context().run, _run_one, t, q, k)) for t, q, k in targets[:4]]
+    for (t, q, k), fut in futures:
         try:
-            state.tool_prefetch_cache[("semantic_search", q, k)] = fut.result()
+            state.tool_prefetch_cache[(t, q, k)] = fut.result()
         except Exception:
             pass
 
