@@ -43,7 +43,8 @@ def _scene_payload(state: "AgentState", point: Any, score: float, *, full: bool,
     shown = rows[:6] if full else rows[:4]
     dedup = getattr(state.settings, "deduplicate_retrievals", False)
     backend_dedup = getattr(state.settings, "backend_dedup_fastpath", False)
-    char_limit = 500 if full else 110
+    trim_turn1 = getattr(state.settings, "trim_turn1_and_synthesis", False)
+    char_limit = (440 if trim_turn1 else 500) if full else 110
     scene_short = str(point.id)[:8]
     if (dedup or backend_dedup) and full:
         if dedup:

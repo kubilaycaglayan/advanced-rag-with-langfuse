@@ -86,6 +86,7 @@ class AgentSettings:
     concise_decode_budget: bool = setting(False, 'boolean', 'Suppress pre-tool commentary/draft text before tool calls and keep final answers concise with a tighter final-turn token cap.', 'app/agent/latency.py')
     parallel_retrieval_fastpath: bool = setting(False, 'boolean', 'Share query embeddings within a question, run initial scene probe and index prefill concurrently, prefetch batched read-only searches in parallel, and use INT8 dynamic-quantized CPU cross-encoder reranking.', 'app/agent/latency.py')
     backend_dedup_fastpath: bool = setting(False, 'boolean', 'Skip redundant dispatch rehydration on cache bypass, use O(1) cached passage/section tables in single-pass read_passage, and cache scene_member_lookup without altering tool payloads.', 'app/agent/latency.py')
+    trim_turn1_and_synthesis: bool = setting(False, 'boolean', 'Skip redundant coverage-rewrite synthesis on already well-cited answers and trim Turn-1 prompt size via terser schemas and compact prefill.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

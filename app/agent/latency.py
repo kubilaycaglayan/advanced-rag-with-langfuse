@@ -475,20 +475,31 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         except Exception:
             sem_rows = []
 
+    trim_turn1 = getattr(state.settings, "trim_turn1_and_synthesis", False)
+    kw_cap = 2 if trim_turn1 else 3
+    sem_cap = 2 if trim_turn1 else 3
+    kw_added = 0
     for row in kw_rows:
         row["score"] = row.get("keyword_score")
         short = str(row["id"])[:8]
         if short not in existing and short not in seen_new:
             seen_new.add(short)
             added_rows.append(row)
+            kw_added += 1
+            if kw_added >= kw_cap:
+                break
 
     if getattr(state.settings, "prune_unuseful_retrieval", False):
         sem_rows = [row for row in sem_rows if float(row.get("score") or 0.0) >= 0.0]
+    sem_added = 0
     for row in sem_rows:
         short = str(row["id"])[:8]
         if short not in existing and short not in seen_new:
             seen_new.add(short)
             added_rows.append(row)
+            sem_added += 1
+            if sem_added >= sem_cap:
+                break
 
     if added_rows:
         state.remember(added_rows, query=state.question)
@@ -527,15 +538,24 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         return
 
     prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
-    lines = [
-        f"Initial index retrieval ({prefill_sources}) before Turn 1. "
-        "If these passages already completely and unambiguously answer every part of the question, "
-        "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
-        "or run targeted searches for any missing details."
-    ]
-    for row in added_rows[:5]:
-        p = query_centered_passage(row, 340, state.question)
-        lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
+    if trim_turn1:
+        lines = [
+            f"Initial retrieval ({prefill_sources}) before Turn 1. "
+            "Call submit_answer directly if these passages fully answer the question; otherwise use read_passage or search."
+        ]
+        for row in added_rows[:4]:
+            p = query_centered_passage(row, 300, state.question)
+            lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
+    else:
+        lines = [
+            f"Initial index retrieval ({prefill_sources}) before Turn 1. "
+            "If these passages already completely and unambiguously answer every part of the question, "
+            "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
+            "or run targeted searches for any missing details."
+        ]
+        for row in added_rows[:5]:
+            p = query_centered_passage(row, 340, state.question)
+            lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
         lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
 
@@ -674,6 +694,32 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
             },
         }
 
+    trim_turn1 = getattr(state.settings, "trim_turn1_and_synthesis", False)
+    if trim_turn1:
+        q = {"type": "string"}
+        k = {"type": "integer"}
+        specs = [
+            spec("keyword_search", "BM25 exact-word search.", {"query": q, "k": k}, ["query"]),
+            spec("semantic_search", "Dense reranked passage search.", {"query": q, "k": k}, ["query"]),
+            spec("read_passage", "Read full passage + neighbours by 8-char id.",
+                 {"id": {"type": "string"}, "before": {"type": "integer"}, "after": {"type": "integer"}}, ["id"]),
+            spec("search_scenes", "Search scene summaries.",
+                 {"query": q, "people": {"type": "array", "items": {"type": "string"}},
+                  "k": k, "full": {"type": "boolean"}}, []),
+            spec("read_scene", "Read scene passages by 8-char scene_id.",
+                 {"scene_id": {"type": "string"}}, ["scene_id"]),
+        ]
+        if not getattr(state.settings, "disable_unused_indexes", False):
+            specs.extend([
+                spec("entity_card", "Entity card lookup.", {"name": {"type": "string"}, "about": {"type": "string"}}, ["name"]),
+                spec("find_connections", "Links between two people.", {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
+            ])
+        specs.append(
+            spec("submit_answer", "Submit concise cited answer and 8-char passage_ids.",
+                 {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
+        )
+        return specs
+
     q = {"type": "string", "description": "search query"}
     k = {"type": "integer", "description": "max hits (default 5, max 10)"}
     specs = [
@@ -707,6 +753,11 @@ def should_skip_coverage_rewrite(
     state: AgentState, answer: str, ids: list[str], covered: set[str]
 ) -> bool:
     """Skip redundant coverage rewrite when confrontation and outcome are already well-cited."""
+    if getattr(state.settings, "trim_turn1_and_synthesis", False):
+        from app.evaluation.judges import is_explicit_abstention
+        cited = bool(re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer or ""))
+        if len(ids) >= 2 and cited and len((answer or "").strip()) >= 180 and not is_explicit_abstention(answer):
+            return True
     if not getattr(state.settings, "skip_redundant_synthesis", False):
         return False
     return (
