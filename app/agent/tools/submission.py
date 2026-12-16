@@ -23,12 +23,6 @@ def minimum_tool_calls(state: AgentState, *, for_submission: bool = False) -> in
     if (for_submission and getattr(state.settings, "prefill_turn1_fastpath", False)
             and state.evidence):
         minimum = min(minimum, 1)
-    if (not for_submission and getattr(state.settings, "concise_decode_budget", False)
-            and state.evidence):
-        if getattr(state.settings, "prefill_turn1_fastpath", False):
-            minimum = 0
-        else:
-            minimum = max(0, minimum - 1)
     return minimum
 
 
