@@ -556,7 +556,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
 
     def test_turn5_tail_fixes_direct_premise_resolution(self):
-        from app.agent.latency import maybe_fast_tier_turn1
+        from app.agent.latency import maybe_direct_premise_turn1
         from app.agent.state import AgentRuntime, ExecutionState
         from app.pipelines.config import ResolvedPipelineConfig
         alive_row = {"id": "cccccccc-0000-0000-0000-000000000000", "text": "Harriet smiled: I'm alive, Mikael."}
@@ -571,7 +571,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
             evidence={"cccccccc": alive_row},
             premise_evidence=["cccccccc"],
         )
-        handled = maybe_fast_tier_turn1(st, AgentRuntime())
+        handled = maybe_direct_premise_turn1(st, AgentRuntime())
         self.assertTrue(handled)
         self.assertEqual(st.route, "review")
         self.assertIn("alive", st.pending_content.lower())

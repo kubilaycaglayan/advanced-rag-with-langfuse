@@ -32,10 +32,9 @@ AGENT_OPTIONAL_KEYS = {
     "disable_unused_indexes", "prune_unuseful_retrieval",
     "prefill_turn1_fastpath", "parallel_retrieval_fastpath",
     "backend_dedup_fastpath", "skip_wasted_coverage_rewrite",
-    "native_plain_text_answers", "fast_tier_model_routing",
-    "compact_tool_outputs", "fast_retrieval_rerank",
-    "turn5_tail_fixes", "parallel_prechecks_and_tools",
-    "streaming_tool_pipeline",
+    "native_plain_text_answers", "compact_tool_outputs",
+    "fast_retrieval_rerank", "turn5_tail_fixes",
+    "parallel_prechecks_and_tools", "streaming_tool_pipeline",
 }
 
 

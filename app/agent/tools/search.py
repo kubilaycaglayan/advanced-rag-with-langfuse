@@ -32,13 +32,11 @@ def _collection_exists_cached(client: Any, name: str, *, use_cache: bool = False
 
 def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
                       k: int, *, vector: list[float] | None = None,
-                      quantized: bool = False,
-                      candidate_limit: int | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+                      quantized: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return dense candidates in Qdrant order and the top cross-encoder hits."""
     if vector is None:
         vector = encode_query(query, config.embedding_model.name, config.embedding_model.revision)
-    limit = candidate_limit if candidate_limit is not None else max(30, k * 5)
-    points = query_points_cached(qdrant_client(), collection, vector, limit, query)
+    points = query_points_cached(qdrant_client(), collection, vector, max(30, k * 5), query)
     candidates = [dict(point.payload or {}) | {
         "id": str(point.id), "cosine_similarity": point.score,
     } for point in points]
