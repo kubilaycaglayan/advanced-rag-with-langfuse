@@ -61,7 +61,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.32")
+        self.assertEqual(default_run.version, "v2.33")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -82,6 +82,12 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(s.parallel_retrieval_fastpath)
         self.assertTrue(s.backend_dedup_fastpath)
         self.assertTrue(s.skip_wasted_coverage_rewrite)
+        self.assertTrue(s.native_plain_text_answers)
+        self.assertTrue(s.compact_tool_outputs)
+        self.assertTrue(s.fast_retrieval_rerank)
+        self.assertTrue(s.turn5_tail_fixes)
+        self.assertTrue(s.parallel_prechecks_and_tools)
+        self.assertTrue(s.streaming_tool_pipeline)
 
         luna_run = resolve("v2.30", {"agent_provider": "openai"})
         self.assertEqual(luna_run.version, "v2.30")
