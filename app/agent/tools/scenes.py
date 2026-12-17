@@ -76,7 +76,17 @@ def _tool_scene_search(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         return {"error": "query or people is required"}
     k = _int(args, "k", 2, 1, 5)
     full = bool(args.get("full"))
-    ranked, error = _scene_points(state, query, k)
+    prefetch_key = ("search_scenes", query, k)
+    prefetched = None
+    if (getattr(state.settings, "parallel_prechecks_and_tools", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        ranked, error, child_ctx = prefetched
+        merge_index_context(child_ctx)
+    else:
+        ranked, error = _scene_points(state, query, k)
     if error:
         return {"error": error}
     if not ranked:
@@ -201,7 +211,10 @@ def _tool_scene_moment(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         return {"error": "question is required"}
     evidence = [row for short in state.order if (row := state.evidence.get(short))]
     present = {str(row["id"]) for row in evidence if row.get("id")}
-    rows, moment = moment_scene_hits(question, state.config, state.collection, qdrant_client(), evidence, present)
+    fast_tools = getattr(state.settings, "parallel_prechecks_and_tools", False)
+    rows, moment = moment_scene_hits(question, state.config, state.collection, qdrant_client(), evidence, present,
+                                     quantized=getattr(state.settings, "fast_retrieval_rerank", False) or fast_tools,
+                                     fast_moment=fast_tools)
     scenes: dict[str, tuple[Any, float]] = {}
     if moment:
         core = _moment_core(moment)

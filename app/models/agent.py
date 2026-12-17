@@ -19,9 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, settings: AgentSettings,
-                 *, compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
+                 *, compact: bool = True, num_predict: int | None = None,
+                 on_tool_call: Any = None) -> dict[str, Any]:
     base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    payload: dict[str, Any] = {"model": settings.model, "messages": messages, "stream": False,
+    use_stream = bool(on_tool_call is not None and tools and getattr(settings, "streaming_tool_pipeline", False))
+    payload: dict[str, Any] = {"model": settings.model, "messages": messages, "stream": use_stream,
                                "think": settings.think,
                                "options": {"temperature": 0, "num_ctx": settings.context_length,
                                            "num_predict": settings.num_predict if num_predict is None else num_predict}}
@@ -31,16 +33,43 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
             from app.agent.latency import compaction_budget_for
             _compact(messages, budget=compaction_budget_for(settings))
     record_request(payload, messages, settings, "ollama")
-    response = requests.post(base + "/api/chat", json=payload, timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds))
+    response = requests.post(base + "/api/chat", json=payload,
+                             timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds),
+                             stream=use_stream)
     response.raise_for_status()
-    return response.json()
+    if not use_stream:
+        return response.json()
+    content_parts: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    final_chunk: dict[str, Any] = {}
+    for line in response.iter_lines(decode_unicode=True):
+        if not line:
+            continue
+        chunk = json.loads(line)
+        msg = chunk.get("message") or {}
+        if msg.get("content"):
+            content_parts.append(str(msg["content"]))
+        if msg.get("tool_calls"):
+            for tc in msg["tool_calls"]:
+                tool_calls.append(tc)
+                try:
+                    on_tool_call(tc)
+                except Exception:
+                    pass
+        if chunk.get("done"):
+            final_chunk = chunk
+    result = dict(final_chunk)
+    result["message"] = {"role": "assistant", "content": "".join(content_parts), "tool_calls": tool_calls}
+    return result
 
 
 def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
-                settings: AgentSettings, *, compact: bool = True, num_predict: int | None = None) -> dict[str, Any]:
+                settings: AgentSettings, *, compact: bool = True, num_predict: int | None = None,
+                on_tool_call: Any = None) -> dict[str, Any]:
     """Call the configured query-agent provider and normalize its response to the Ollama chat shape."""
     if settings.provider == "ollama":
-        return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict)
+        return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
+                            on_tool_call=on_tool_call)
     if settings.provider != "openai":
         raise ValueError(f"unsupported query-agent provider {settings.provider!r}")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -243,7 +272,13 @@ def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                                "reasoning_effort": state.settings.reasoning_effort,
                                "endpoint": "responses" if state.settings.provider == "openai" and state.settings.reasoning_effort != "none" else "chat_completions" if state.settings.provider == "openai" else "ollama"}) as generation:
         with measure_request(generation) as context_measurements:
-            reply = _agent_chat(messages, tools, state.settings, compact=compact, num_predict=num_predict)
+            on_tc = None
+            if (purpose == "tool selection and answer" and tools
+                    and getattr(state.settings, "streaming_tool_pipeline", False)):
+                from app.agent.latency import submit_streamed_tool_prefetch
+                on_tc = lambda call: submit_streamed_tool_prefetch(state, call)
+            reply = _agent_chat(messages, tools, state.settings, compact=compact, num_predict=num_predict,
+                                on_tool_call=on_tc)
         usage = _record_agent_usage(state, reply, purpose)
         message = reply.get("message") or {}
         update_observation(generation,

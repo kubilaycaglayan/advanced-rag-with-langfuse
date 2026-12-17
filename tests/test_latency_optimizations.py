@@ -61,7 +61,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.32")
+        self.assertEqual(default_run.version, "v2.33")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -82,6 +82,12 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(s.parallel_retrieval_fastpath)
         self.assertTrue(s.backend_dedup_fastpath)
         self.assertTrue(s.skip_wasted_coverage_rewrite)
+        self.assertTrue(s.native_plain_text_answers)
+        self.assertTrue(s.compact_tool_outputs)
+        self.assertTrue(s.fast_retrieval_rerank)
+        self.assertTrue(s.turn5_tail_fixes)
+        self.assertTrue(s.parallel_prechecks_and_tools)
+        self.assertTrue(s.streaming_tool_pipeline)
 
         luna_run = resolve("v2.30", {"agent_provider": "openai"})
         self.assertEqual(luna_run.version, "v2.30")
@@ -464,6 +470,118 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(should_skip_coverage_rewrite(st, answer, ["aaaaaaaa", "bbbbbbbb"], {"outcome"}))
         st_off = SimpleNamespace(settings=AgentSettings(skip_redundant_synthesis=True))
         self.assertFalse(should_skip_coverage_rewrite(st_off, answer, ["aaaaaaaa", "bbbbbbbb"], {"outcome"}))
+
+
+    def test_v2_32_combined_single_model_flags_resolve_and_preserve_release_fingerprint(self):
+        base = resolve("v2.32")
+        derived = resolve("v2.32", {
+            "native_plain_text_answers": True,
+            "compact_tool_outputs": True,
+            "fast_retrieval_rerank": True,
+            "turn5_tail_fixes": True,
+            "parallel_prechecks_and_tools": True,
+            "streaming_tool_pipeline": True,
+        })
+        self.assertFalse(base.derived)
+        self.assertTrue(derived.derived)
+        self.assertEqual(base.fingerprint, derived.fingerprint)
+        self.assertTrue(derived.agent_settings.native_plain_text_answers)
+        self.assertTrue(derived.agent_settings.compact_tool_outputs)
+        self.assertTrue(derived.agent_settings.fast_retrieval_rerank)
+        self.assertTrue(derived.agent_settings.turn5_tail_fixes)
+        self.assertTrue(derived.agent_settings.parallel_prechecks_and_tools)
+        self.assertTrue(derived.agent_settings.streaming_tool_pipeline)
+
+
+    def test_native_plain_text_answers_omits_submit_answer_schema_and_accepts_cited_and_abstention(self):
+        from app.agent.latency import maybe_review_native_plain_text, tool_specs_for
+        from app.agent.state import AgentRuntime, ExecutionState
+        from app.pipelines.config import ResolvedPipelineConfig
+        st = ExecutionState(
+            question="Who painted the Mona Lisa?",
+            asked="Who painted the Mona Lisa?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(
+                compact_tool_schemas=True,
+                disable_unused_indexes=True,
+                prefill_turn1_fastpath=True,
+                native_plain_text_answers=True,
+                min_tool_calls=2,
+                verification_mode="off",
+            ),
+            started=0.0,
+            turns=1,
+            evidence={"aaaaaaaa": A},
+        )
+        specs = tool_specs_for(st, lambda: [])
+        names = [s["function"]["name"] for s in specs]
+        self.assertNotIn("submit_answer", names)
+        st.pending_content = "The source texts do not contain this information."
+        handled = maybe_review_native_plain_text(st, AgentRuntime())
+        self.assertTrue(handled)
+        self.assertEqual(st.route, "final")
+        self.assertEqual(st.candidate_passage_ids, [])
+
+
+    def test_compact_tool_outputs_stubs_already_shown_snippets_and_scenes(self):
+        from app.agent.latency import format_tool_message
+        from app.agent.state import ExecutionState
+        from app.pipelines.config import ResolvedPipelineConfig
+        st = ExecutionState(
+            question="Test?",
+            asked="Test?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(compact_tool_outputs=True, preserve_kv_cache_compaction=True),
+            started=0.0,
+            trace=[{"tool": "initial scene probe", "result_ids": ["aaaaaaaa"], "scene_id": "11111111"}],
+        )
+        msg = format_tool_message(st, "semantic_search", {
+            "query": "test",
+            "hits": [
+                {"id": "aaaaaaaa", "book": "Book 1", "chapter": "CH 1", "paragraph": 1, "score": 3.5, "text": "Dup text"},
+                {"id": "bbbbbbbb", "book": "Book 1", "chapter": "CH 2", "paragraph": 2, "score": 2.1, "text": "Fresh text"},
+            ],
+        })
+        self.assertIn("(already shown earlier)", msg)
+        self.assertNotIn("Dup text", msg)
+        self.assertIn("Fresh text", msg)
+
+
+    def test_extract_explicit_moment_guards_unresolved_leading_pronouns(self):
+        from app.retrieval.moments import _extract_explicit_moment
+        self.assertEqual(
+            _extract_explicit_moment("What did X say when she saw Y in the kitchen?"),
+            "",
+        )
+        self.assertEqual(
+            _extract_explicit_moment("When Alice found Bob wounded on the bench, he reached out. And then what did Bob say?"),
+            "Alice found Bob wounded on the bench, he reached out",
+        )
+
+
+    def test_turn5_tail_fixes_direct_premise_resolution(self):
+        from app.agent.latency import maybe_direct_premise_turn1
+        from app.agent.state import AgentRuntime, ExecutionState
+        from app.pipelines.config import ResolvedPipelineConfig
+        alive_row = {"id": "cccccccc-0000-0000-0000-000000000000", "text": "Harriet smiled: I'm alive, Mikael."}
+        st = ExecutionState(
+            question="Who killed Harriet?",
+            asked="Who killed Harriet?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(turn5_tail_fixes=True),
+            started=0.0,
+            turns=1,
+            evidence={"cccccccc": alive_row},
+            premise_evidence=["cccccccc"],
+        )
+        handled = maybe_direct_premise_turn1(st, AgentRuntime())
+        self.assertTrue(handled)
+        self.assertEqual(st.route, "review")
+        self.assertIn("alive", st.pending_content.lower())
+        self.assertIn("[cccccccc]", st.pending_content)
 
 
 if __name__ == "__main__":

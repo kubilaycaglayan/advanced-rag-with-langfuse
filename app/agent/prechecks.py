@@ -37,6 +37,9 @@ _CONNECTION_CUE = re.compile(r"\b(know|knew|known|learn|learned|learnt|meet|met|
 def _normalize_question(state: AgentState) -> tuple[str, list[dict[str, str]]]:
     """Replace a name the books do not use with the closest book name (Mikhail -> Mikael Blomkvist)."""
     if getattr(state.settings, "disable_unused_indexes", False):
+        if getattr(state.settings, "turn5_tail_fixes", False):
+            from app.agent.latency import maybe_recover_misspelled_names
+            return maybe_recover_misspelled_names(state)
         return state.question, []
     normalized, evidence = inspect_question_names(state.question, state.collection)
     return normalized, [{"from": row["from"], "to": row["to"]} for row in evidence]

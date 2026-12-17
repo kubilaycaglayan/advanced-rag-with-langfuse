@@ -24,6 +24,22 @@ _PRESERVE_CACHE_BUDGET_PROMPT = (
     "If the evidence does not answer the question, say so."
 )
 
+_FINAL_TURN_WARNING_NATIVE = (
+    "Final turn: this is your last step. Do not run more searches. "
+    "Reply directly in plain text. "
+    "Write a concise, complete answer (1-2 short paragraphs covering every part of the question, key people, and full "
+    "sequence of events) from the evidence already gathered, citing supporting 8-character passage IDs in square brackets "
+    "[xxxxxxxx]. If the passages do not contain the answer at all, say only that the source texts do not contain this "
+    "information without citing unrelated passage IDs."
+)
+
+_PRESERVE_CACHE_BUDGET_PROMPT_NATIVE = (
+    "You have reached the step limit. Reply in plain text ONLY — do NOT call any tool. "
+    "Answer concisely (1-2 short paragraphs) while covering every part of the question, key people, and full sequence "
+    "of events from the evidence in the conversation, citing 8-character passage IDs in square brackets [xxxxxxxx]. "
+    "If the evidence does not answer the question, say so."
+)
+
 _TOOL_SCHEMA_TOKEN_ESTIMATE = 2200
 
 
@@ -33,9 +49,12 @@ def maybe_append_final_turn_warning(state: ExecutionState) -> None:
         return
     if state.settings.max_turns <= 1 or state.turns != state.settings.max_turns:
         return
-    if state.messages and state.messages[-1].get("content") == _FINAL_TURN_WARNING:
+    warning = (_FINAL_TURN_WARNING_NATIVE
+               if getattr(state.settings, "native_plain_text_answers", False)
+               else _FINAL_TURN_WARNING)
+    if state.messages and state.messages[-1].get("content") == warning:
         return
-    state.messages.append({"role": "user", "content": _FINAL_TURN_WARNING})
+    state.messages.append({"role": "user", "content": warning})
 
 
 def is_final_turn_submission_bypass(state: AgentState) -> bool:
@@ -138,7 +157,10 @@ def draft_budget_answer_with_mode(
     # mode == "preserve_cache": keep exact tool_specs and append-only messages so Ollama
     # reuses the KV cache from the last turn instead of re-prefilling from token 0.
     final_messages = [dict(message) for message in state.messages]
-    final_messages.append({"role": "user", "content": _PRESERVE_CACHE_BUDGET_PROMPT})
+    budget_prompt = (_PRESERVE_CACHE_BUDGET_PROMPT_NATIVE
+                     if getattr(state.settings, "native_plain_text_answers", False)
+                     else _PRESERVE_CACHE_BUDGET_PROMPT)
+    final_messages.append({"role": "user", "content": budget_prompt})
     reply = _tracked_agent_chat(
         state, final_messages, runtime.tool_specs or None, "forced answer",
         compact=False, num_predict=min(state.settings.num_predict, 550),
@@ -163,6 +185,126 @@ def tool_clip_limit_for(state: AgentState) -> int | None:
     if not getattr(state.settings, "preserve_kv_cache_compaction", False):
         return None
     return 4500
+
+
+def _seed_shown_from_prefill(state: AgentState) -> None:
+    if state.shown_snippet_ids or state.shown_scene_ids:
+        return
+    for entry in state.trace:
+        tool = entry.get("tool")
+        if tool in {"initial scene probe", "index prefill"}:
+            for pid in (entry.get("result_ids") or []):
+                short = str(pid)[:8].casefold()
+                if short:
+                    state.shown_snippet_ids.add(short)
+            if tool == "initial scene probe" and entry.get("scene_id"):
+                state.shown_scene_ids.add(str(entry["scene_id"])[:8].casefold())
+
+
+def _clip_text(text: str, limit: int | None) -> str:
+    if limit is not None and len(text) > limit:
+        return text[: max(0, limit - 1)] + "…"
+    return text
+
+
+def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
+    """Format tool outputs compactly and stub already-shown snippets when compact_tool_outputs is enabled."""
+    from app.agent.protocol import _clip
+    limit = tool_clip_limit_for(state)
+    if not getattr(state.settings, "compact_tool_outputs", False) or not isinstance(payload, dict) or payload.get("error"):
+        return _clip(payload, limit=limit)
+
+    _seed_shown_from_prefill(state)
+    if name in {"semantic_search", "keyword_search"}:
+        hits = payload.get("hits")
+        if not isinstance(hits, list):
+            return _clip(payload, limit=limit)
+        lines: list[str] = [f"query: {payload.get('query', '')}"]
+        if not hits:
+            lines.append(str(payload.get("note") or "no hits"))
+            return _clip_text("\n".join(lines), limit)
+        for hit in hits:
+            pid = str(hit.get("id") or "")[:8].casefold()
+            score = hit.get("score")
+            score_s = f" ({score:.2f})" if isinstance(score, (int, float)) else ""
+            if pid and (pid in state.shown_snippet_ids or pid in state.shown_full_ids):
+                lines.append(f"[{pid}]{score_s} (already shown earlier)")
+                continue
+            if pid:
+                state.shown_snippet_ids.add(pid)
+            loc = " | ".join(str(x) for x in (hit.get("book"), hit.get("chapter"), f"p.{hit['paragraph']}" if hit.get("paragraph") is not None else "") if x)
+            lines.append(f"[{pid}]{score_s} {loc}: {hit.get('text', '')}")
+        if payload.get("note"):
+            lines.append(f"note: {payload['note']}")
+        return _clip_text("\n".join(lines), limit)
+
+    if name == "read_passage" and isinstance(payload.get("passage"), dict):
+        p = payload["passage"]
+        pid = str(p.get("id") or "")[:8].casefold()
+        loc = " | ".join(str(x) for x in (p.get("book"), p.get("chapter"), f"p.{p['paragraph']}" if p.get("paragraph") is not None else "") if x)
+        lines = []
+        if pid and pid in state.shown_full_ids:
+            lines.append(f"[{pid}] {loc}: (full passage already shown earlier)")
+        else:
+            if pid:
+                state.shown_full_ids.add(pid)
+                state.shown_snippet_ids.add(pid)
+            lines.append(f"[{pid}] {loc}: {p.get('text', '')}")
+        for nb in (payload.get("neighbours") or []):
+            nid = str(nb.get("id") or "")[:8].casefold()
+            npara = f"p.{nb['paragraph']}" if nb.get("paragraph") is not None else ""
+            if nid and nid in state.shown_full_ids:
+                lines.append(f"  [{nid}] {npara}: (already shown in full)")
+            else:
+                if nid:
+                    state.shown_snippet_ids.add(nid)
+                lines.append(f"  [{nid}] {npara}: {nb.get('text', '')}")
+        new_scenes = []
+        for sc in (payload.get("scene_context") or []):
+            sid = str(sc.get("scene_id") or "")[:8].casefold()
+            if sid and sid in state.shown_scene_ids:
+                continue
+            if sid:
+                state.shown_scene_ids.add(sid)
+            new_scenes.append(f"scene[{sid}]: {sc.get('summary', '')}")
+        if new_scenes:
+            lines.extend(new_scenes)
+        return _clip_text("\n".join(lines), limit)
+
+    if name in {"search_scenes", "read_scene"}:
+        if name == "search_scenes" and isinstance(payload.get("scenes"), list):
+            lines = [f"scene query: {payload.get('query', '')}"]
+            for sc in payload["scenes"]:
+                sid = str(sc.get("scene_id") or "")[:8].casefold()
+                if sid:
+                    state.shown_scene_ids.add(sid)
+                score = sc.get("score")
+                score_s = f" ({score:.2f})" if isinstance(score, (int, float)) else ""
+                lines.append(f"scene[{sid}]{score_s}: {sc.get('summary', '')}")
+                for row in (sc.get("passages") or []):
+                    rid = str(row.get("id") or "")[:8].casefold()
+                    if rid and (rid in state.shown_snippet_ids or rid in state.shown_full_ids):
+                        lines.append(f"  [{rid}] (already shown)")
+                    else:
+                        if rid:
+                            state.shown_snippet_ids.add(rid)
+                        lines.append(f"  [{rid}] {row.get('text', '')}")
+            if payload.get("note"):
+                lines.append(f"note: {payload['note']}")
+            return _clip_text("\n".join(lines), limit)
+        if name == "read_scene" and isinstance(payload.get("passages"), list):
+            sid = str(payload.get("scene_id") or "")[:8].casefold()
+            if sid:
+                state.shown_scene_ids.add(sid)
+            lines = [f"scene[{sid}]: {payload.get('summary', '')}"]
+            for row in payload["passages"]:
+                rid = str(row.get("id") or "")[:8].casefold()
+                if rid:
+                    state.shown_snippet_ids.add(rid)
+                lines.append(f"  [{rid}] {row.get('text', '')}")
+            return _clip_text("\n".join(lines), limit)
+
+    return _clip(payload, limit=limit)
 
 
 def _evidence_matches_question_terms(state: AgentState) -> bool:
@@ -190,8 +332,10 @@ def should_skip_abstention_synthesis(
     from app.agent.submission import _looks_like_abstention
     from app.evaluation.judges import is_explicit_abstention
 
+    native = getattr(state.settings, "native_plain_text_answers", False)
+    valid_stops = {"submit", "content"} if native else {"submit"}
     if (getattr(state.settings, "skip_prefilled_abstention_synthesis", False)
-            and stopped == "submit" and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
+            and stopped in valid_stops and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
             and (
                 {"initial scene probe", "index prefill"}.issubset({
                     row.get("tool") for row in state.trace
@@ -203,7 +347,7 @@ def should_skip_abstention_synthesis(
         state.trace.append({"tool": "prefilled abstention synthesis skipped", "arguments": {},
                             "seconds": 0.0, "error": None, "result_ids": []})
         return True
-    if stopped == "submit" and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
+    if stopped in valid_stops and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
         # Do not skip if a collected passage literally contains the question's distinctive terms
         # (e.g., "Armageddon" appearing past snippet_chars in a matched passage).
         if _evidence_matches_question_terms(state):
@@ -212,6 +356,163 @@ def should_skip_abstention_synthesis(
     if len(ids) >= 2 and cited and len((answer or "").strip()) >= 200 and not is_explicit_abstention(answer):
         return True
     return False
+
+
+_COMMON_CAP_WORDS = frozenset({
+    "Who", "What", "When", "Where", "Why", "How", "Which", "Does", "Did", "According",
+    "For", "The", "Are", "Was", "Were", "Has", "Have", "Had", "Can", "Could", "Would",
+    "Should", "After", "Before", "During", "Under", "About", "From", "Into", "Over",
+    "With", "List", "Give", "Explain", "Describe", "Name", "Tell", "Find",
+})
+_CORPUS_CAP_VOCAB: dict[str, dict[str, int]] = {}
+_BROAD_OVERVIEW_RE = re.compile(r"\b(?:summar(?:y|ize)|sumary|overview|top\s+\d+|most important)\b", re.I)
+
+
+def maybe_recover_misspelled_names(state: AgentState) -> tuple[str, list[dict[str, str]]]:
+    """Zero-overhead misspelled proper-noun recovery when disable_unused_indexes is enabled.
+
+    Checks capitalized tokens against an in-memory corpus token frequency map; only invokes
+    inspect_question_names when a capitalized proper noun is missing/rare (<3 mentions) in the corpus.
+    """
+    tokens = [tok for tok in dict.fromkeys(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", state.question))
+              if tok not in _COMMON_CAP_WORDS]
+    if not tokens:
+        return state.question, []
+    vocab = _CORPUS_CAP_VOCAB.get(state.collection)
+    if vocab is None:
+        from collections import Counter
+        from app.retrieval.passages import passage_index
+        counts: Counter[str] = Counter()
+        for row in passage_index(state.collection)[1]:
+            counts.update(re.findall(r"\b[A-ZÅÄÖ][a-zåäöéü]{2,}\b", row.get("text") or ""))
+        vocab = dict(counts)
+        _CORPUS_CAP_VOCAB[state.collection] = vocab
+    if all(vocab.get(tok, 0) >= 3 for tok in tokens):
+        return state.question, []
+    from app.agent.prechecks import inspect_question_names
+    normalized, evidence = inspect_question_names(state.question, state.collection)
+    return normalized, [{"from": row["from"], "to": row["to"]} for row in evidence]
+
+
+def maybe_direct_premise_turn1(state: ExecutionState, runtime: AgentRuntime) -> bool:
+    """Resolve false-premise death questions on Turn 1 when premise_evidence directly confirms the subject is alive."""
+    if not getattr(state.settings, "turn5_tail_fixes", False) or state.turns != 1 or not state.premise_evidence:
+        return False
+    from app.agent.submission import _direct_premise_resolution
+    resolved = _direct_premise_resolution(state)
+    if resolved is None:
+        return False
+    answer, _ids = resolved
+    state.pending_reply = None
+    state.pending_content = answer
+    state.pending_calls = []
+    state.next_tool_index = 0
+    state.verification_supported = None
+    state.verification_reason = ""
+    setattr(state, "_direct_premise_accepted", True)
+    state.route = "review"
+    return True
+
+
+def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime) -> bool:
+    """Handle no-tool plain-text replies when native_plain_text_answers or direct premise resolution accepts them."""
+    if getattr(state, "_direct_premise_accepted", False):
+        setattr(state, "_direct_premise_accepted", False)
+        content = state.pending_content
+        ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
+               if short.casefold() in state.evidence]
+        state.candidate_answer = content
+        state.candidate_passage_ids = list(dict.fromkeys(ids))
+        state.candidate_stopped = "premise"
+        state.candidate_raw_answer = None
+        state.route = "final"
+        return True
+    if not getattr(state.settings, "native_plain_text_answers", False):
+        return False
+    from app.agent.protocol import _clip
+    from app.agent.submission import _answer_key, _looks_like_abstention, _verify_submission
+    from app.agent.tools.coverage import _coverage_gap
+    from app.agent.tools.submission import minimum_tool_calls
+    from app.index_observability import attribution as index_attribution
+    from app.observability import observation, update as update_observation
+    from app.settings_definitions import runtime_limits
+
+    messages = state.messages
+    content = state.pending_content
+    turn = state.turns
+    state.route = "decide"
+    ids = [short.casefold() for short in re.findall(r"\[([0-9a-fA-F]{8})\]", content)
+           if short.casefold() in state.evidence]
+    ids = list(dict.fromkeys(ids))
+    if _answer_key(content) in state.rejected_answers:
+        with observation("rejected answer", input={"answer": content}, metadata={"path": "text"}) as rejected:
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "user", "content": "That central answer was already rejected. Resolve the contradiction or give a different, supported answer."})
+            update_observation(rejected, level="WARNING", output={"reason": "previously rejected"})
+        return True
+    minimum = minimum_tool_calls(state, for_submission=True)
+    # Count the plain-text submission turn equivalently to submit_answer (+1) so Turn-1 prefilled answers pass.
+    if state.tool_calls + 1 < minimum and state.nudges < runtime_limits().nudge_limit:
+        state.nudges += 1
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": (
+            f"You have made {state.tool_calls} tool calls; investigate more before answering (at least "
+            f"{minimum}). Check each part of the question and search for the part the "
+            "passages do not yet state.")})
+        with observation("minimum tool nudge", input={"turn": turn}):
+            runtime.emit({"type": "nudge", "turn": turn})
+        return True
+    if state.evidence:
+        with index_attribution(stage="coverage_check"), observation("coverage check", input=content):
+            gap = _coverage_gap(state, content)
+        if gap:
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "tool", "content": _clip(gap)})
+            runtime.emit({"type": "coverage", "covered": gap.get("covered_stages"),
+                          "people": gap.get("people_involved")})
+            return True
+    if ids:
+        focus = list(dict.fromkeys([*state.premise_evidence, *state.focus]))
+        focus = [short for short in focus if short not in ids][:6]
+        with index_attribution(stage="submission_verification"), observation("submission verification", input={"answer": content, "ids": ids}) as verification_obs:
+            supported, reason = _verify_submission(state, content, ids, focus)
+            update_observation(verification_obs, output={"supported": supported, "reason": reason},
+                               level="DEFAULT" if supported else "WARNING")
+        state.verification_supported, state.verification_reason = supported, reason
+        runtime.emit({"type": "verify", "supported": supported, "reason": reason})
+        if not supported:
+            state.rejected_answers.add(_answer_key(content))
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "tool", "content": _clip({
+                "error": "the answer is not supported by the cited passages", "reason": reason,
+                "note": "search again: find a passage that names the person and states the answer, then reply with citations"})})
+            return True
+    if not ids and state.evidence and _looks_like_abstention(content):
+        state.candidate_answer = content
+        state.candidate_passage_ids = []
+        state.candidate_stopped = "content"
+        state.candidate_raw_answer = None
+        state.route = "final"
+        return True
+    if not ids and state.nudges < runtime_limits().nudge_limit:
+        state.nudges += 1
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": (
+            "You did not call a tool or cite passage IDs. If you have enough evidence, reply in plain text "
+            "citing supporting 8-character passage IDs in square brackets [xxxxxxxx]; otherwise continue searching.")})
+        with observation("no tool nudge", input={"turn": turn}):
+            runtime.emit({"type": "nudge", "turn": turn})
+        return True
+    if not ids:
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": "Reply with a supported answer citing 8-character passage IDs [xxxxxxxx], or say the evidence is insufficient."})
+        return True
+    state.candidate_answer = content
+    state.candidate_passage_ids = ids
+    state.candidate_stopped = "content"
+    state.candidate_raw_answer = None
+    state.route = "final"
+    return True
 
 
 def query_centered_passage(row: dict[str, Any], chars: int, query: str) -> dict[str, Any]:
@@ -362,38 +663,108 @@ def start_prefill_prefetch(state: AgentState) -> None:
     state.prefill_future = _retrieval_pool().submit(ctx.run, _run_prefill)
 
 
-def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> None:
-    """Concurrently prefetch multiple semantic_search calls in a multi-tool turn."""
-    if not getattr(state.settings, "parallel_retrieval_fastpath", False) or len(calls) < 2:
-        return
-    from contextvars import copy_context
+def _parse_prefetch_target(state: AgentState, call: dict[str, Any], allowed_tools: set[str]) -> tuple[str, str, int] | None:
     from app.agent.protocol import _int
-    from app.agent.tools.search import _semantic_rows
-    from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.entities import person_full_name
 
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
-    targets: list[tuple[str, int]] = []
-    seen_keys: set[tuple[str, int]] = set()
-    for call in calls:
-        fn = call.get("function") or {}
-        if str(fn.get("name") or "") != "semantic_search":
-            continue
-        arguments = fn.get("arguments") or {}
-        if isinstance(arguments, str):
-            try:
-                arguments = json.loads(arguments)
-            except ValueError:
-                arguments = {}
-        if not isinstance(arguments, dict):
-            continue
-        query = str(arguments.get("query") or "").strip()
-        if not query:
-            continue
+    fn = call.get("function") or {}
+    tname = str(fn.get("name") or "")
+    if tname not in allowed_tools:
+        return None
+    arguments = fn.get("arguments") or {}
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            arguments = {}
+    if not isinstance(arguments, dict):
+        return None
+    query = str(arguments.get("query") or "").strip()
+    if tname == "search_scenes":
+        people = arguments.get("people") or []
+        if isinstance(people, str):
+            people = [people]
+        if getattr(state.settings, "disable_unused_indexes", False):
+            names = [str(p).strip() for p in people if str(p).strip()]
+        else:
+            names = [person_full_name(state.collection, str(p).strip()) for p in people if str(p).strip()]
+        if names:
+            query = " ".join([*names, query]).strip()
+        k = _int(arguments, "k", 2, 1, 5)
+    else:
         k = _int(arguments, "k", 5, 1, max_k)
-        key = (query, k)
-        if key not in seen_keys:
-            seen_keys.add(key)
-            targets.append(key)
+    if not query:
+        return None
+    return (tname, query, k)
+
+
+def submit_streamed_tool_prefetch(state: AgentState, call: dict[str, Any]) -> None:
+    """Start prefetching one read-only tool call asynchronously as soon as it streams from the model."""
+    if not getattr(state.settings, "streaming_tool_pipeline", False):
+        return
+    target = _parse_prefetch_target(state, call, {"semantic_search", "keyword_search", "search_scenes"})
+    if target is None or target in state.tool_prefetch_cache:
+        return
+    from contextvars import copy_context
+    from app.agent.tools.search import _scene_points, _semantic_rows
+    from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.search import keyword_search
+
+    parent = current_index_context()
+    parent_started = parent.started if parent is not None else None
+    q_id = parent.question_id if parent is not None else None
+    r_id = parent.run_id if parent is not None else None
+    t_id = parent.trace_id if parent is not None else None
+    tname, query, k = target
+
+    def _run_one() -> Any:
+        with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
+            if parent_started is not None:
+                child.started = parent_started
+            if tname == "semantic_search":
+                return _semantic_rows(state, query, k), child
+            if tname == "keyword_search":
+                return keyword_search(query, state.collection, k), child
+            ranked, err = _scene_points(state, query, k)
+            return ranked, err, child
+
+    state.tool_prefetch_cache[target] = _retrieval_pool().submit(copy_context().run, _run_one)
+
+
+def consume_prefetched_tool(state: AgentState, key: tuple[str, str, int]) -> Any | None:
+    """Retrieve a prefetched tool result (or resolve a streaming Future) if present."""
+    if key not in state.tool_prefetch_cache:
+        return None
+    item = state.tool_prefetch_cache.pop(key)
+    if hasattr(item, "result"):
+        try:
+            return item.result()
+        except Exception:
+            return None
+    return item
+
+
+def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> None:
+    """Concurrently prefetch multiple independent search/scene tool calls in a multi-tool turn."""
+    parallel_sem = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    parallel_mixed = getattr(state.settings, "parallel_prechecks_and_tools", False)
+    if (not parallel_sem and not parallel_mixed) or len(calls) < 2:
+        return
+    from contextvars import copy_context
+    from app.agent.tools.search import _scene_points, _semantic_rows
+    from app.index_observability import current as current_index_context, question_scope
+    from app.retrieval.search import keyword_search
+
+    allowed_tools = {"semantic_search", "keyword_search", "search_scenes"} if parallel_mixed else {"semantic_search"}
+    targets: list[tuple[str, str, int]] = []
+    seen_keys: set[tuple[str, str, int]] = set()
+    for call in calls:
+        target = _parse_prefetch_target(state, call, allowed_tools)
+        if target is None or target in seen_keys or target in state.tool_prefetch_cache:
+            continue
+        seen_keys.add(target)
+        targets.append(target)
     if len(targets) < 2:
         return
 
@@ -403,18 +774,22 @@ def prefetch_parallel_tools(state: AgentState, calls: list[dict[str, Any]]) -> N
     r_id = parent.run_id if parent is not None else None
     t_id = parent.trace_id if parent is not None else None
 
-    def _run_one(query: str, k: int) -> tuple[list[dict[str, Any]], Any]:
+    def _run_one(tname: str, query: str, k: int) -> Any:
         with question_scope(question_id=q_id, run_id=r_id, trace_id=t_id) as child:
             if parent_started is not None:
                 child.started = parent_started
-            rows = _semantic_rows(state, query, k)
-            return rows, child
+            if tname == "semantic_search":
+                return _semantic_rows(state, query, k), child
+            if tname == "keyword_search":
+                return keyword_search(query, state.collection, k), child
+            ranked, err = _scene_points(state, query, k)
+            return ranked, err, child
 
     pool = _retrieval_pool()
-    futures = [((q, k), pool.submit(copy_context().run, _run_one, q, k)) for q, k in targets[:3]]
-    for (q, k), fut in futures:
+    futures = [((t, q, k), pool.submit(copy_context().run, _run_one, t, q, k)) for t, q, k in targets[:4]]
+    for (t, q, k), fut in futures:
         try:
-            state.tool_prefetch_cache[("semantic_search", q, k)] = fut.result()
+            state.tool_prefetch_cache[(t, q, k)] = fut.result()
         except Exception:
             pass
 
@@ -505,10 +880,15 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         return
 
     prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
+    answer_action = (
+        "you may reply directly in plain text with inline [xxxxxxxx] passage citations"
+        if getattr(state.settings, "native_plain_text_answers", False)
+        else "you may call submit_answer directly"
+    )
     lines = [
         f"Initial index retrieval ({prefill_sources}) before Turn 1. "
         "If these passages already completely and unambiguously answer every part of the question, "
-        "you may call submit_answer directly; otherwise inspect surrounding context with read_passage "
+        f"{answer_action}; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
     ]
     for row in added_rows[:5]:
@@ -516,6 +896,19 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
         lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
+    if getattr(state.settings, "turn5_tail_fixes", False) and _BROAD_OVERVIEW_RE.search(state.question):
+        try:
+            from app.agent.tools.search import _scene_points
+            ranked_scenes, scene_err = _scene_points(state, state.question, 5)
+            if not scene_err and ranked_scenes:
+                overview_lines = ["Broad scene overview (use read_scene or cite member passages as needed):"]
+                for pt, _sc in ranked_scenes:
+                    members = [str(m)[:8] for m in (pt.payload.get("members") or [])[:4]]
+                    summ = str(pt.payload.get("summary") or "").strip()[:260]
+                    overview_lines.append(f"- scene[{str(pt.id)[:8]}] (passages {','.join(members)}): {summ}")
+                lines.append("\n".join(overview_lines))
+        except Exception:
+            pass
 
     state.messages.append({"role": "user", "content": "\n\n".join(lines)})
     state.trace.append({
@@ -561,6 +954,36 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "- A passage must explicitly state the answer, not merely mention the topic; use read_passage on a promising snippet when surrounding context (who is present, what happened just before/after) is needed before answering.",
             "- A passage must explicitly state the answer, not merely mention the topic. If prefilled passages already explicitly state the complete answer to every part of the question, call submit_answer immediately on Turn 1 without calling read_passage or extra searches; only call read_passage when needed text is cut off or surrounding context is missing.",
         )
+    if getattr(settings, "native_plain_text_answers", False):
+        prompt = (
+            prompt
+            .replace(
+                "call submit_answer as soon as retrieved passages clearly answer every part of the question.",
+                "reply directly in plain text (without calling another tool) as soon as retrieved passages clearly answer every part of the question.",
+            )
+            .replace(
+                "call submit_answer immediately on Turn 1 without calling read_passage or extra searches",
+                "reply directly in plain text with inline [xxxxxxxx] citations on Turn 1 without calling read_passage or extra searches",
+            )
+            .replace(
+                "in the passages you cite in passage_ids — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, include that neighbour's 8-char ID in passage_ids too",
+                "in the passages you cite inline — do NOT add extra background or facts from memory. When you use a fact from a neighbour passage returned by read_passage, cite that neighbour's 8-char ID inline too",
+            )
+            .replace(
+                "citing each factual sentence with exact 8-char passage IDs in square brackets like [a1b2c3d4], and list all cited IDs in passage_ids.",
+                "citing each factual sentence with exact 8-char passage IDs in square brackets like [a1b2c3d4].",
+            )
+            .replace(
+                "call submit_answer saying ONLY that the books do not contain this information (do not answer from outside knowledge), with no passage_ids.",
+                "reply directly in plain text saying ONLY that the source texts do not contain this information (do not answer from outside knowledge), without citing unrelated passage IDs.",
+            )
+            .replace(
+                "Supplying passage_ids alone does not cite a sentence. "
+                "When calling submit_answer, include those inline citations inside the answer string and list the "
+                "same IDs in passage_ids. ",
+                "Reply directly in plain text when ready to answer (do not wrap your answer in a tool call). ",
+            )
+        )
     return prompt
 
 
@@ -577,9 +1000,10 @@ def scene_context_for_passage(state: AgentState, full_passage_id: str) -> list[d
         from app.index_observability import qdrant_call, run_access
         from qdrant_client.http import models as qmodels
 
+        from app.agent.tools.search import _collection_exists_cached
         scol = scene_collection(state.collection, state.config)
         client = qdrant_client()
-        if not client.collection_exists(scol):
+        if not _collection_exists_cached(client, scol, use_cache=getattr(state.settings, "fast_retrieval_rerank", False)):
             return []
         points, _ = run_access(
             index_id=f"scene_collection:{scol}", access_method="scene_member_lookup",
@@ -653,10 +1077,11 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
             spec("find_connections", "Entity-card facts and edges linking two people.",
                  {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
         ])
-    specs.append(
-        spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
-             {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
-    )
+    if not getattr(state.settings, "native_plain_text_answers", False):
+        specs.append(
+            spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",
+                 {"answer": {"type": "string"}, "passage_ids": {"type": "array", "items": {"type": "string"}}}, ["answer"]),
+        )
     return specs
 
 

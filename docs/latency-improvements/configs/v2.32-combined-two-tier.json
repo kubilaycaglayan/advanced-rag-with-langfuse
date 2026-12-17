@@ -1,0 +1,9 @@
+{
+  "native_plain_text_answers": true,
+  "fast_tier_model_routing": true,
+  "compact_tool_outputs": true,
+  "fast_retrieval_rerank": true,
+  "turn5_tail_fixes": true,
+  "parallel_prechecks_and_tools": true,
+  "streaming_tool_pipeline": true
+}

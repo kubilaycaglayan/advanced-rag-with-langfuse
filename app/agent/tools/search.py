@@ -18,6 +18,18 @@ from typing import Any
 import time
 
 
+_EXISTING_COLLECTIONS: set[str] = set()
+
+
+def _collection_exists_cached(client: Any, name: str, *, use_cache: bool = False) -> bool:
+    if use_cache and name in _EXISTING_COLLECTIONS:
+        return True
+    exists = bool(client.collection_exists(name))
+    if exists and use_cache:
+        _EXISTING_COLLECTIONS.add(name)
+    return exists
+
+
 def semantic_rankings(config: ResolvedPipelineConfig, collection: str, query: str,
                       k: int, *, vector: list[float] | None = None,
                       quantized: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -51,8 +63,10 @@ def _encode_query_for_state(state: "AgentState", query: str) -> list[float]:
 
 def _semantic_rows(state: "AgentState", query: str, k: int) -> list[dict[str, Any]]:
     parallel = getattr(state.settings, "parallel_retrieval_fastpath", False)
+    fast_rerank = getattr(state.settings, "fast_retrieval_rerank", False)
     vec = _encode_query_for_state(state, query) if parallel else None
-    _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec, quantized=parallel)
+    _, hits = semantic_rankings(state.config, state.collection, query, k, vector=vec,
+                                quantized=parallel or fast_rerank)
     return [{key: value for key, value in row.items() if key != "cosine_similarity"} for row in hits]
 
 
@@ -61,8 +75,9 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
     config = state.config
     name = scene_collection(state.collection, config)
     qdrant = qdrant_client()
+    fast_rerank = getattr(state.settings, "fast_retrieval_rerank", False)
     availability_started = time.perf_counter()
-    if not qdrant.collection_exists(name):
+    if not _collection_exists_cached(qdrant, name, use_cache=fast_rerank):
         ended = time.perf_counter()
         record_access(index_id=f"scene_collection:{name}", access_method="dense_scene_search",
                       access_kind="search", status="error",
@@ -75,7 +90,7 @@ def _scene_points(state: "AgentState", query: str, k: int) -> tuple[list[tuple[A
                                   max(state.settings.scene_candidate_count, k * 4), query, index_kind="scene")
     if not points:
         return [], ""
-    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel).predict(
+    scores = reranker(config.reranker_model.name, config.reranker_model.revision, quantized=parallel or fast_rerank).predict(
         [(query, point.payload["summary"]) for point in points], show_progress_bar=False)
     ranked = sorted(zip(points, (float(score) for score in scores)), key=lambda pair: pair[1], reverse=True)
     return ranked[:k], ""
@@ -99,9 +114,13 @@ def _tool_semantic_search(state: AgentState, args: dict[str, Any]) -> dict[str, 
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
     prefetch_key = ("semantic_search", query, k)
-    if getattr(state.settings, "parallel_retrieval_fastpath", False) and prefetch_key in state.tool_prefetch_cache:
-        from app.agent.latency import merge_index_context
-        rows, child_ctx = state.tool_prefetch_cache.pop(prefetch_key)
+    prefetched = None
+    if (getattr(state.settings, "parallel_retrieval_fastpath", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        rows, child_ctx = prefetched
         merge_index_context(child_ctx)
     else:
         rows = _semantic_rows(state, query, k)
@@ -121,7 +140,17 @@ def _tool_keyword_search(state: AgentState, args: dict[str, Any]) -> dict[str, A
         return {"error": "query is required"}
     max_k = 6 if getattr(state.settings, "prune_unuseful_retrieval", False) else 10
     k = _int(args, "k", 5, 1, max_k)
-    rows = keyword_search(query, state.collection, k)
+    prefetch_key = ("keyword_search", query, k)
+    prefetched = None
+    if (getattr(state.settings, "parallel_prechecks_and_tools", False)
+            or getattr(state.settings, "streaming_tool_pipeline", False)):
+        from app.agent.latency import consume_prefetched_tool, merge_index_context
+        prefetched = consume_prefetched_tool(state, prefetch_key)
+    if prefetched is not None:
+        rows, child_ctx = prefetched
+        merge_index_context(child_ctx)
+    else:
+        rows = keyword_search(query, state.collection, k)
     if not rows:
         return {"query": query, "hits": [], "note": "no passage shares a content word with this query"}
     for row in rows:
