@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from app.cache.intermediate import cache_value as _cache_value
-from app.models.onnx_retrieval import load_int8
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache
@@ -13,6 +12,14 @@ import threading
 
 _MODEL_LOAD_LOCK = threading.Lock()
 _ONNX = ContextVar("onnx_retrieval_runtime", default=False)
+
+
+def load_int8(model_cls, name: str, revision: str | None):
+    try:
+        from app.models.onnx_retrieval import load_int8 as load
+    except ImportError as exc:
+        raise RuntimeError("ONNX retrieval requires the app image built with INSTALL_ONNX=true") from exc
+    return load(model_cls, name, revision)
 
 
 @contextmanager
