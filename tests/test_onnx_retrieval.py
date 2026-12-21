@@ -1,0 +1,46 @@
+"""The optional CPU runtime must stay isolated from released pipelines and indexes."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from unittest import TestCase
+from unittest.mock import patch
+
+from app.models import retrieval
+from app.pipelines.resolver import resolve
+
+
+class OnnxRetrievalTests(TestCase):
+    def test_override_is_strict_and_preserves_index(self):
+        base = resolve("v2.33")
+        candidate = resolve("v2.33", {"onnx_retrieval_runtime": True})
+        self.assertFalse(base.config.onnx_retrieval_runtime)
+        self.assertNotIn("onnx_retrieval_runtime", base.config.manifest())
+        self.assertTrue(candidate.config.manifest()["onnx_retrieval_runtime"])
+        self.assertNotEqual(base.pipeline_id, candidate.pipeline_id)
+        self.assertEqual(base.index, candidate.index)
+        self.assertEqual(base.agent_settings.scene_candidate_count, candidate.agent_settings.scene_candidate_count)
+        for invalid in ("true", 1, None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                resolve("v2.33", {"onnx_retrieval_runtime": invalid})
+
+    def test_prefetch_context_and_backend_caches(self):
+        self.addCleanup(retrieval._embedder_unlocked.cache_clear)
+        self.addCleanup(retrieval._reranker_unlocked.cache_clear)
+        with patch.object(retrieval, "SentenceTransformer") as torch_embedder, \
+                patch.object(retrieval, "CrossEncoder") as torch_reranker, \
+                patch.object(retrieval, "load_int8") as load:
+            base = retrieval.embedder("test-encoder")
+            rank = retrieval.reranker("test-ranker")
+            self.assertIs(base, torch_embedder.return_value)
+            self.assertIs(rank.model, torch_reranker.return_value)
+            with ThreadPoolExecutor(max_workers=1) as pool, self.assertRaisesRegex(ValueError, "exit"):
+                with retrieval.retrieval_runtime(onnx=True):
+                    worker = pool.submit(copy_context().run, retrieval.embedder, "test-encoder")
+                    self.assertIs(worker.result(), load.return_value)
+                    self.assertIs(retrieval.embedder("test-encoder"), worker.result())
+                    self.assertIs(pool.submit(retrieval.embedder, "test-encoder").result(), base)
+                    self.assertIs(retrieval.reranker("test-ranker", quantized=True).model, load.return_value)
+                    self.assertEqual(load.call_count, 2)
+                    raise ValueError("exit")
+            self.assertIs(retrieval.embedder("test-encoder"), base)
+            self.assertIs(retrieval.reranker("test-ranker"), rank)

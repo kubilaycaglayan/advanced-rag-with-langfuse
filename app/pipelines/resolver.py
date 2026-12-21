@@ -97,6 +97,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     index_prefill = overrides.get("index_prefill")
     compact_tool_schemas = overrides.get("compact_tool_schemas")
     allowed = set(block["settings"])
+    allowed.add("onnx_retrieval_runtime")
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_min_tool_calls", "agent_straightforward_min_tool_calls",

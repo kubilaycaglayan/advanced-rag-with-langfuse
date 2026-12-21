@@ -38,6 +38,7 @@ from app.agent.tools.dispatch import _run_tool
 from app.agent.tools.scenes import _initial_scene_message
 from app.agent.tools.scenes import _initial_scene_probe
 from app.models.agent import _tracked_agent_chat
+from app.models.retrieval import retrieval_runtime
 from app.observability import observation
 from app.observability import update as _update_observation
 from app.pipelines.config import ResolvedPipelineConfig
@@ -436,7 +437,8 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
         index_context.parent_observation_id = getattr(root, "id", None)
         runtime.root_observation = root
         try:
-            state = invoke_graph(state, runtime)
+            with retrieval_runtime(onnx=state.config.onnx_retrieval_runtime):
+                state = invoke_graph(state, runtime)
         except BaseException:
             _enqueue_index_batch(index_snapshot())
             raise
