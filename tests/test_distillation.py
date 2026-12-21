@@ -9,10 +9,22 @@ from unittest.mock import patch
 import numpy as np
 
 from scripts.distillation.dataset import split
+from scripts.distillation.generate import validate_reference
 from scripts.distillation.holdout import Screen
 from scripts.distillation.runtime import digest
 from scripts.distillation.screen import filter_questions
 from scripts.distillation.trajectories import clean, independent_batch, quality_error
+
+
+class ReferenceGate(unittest.TestCase):
+    def test_typographic_quotes_preserve_words(self):
+        row = {"question": "What did the visitor decide to do?", "kind": "lookup",
+               "required_facts": ["The visitor returned home."],
+               "quotes": ["I'd like to return to my own home"]}
+        source = ["She said, “I’d like to return to my own home.”"]
+        self.assertIsNone(validate_reference(row, source, ""))
+        row["quotes"] = ["I'd like to go back to my own home"]
+        self.assertEqual(validate_reference(row, source, ""), "unverified_quote")
 
 
 class LeakageGate(unittest.TestCase):
