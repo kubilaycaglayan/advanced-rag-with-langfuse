@@ -1,0 +1,4 @@
+{
+  "agent_model": "qwen3:8b",
+  "agent_think": false
+}
