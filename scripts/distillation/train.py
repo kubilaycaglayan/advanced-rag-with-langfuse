@@ -44,6 +44,19 @@ def evaluate(model, turns, directory):
     return total / tokens
 
 
+def make_model(base):
+    model = AutoModelForCausalLM.from_pretrained(
+        base, local_files_only=True, dtype=torch.bfloat16,
+        attn_implementation="sdpa", device_map={"": "cuda:0"})
+    model.config.use_cache = False
+    model = get_peft_model(model, LoraConfig(
+        r=32, lora_alpha=64, lora_dropout=0.05, task_type="CAUSAL_LM",
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()
+    return model
+
+
 def train(args):
     if args.output.exists():
         raise FileExistsError(args.output)
@@ -52,9 +65,10 @@ def train(args):
         raise ValueError("A verified dataset with validation is required")
     if not torch.cuda.is_available() or not torch.version.hip:
         raise RuntimeError("Expected the existing ROCm PyTorch installation")
-    check_resources(args.output.parent, min_gtt=40)
+    required_gtt = torch.cuda.get_device_properties(0).total_memory / 2**30 * args.gpu_memory_fraction + 4
+    check_resources(args.output.parent, min_gtt=required_gtt)
     torch.set_num_threads(4)
-    torch.cuda.set_per_process_memory_fraction(0.76)
+    torch.cuda.set_per_process_memory_fraction(args.gpu_memory_fraction)
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     tokenizer = AutoTokenizer.from_pretrained(args.base, local_files_only=True)
@@ -65,20 +79,13 @@ def train(args):
                      "dataset_sha256": json.loads(args.dataset.read_text())["sha256"],
                      "epochs": args.epochs, "accumulation": args.accumulation, "seed": args.seed,
                      "rank": 32, "alpha": 64, "dropout": 0.05, "learning_rate": 8e-5,
+                     "gpu_memory_fraction": args.gpu_memory_fraction,
                      "turns": {k: len(v) for k, v in folds.items()}}
     save_json(args.output / "configuration.json", configuration)
     values = dotenv_values(".env")
     client = Langfuse(public_key=values["LANGFUSE_PUBLIC_KEY"],
                       secret_key=values["LANGFUSE_SECRET_KEY"], base_url="http://127.0.0.1:28420")
-    model = AutoModelForCausalLM.from_pretrained(
-        args.base, local_files_only=True, dtype=torch.bfloat16,
-        attn_implementation="sdpa", device_map={"": "cuda:0"})
-    model.config.use_cache = False
-    model = get_peft_model(model, LoraConfig(
-        r=32, lora_alpha=64, lora_dropout=0.05, task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    model.enable_input_require_grads()
+    model = make_model(args.base)
     parameters = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(parameters, lr=8e-5)
     per_epoch = math.ceil(len(folds["train"]) / args.accumulation)
@@ -149,9 +156,12 @@ def main():
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--accumulation", type=int, default=8)
     parser.add_argument("--seed", type=int, default=233)
+    parser.add_argument("--gpu-memory-fraction", type=float, default=0.60)
     args = parser.parse_args()
     if args.epochs < 1 or args.accumulation < 1:
         parser.error("Expected positive training dimensions")
+    if not 0 < args.gpu_memory_fraction <= 0.76:
+        parser.error("GPU allocator fraction must be positive and at most 0.76")
     with exclusive(args.output.parent):
         train(args)
 
