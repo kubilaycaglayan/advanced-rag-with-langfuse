@@ -11,7 +11,7 @@ Tested but not optimized with *The Alienist* by Caleb Carr. <br/>
 - 📚 Can be adapted and optimized for different collections of documents.
 - 🤖 Supports both local and API-based models.
 
-**[🏆 Explore top-performing runs and metrics](docs/best-performing-versions.md)**
+**[🏆 Explore top-performing runs and metrics](docs/archive/best-performing-versions.md)**
 
 The pipeline supports local Ollama and OpenAI options.
 

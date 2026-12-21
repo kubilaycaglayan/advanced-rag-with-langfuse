@@ -1,5 +1,8 @@
 # Repository agent notes
 
+All implementations should be corpus agnostic.
+We should be able to plug in different corpora to the same pipeline, and it should work the same.
+
 ## One-off app containers
 
 Run repository commands from the repository root. The app image does not install `git`, but experiment manifests call it to record the source tree. A bind-mounted worktree also needs a Git safe-directory setting inside the container. Include both from the start when running a one-off app container:
