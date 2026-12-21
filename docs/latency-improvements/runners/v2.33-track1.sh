@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 from app.experiments.cli import cli
-from app.models.retrieval import embedder, reranker, retrieval_runtime
+from app.models.retrieval import embedder, initial_reranking, reranker, retrieval_runtime
 from app.pipelines.resolver import resolve
 
 # Warm the same in-process model instances used by the experiment task.
@@ -48,9 +48,11 @@ with retrieval_runtime(onnx=run.config.onnx_retrieval_runtime):
     embedder(embedding.name, embedding.revision).encode(
         "warm up", normalize_embeddings=True, show_progress_bar=False
     )
-    reranker(ranking.name, ranking.revision, quantized=True).predict(
-        [("warm up", "warm up")] * 30, show_progress_bar=False
-    )
+    pairs = [("warm up", "warm up")] * 30
+    reranker(ranking.name, ranking.revision, quantized=True).predict(pairs, show_progress_bar=False)
+    if run.config.onnx_retrieval_runtime == "prefill":
+        with initial_reranking():
+            reranker(ranking.name, ranking.revision, quantized=True).predict(pairs, show_progress_bar=False)
 print("CPU models ready", run.pipeline_id, file=sys.stderr)
 sys.exit(cli())
 PY

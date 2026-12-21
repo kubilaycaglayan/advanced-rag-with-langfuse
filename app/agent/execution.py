@@ -38,7 +38,7 @@ from app.agent.tools.dispatch import _run_tool
 from app.agent.tools.scenes import _initial_scene_message
 from app.agent.tools.scenes import _initial_scene_probe
 from app.models.agent import _tracked_agent_chat
-from app.models.retrieval import prepare_onnx, retrieval_runtime
+from app.models.retrieval import initial_reranking, prepare_onnx, retrieval_runtime
 from app.observability import observation
 from app.observability import update as _update_observation
 from app.pipelines.config import ResolvedPipelineConfig
@@ -91,7 +91,7 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
                         and is_straightforward_question(state.question))
     if state.settings.initial_scene_probe and not skip_scene_probe:
         started_probe = time.perf_counter()
-        with index_attribution(stage="initial_scene_probe"), observation("initial scene probe", input=state.question) as probe_observation:
+        with initial_reranking(), index_attribution(stage="initial_scene_probe"), observation("initial scene probe", input=state.question) as probe_observation:
             scene, probe_error = _initial_scene_probe(state)
             update_observation(probe_observation,
                                output={"scene": scene, "error": probe_error or None})
@@ -138,7 +138,7 @@ def prepare_question(state: ExecutionState, runtime: AgentRuntime) -> None:
         messages.append({"role": "user", "content": premise_message})
         state.trace.append({"tool": "premise probe", "arguments": {"question": state.question},
                             "seconds": 0.0, "error": None, "result_ids": state.premise_evidence})
-    with index_attribution(stage="prefill"):
+    with initial_reranking(), index_attribution(stage="prefill"):
         maybe_append_index_prefill(state)
     state.route = "decide"
 

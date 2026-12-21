@@ -43,6 +43,9 @@ class GenerationSettings:
             raise ValueError("generation output_budgets must contain positive integers")
 
 
+RetrievalRuntime = bool | Literal["embedder", "reranker", "prefill"]
+
+
 @dataclass(frozen=True)
 class ResolvedPipelineConfig:
     retrieval_mode: str = "full"
@@ -66,7 +69,7 @@ class ResolvedPipelineConfig:
     entity_index_checksum: str | None = None
     corpus_checksum: str = ""
     prompt_hashes: Mapping[str, str] | None = None
-    onnx_retrieval_runtime: bool | Literal["embedder", "reranker"] = False
+    onnx_retrieval_runtime: RetrievalRuntime = False
 
     def __post_init__(self) -> None:
         for field_name in ("entity_index", "entity_index_checksum"):
@@ -95,8 +98,8 @@ class ResolvedPipelineConfig:
         if self.passage_overlap and not self.min_passage_chars:
             raise ValueError("passage_overlap requires min_passage_chars (paragraph merging)")
         runtime = self.onnx_retrieval_runtime
-        if not isinstance(runtime, bool) and runtime not in ("embedder", "reranker"):
-            raise ValueError("onnx_retrieval_runtime must be a boolean, 'embedder' or 'reranker'")
+        if not isinstance(runtime, bool) and runtime not in ("embedder", "reranker", "prefill"):
+            raise ValueError("onnx_retrieval_runtime must be a boolean, 'embedder', 'reranker' or 'prefill'")
         for name in ("hyde", "parallel_transformations", "name_completion", "scene_thinking"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")

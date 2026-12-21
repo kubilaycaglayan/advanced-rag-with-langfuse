@@ -75,3 +75,14 @@ class OnnxRetrievalTests(TestCase):
         self.assertEqual(captured[1], captured[3])
         self.assertEqual(captured[2], captured[6])
         self.assertEqual(captured[5], captured[7])
+
+    def test_prefill_runtime_only_changes_initial_reranking(self):
+        config = resolve("v2.33", {"onnx_retrieval_runtime": "prefill"}).config
+        with retrieval.retrieval_runtime(onnx=config.onnx_retrieval_runtime), \
+                patch.object(retrieval, "_reranker_unlocked") as rank:
+            with retrieval.initial_reranking():
+                launched = copy_context()
+            launched.run(retrieval.reranker, "ranker", quantized=True)
+            rank.assert_called_with("ranker", None, quantized=True, onnx=True)
+            retrieval.reranker("ranker", quantized=True)
+            rank.assert_called_with("ranker", None, quantized=True, onnx=False)

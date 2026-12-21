@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 from app.cache.intermediate import cache_value as _cache_value
-from contextlib import contextmanager
+from app.pipelines.config import ResolvedPipelineConfig, RetrievalRuntime
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from functools import lru_cache
 from sentence_transformers import CrossEncoder
 from sentence_transformers import SentenceTransformer
-from typing import Any, Literal
+from typing import Any
 import threading
 
 _MODEL_LOAD_LOCK = threading.Lock()
-_Runtime = bool | Literal["embedder", "reranker"]
-_ONNX = ContextVar[_Runtime]("onnx_retrieval_runtime", default=False)
+_ONNX = ContextVar[RetrievalRuntime]("onnx_retrieval_runtime", default=False)
 
 
 def _enabled(component: str) -> bool:
@@ -29,13 +29,18 @@ def load_int8(model_cls, name: str, revision: str | None):
 
 
 @contextmanager
-def retrieval_runtime(*, onnx: _Runtime):
+def retrieval_runtime(*, onnx: RetrievalRuntime):
     """Scope the backend to a question, including its copied prefetch contexts."""
     token = _ONNX.set(onnx)
     try:
         yield
     finally:
         _ONNX.reset(token)
+
+
+def initial_reranking():
+    """Limit experimental scoring to retrieval before tool scores enter the prompt."""
+    return retrieval_runtime(onnx="reranker") if _ONNX.get() == "prefill" else nullcontext()
 
 
 @lru_cache(maxsize=4)
@@ -98,9 +103,10 @@ def encode_query(text: str, model: str, revision: str | None = None) -> list[flo
                             text, normalize_embeddings=True, show_progress_bar=False).tolist())
 
 
-def prepare_onnx(config) -> None:
+def prepare_onnx(config: ResolvedPipelineConfig) -> None:
     """Surface missing graphs or dependencies before the agent's fail-open tool paths."""
     if _enabled("embedder"):
         embedder(config.embedding_model.name, config.embedding_model.revision)
-    if _enabled("reranker"):
-        reranker(config.reranker_model.name, config.reranker_model.revision)
+    with initial_reranking():
+        if _enabled("reranker"):
+            reranker(config.reranker_model.name, config.reranker_model.revision)
