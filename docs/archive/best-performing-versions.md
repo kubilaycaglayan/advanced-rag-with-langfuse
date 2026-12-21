@@ -23,7 +23,7 @@ Values are means per group.
       <th rowspan="2">Execution ID</th>
     </tr>
     <tr>
-      <th>Qwen</th>
+      <th></th>
       <th>P5</th>
       <th>P10</th>
       <th>H5</th>
@@ -37,6 +37,23 @@ Values are means per group.
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.33-qwen4:35b-a3b</td>
+      <td>0.95(36)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>10.22</td>
+      <td>0.000</td>
+      <td><a href="cb6af01e2d0cafee">cb6a</a></td>
+      <td><a href="08c638b7-cd1e-43f1-9266-4e29768ab1e2">08c6</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.20-gpt-6-luna</td>
       <td>0.92(36)</td>
       <td>0.49(5)</td>
@@ -53,7 +70,7 @@ Values are means per group.
       <td><a href="bc42ea70">bc42</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.91(36)</td>
       <td>0.34(28)</td>
@@ -70,7 +87,7 @@ Values are means per group.
       <td><a href="d5e9c5ad">d5e9</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.90(35)</td>
       <td>0.37(5)</td>
@@ -87,7 +104,7 @@ Values are means per group.
       <td><a href="5bd718f0">5bd7</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.90(36)</td>
       <td>0.29(31)</td>
@@ -103,44 +120,12 @@ Values are means per group.
       <td><a href="4dc5a0a71e072c74">4dc5</a></td>
       <td><a href="2a7000ac">2a70</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.20-qwen4:35b-a3b</td>
-      <td>0.89(36)</td>
-      <td>0.20(5)</td>
-      <td>0.12(3)</td>
-      <td>1.00(2)</td>
-      <td>1.00(2)</td>
-      <td>0.08(5)</td>
-      <td>0.76(5)</td>
-      <td>0.92(29)</td>
-      <td>0.93(36)</td>
-      <td>33.28</td>
-      <td>0.000</td>
-      <td><a href="c84bd5d6b5bf20ec">c84b</a></td>
-      <td><a href="012f4325-491d-4883-bb5d-61a46ee200eb">012f</a></td>
-    </tr>
-    <tr>
-      <th>6</th>
-      <td>v2.1-qwen3:8b</td>
-      <td>0.88(36)</td>
-      <td>0.18(30)</td>
-      <td>0.16(5)</td>
-      <td>0.75(2)</td>
-      <td>0.50(1)</td>
-      <td>0.10(33)</td>
-      <td>0.49(30)</td>
-      <td>—</td>
-      <td>0.85(36)</td>
-      <td>31.01</td>
-      <td>—</td>
-      <td><a href="40346a8d399ed2c7">4034</a></td>
-      <td><a href="1693c551">1693</a></td>
-    </tr>
   </tbody>
 </table>
 
-2026-11-13 evaluator coverage for QA.csv rank 3: P@5 30/36, P@10 5/36, H@5 2/36, H@10 1/36, SetP 33/36, CtxR 30/36, Faith 0/36, Rel 36/36. Faithfulness was unavailable because the recorded traces lacked sufficient agent input or used unsupported or rewritten answer paths.
+The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality metrics were not run for these executions, so those cells are blank. Latency is mean answer time, and local inference has no recorded provider charge.
+
+2026-11-13 evaluator coverage for the QA.csv v2.18-gpt-6-luna row: P@5 30/36, P@10 5/36, H@5 2/36, H@10 1/36, SetP 33/36, CtxR 30/36, Faith 0/36, Rel 36/36. Faithfulness was unavailable because the recorded traces lacked sufficient agent input or used unsupported or rewritten answer paths.
 
 2026-11-26 evaluator coverage for v2.17 OpenAI: P@5 5/36, P@10 1/36, H@5 2/36, H@10 1/36, SetP 5/36, CtxR 5/36, Faith 32/36, Rel 36/36. Retrieval metrics were available for five qrels-ready questions; faithfulness was skipped for four answers that were rewritten after the agent response.
 
@@ -161,7 +146,7 @@ Values are means per group.
       <th rowspan="2">Execution ID</th>
     </tr>
     <tr>
-      <th>Qwen</th>
+      <th></th>
       <th>P5</th>
       <th>P10</th>
       <th>H5</th>
@@ -258,23 +243,6 @@ Values are means per group.
       <td><a href="806ac6a6e4648df5">806a</a></td>
       <td><a href="ea32cd90">ea32</a></td>
     </tr>
-    <tr>
-      <th>6</th>
-      <td>v2.12-gpt-6-luna</td>
-      <td>0.77(15)</td>
-      <td>0.06(12)</td>
-      <td>0.10(2)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.02(13)</td>
-      <td>0.65(13)</td>
-      <td>1.00(8)</td>
-      <td>0.97(15)</td>
-      <td>26.60</td>
-      <td>0.003</td>
-      <td><a href="8451bbff73197241">8451</a></td>
-      <td><a href="77f54b4d">77f5</a></td>
-    </tr>
   </tbody>
 </table>
 
@@ -297,7 +265,7 @@ Values are means per group.
       <th rowspan="2">Execution ID</th>
     </tr>
     <tr>
-      <th>Qwen</th>
+      <th></th>
       <th>P5</th>
       <th>P10</th>
       <th>H5</th>
@@ -345,6 +313,23 @@ Values are means per group.
     </tr>
     <tr>
       <th>3</th>
+      <td>v2.33-qwen4:35b-a3b</td>
+      <td>0.93(28)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>14.75</td>
+      <td>0.000</td>
+      <td><a href="2d1cfe33471cd974">2d1c</a></td>
+      <td><a href="ea436f77-bf3f-434a-9f5a-ff397f539b35">ea43</a></td>
+    </tr>
+    <tr>
+      <th>4</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.91(28)</td>
       <td>0.09(18)</td>
@@ -361,7 +346,7 @@ Values are means per group.
       <td><a href="3d8897b7">3d88</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.91(28)</td>
       <td>0.10(23)</td>
@@ -377,44 +362,8 @@ Values are means per group.
       <td><a href="0b734a45bf8af6c1">0b73</a></td>
       <td><a href="75afee7d">75af</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.3-gpt-6-luna</td>
-      <td>0.89(28)</td>
-      <td>0.11(21)</td>
-      <td>0.15(2)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.05(24)</td>
-      <td>0.62(23)</td>
-      <td>0.96(24)</td>
-      <td>0.97(28)</td>
-      <td>12.46</td>
-      <td>0.001</td>
-      <td><a href="833fe4ec4d1f8528">833f</a></td>
-      <td><a href="7e6ac174">7e6a</a></td>
-    </tr>
-    <tr>
-      <th>6</th>
-      <td>v2.20-gpt-6-luna (27+1 retry)</td>
-      <td>0.88(28)</td>
-      <td>0.14(22)</td>
-      <td>0.14(5)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.07(24)</td>
-      <td>0.61(23)</td>
-      <td>0.99(23)</td>
-      <td>0.93(28)</td>
-      <td>11.33</td>
-      <td>0.001</td>
-      <td><a href="082840065889f95f">0828</a> + <a href="8c9083eb0e42ed07">8c90</a></td>
-      <td><a href="d77f50a8">d77f</a> + <a href="6a4df1a5">6a4d</a></td>
-    </tr>
   </tbody>
 </table>
-
-The v2.20 row combines the 27 successful items from its full-dataset execution with the successful retry for the remaining item; metrics use one score per dataset item.
 
 2026-11-13 evaluator coverage for the previous v2.13-qwen3.6:35b winner: P@5 18/28, P@10 4/28, SetP 24/28, CtxR 23/28, Faith 17/28, Rel 28/28. Faithfulness was unavailable on 11 traces because of answer-path or rewrite guards.
 
@@ -437,7 +386,7 @@ The v2.20 row combines the 27 successful items from its full-dataset execution w
       <th rowspan="2">Execution ID</th>
     </tr>
     <tr>
-      <th>Qwen</th>
+      <th></th>
       <th>P5</th>
       <th>P10</th>
       <th>H5</th>
@@ -534,29 +483,12 @@ The v2.20 row combines the 27 successful items from its full-dataset execution w
       <td><a href="ea0e89b8936df576">ea0e</a></td>
       <td><a href="0051c93e-6c8e-4182-8791-dc92fdd174c9">0051</a></td>
     </tr>
-    <tr>
-      <th>6</th>
-      <td>v2.20-gpt-6-luna†</td>
-      <td>0.78(11)</td>
-      <td>0.05(6)</td>
-      <td>0.03(3)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.06(9)</td>
-      <td>0.72(9)</td>
-      <td>1.00(7)</td>
-      <td>0.94(9)</td>
-      <td>10.32</td>
-      <td>0.003</td>
-      <td><a href="823a133d6522169f">823a</a></td>
-      <td><a href="b114d923">b114</a></td>
-    </tr>
   </tbody>
 </table>
 
-The v2.20-qwen4:35b-a3b rows are sequential local Ollama runs with all application cache layers refreshed. The agent context window was 16,384 tokens; quality metrics were judged by qwen3.6:35b. Two Additional Questions items had no qrels and were omitted from retrieval and answer-quality metrics. Local inference has no recorded provider charge, shown as $0.000 per question.
+The v2.20-qwen4:35b-a3b row is a sequential local Ollama run with all application cache layers refreshed. The v2.20 agent context window was 16,384 tokens; its quality metrics were judged by qwen3.6:35b. Two Additional Questions items had no qrels and were omitted from retrieval and answer-quality metrics. Local inference has no recorded provider charge, shown as $0.000 per question.
 
-† The daggered v2.20 rows summarize the full-dataset combined speed experiments, executed as derived v2.19 runs before registration. Their speed settings match v2.20; those runs additionally disabled OpenAI prompt caching and bypassed application caches. The released v2.20 catalog leaves provider prompt caching enabled. Latency and cost are therefore cache-free experiment measurements, not expected default-cache timings. Quality-metric counts vary because qrels or trace paths do not support every measure.
+Quality-metric counts vary because qrels or trace paths do not support every measure.
 
 ## Corpora: The Alienist
 
@@ -577,7 +509,7 @@ The v2.20-qwen4:35b-a3b rows are sequential local Ollama runs with all applicati
       <th rowspan="2">Execution ID</th>
     </tr>
     <tr>
-      <th>Qwen</th>
+      <th></th>
       <th>P5</th>
       <th>P10</th>
       <th>H5</th>
