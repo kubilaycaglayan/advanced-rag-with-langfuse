@@ -54,3 +54,24 @@ class OnnxRetrievalTests(TestCase):
                     rank.reset_mock()
                     retrieval.prepare_onnx(config)
                     self.assertEqual((embed.call_count, rank.call_count), expected)
+
+    def test_intermediate_cache_keys_separate_only_active_components(self):
+        self.addCleanup(retrieval._reranker_unlocked.cache_clear)
+        captured = []
+
+        def read_key(layer, operation, key, **kwargs):
+            captured.append((layer, key))
+            return []
+
+        with patch.object(retrieval, "_cache_value", side_effect=read_key), \
+                patch.object(retrieval, "CrossEncoder"), patch.object(retrieval, "load_int8"):
+            for mode in (False, "embedder", "reranker", True):
+                with retrieval.retrieval_runtime(onnx=mode):
+                    retrieval.encode_query("query", "encoder")
+                    retrieval.reranker("ranker").predict([("query", "passage")])
+        self.assertEqual([bool(key.get("onnx_int8")) for layer, key in captured],
+                         [False, False, True, False, False, True, True, True])
+        self.assertEqual(captured[0], captured[4])
+        self.assertEqual(captured[1], captured[3])
+        self.assertEqual(captured[2], captured[6])
+        self.assertEqual(captured[5], captured[7])
