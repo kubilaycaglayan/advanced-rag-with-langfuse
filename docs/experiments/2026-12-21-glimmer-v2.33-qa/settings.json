@@ -1,0 +1,4 @@
+{
+  "agent_model": "muse-glimmer-1.5:latest",
+  "agent_think": false
+}
