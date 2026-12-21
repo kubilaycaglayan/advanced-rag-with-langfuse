@@ -8,7 +8,7 @@ from functools import lru_cache
 import json
 import os
 import math
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -66,7 +66,7 @@ class ResolvedPipelineConfig:
     entity_index_checksum: str | None = None
     corpus_checksum: str = ""
     prompt_hashes: Mapping[str, str] | None = None
-    onnx_retrieval_runtime: bool = False
+    onnx_retrieval_runtime: bool | Literal["embedder", "reranker"] = False
 
     def __post_init__(self) -> None:
         for field_name in ("entity_index", "entity_index_checksum"):
@@ -94,7 +94,10 @@ class ResolvedPipelineConfig:
                 raise ValueError(f"{name} is out of range")
         if self.passage_overlap and not self.min_passage_chars:
             raise ValueError("passage_overlap requires min_passage_chars (paragraph merging)")
-        for name in ("hyde", "parallel_transformations", "name_completion", "scene_thinking", "onnx_retrieval_runtime"):
+        runtime = self.onnx_retrieval_runtime
+        if not isinstance(runtime, bool) and runtime not in ("embedder", "reranker"):
+            raise ValueError("onnx_retrieval_runtime must be a boolean, 'embedder' or 'reranker'")
+        for name in ("hyde", "parallel_transformations", "name_completion", "scene_thinking"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
         if self.retrieval_mode not in {"baseline", "hyde", "query_expansion", "hyde_query_expansion", "full"}:

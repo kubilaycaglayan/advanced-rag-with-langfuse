@@ -19,7 +19,7 @@ class OnnxRetrievalTests(TestCase):
         self.assertNotEqual(base.pipeline_id, candidate.pipeline_id)
         self.assertEqual(base.index, candidate.index)
         self.assertEqual(base.agent_settings.scene_candidate_count, candidate.agent_settings.scene_candidate_count)
-        for invalid in ("true", 1, None):
+        for invalid in ("true", 1, None, [], "other"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 resolve("v2.33", {"onnx_retrieval_runtime": invalid})
 
@@ -44,3 +44,13 @@ class OnnxRetrievalTests(TestCase):
                     raise ValueError("exit")
             self.assertIs(retrieval.embedder("test-encoder"), base)
             self.assertIs(retrieval.reranker("test-ranker"), rank)
+
+    def test_component_isolation_and_early_model_loading(self):
+        config = resolve("v2.33").config
+        with patch.object(retrieval, "embedder") as embed, patch.object(retrieval, "reranker") as rank:
+            for mode, expected in [(False, (0, 0)), ("embedder", (1, 0)), ("reranker", (0, 1)), (True, (1, 1))]:
+                with self.subTest(mode=mode), retrieval.retrieval_runtime(onnx=mode):
+                    embed.reset_mock()
+                    rank.reset_mock()
+                    retrieval.prepare_onnx(config)
+                    self.assertEqual((embed.call_count, rank.call_count), expected)
