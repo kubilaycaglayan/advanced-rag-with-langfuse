@@ -1,0 +1,160 @@
+"""Train assistant-only Qwen3 LoRA on a frozen, verified local dataset."""
+import argparse
+import json
+import math
+import random
+import shutil
+import time
+from pathlib import Path
+
+import torch
+from dotenv import dotenv_values
+from langfuse import Langfuse
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from scripts.distillation.runtime import (
+    check_resources,
+    exclusive,
+    save_json,
+    verify_file,
+)
+from scripts.distillation.tokens import encode
+
+
+def loss(model, turn):
+    device = next(model.parameters()).device
+    positions = torch.arange(turn.start - 1, turn.labels.numel() - 1, device=device)
+    logits = model(input_ids=turn.input_ids[None].to(device), use_cache=False,
+                   logits_to_keep=positions).logits[0]
+    return torch.nn.functional.cross_entropy(logits.float(), turn.labels[turn.start:].to(device))
+
+
+def evaluate(model, turns, directory):
+    model.eval()
+    total, tokens = 0.0, 0
+    with torch.inference_mode():
+        for turn in turns:
+            check_resources(directory)
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                value = loss(model, turn)
+            total += value.item() * turn.targets
+            tokens += turn.targets
+    model.train()
+    return total / tokens
+
+
+def train(args):
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    data = verify_file(args.dataset)
+    if len(data["train"]) + len(data["validation"]) < 400 or not data["validation"]:
+        raise ValueError("A verified dataset with validation is required")
+    if not torch.cuda.is_available() or not torch.version.hip:
+        raise RuntimeError("Expected the existing ROCm PyTorch installation")
+    check_resources(args.output.parent, min_gtt=40)
+    torch.set_num_threads(4)
+    torch.cuda.set_per_process_memory_fraction(0.76)
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    tokenizer = AutoTokenizer.from_pretrained(args.base, local_files_only=True)
+    folds = {key: [turn for row in data[key] for turn in encode(tokenizer, row)]
+             for key in ("train", "validation")}
+    args.output.mkdir(parents=True)
+    configuration = {"base": str(args.base), "dataset": str(args.dataset),
+                     "dataset_sha256": json.loads(args.dataset.read_text())["sha256"],
+                     "epochs": args.epochs, "accumulation": args.accumulation, "seed": args.seed,
+                     "rank": 32, "alpha": 64, "dropout": 0.05, "learning_rate": 8e-5,
+                     "turns": {k: len(v) for k, v in folds.items()}}
+    save_json(args.output / "configuration.json", configuration)
+    values = dotenv_values(".env")
+    client = Langfuse(public_key=values["LANGFUSE_PUBLIC_KEY"],
+                      secret_key=values["LANGFUSE_SECRET_KEY"], base_url="http://127.0.0.1:28420")
+    model = AutoModelForCausalLM.from_pretrained(
+        args.base, local_files_only=True, dtype=torch.bfloat16,
+        attn_implementation="sdpa", device_map={"": "cuda:0"})
+    model.config.use_cache = False
+    model = get_peft_model(model, LoraConfig(
+        r=32, lora_alpha=64, lora_dropout=0.05, task_type="CAUSAL_LM",
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()
+    parameters = [p for p in model.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(parameters, lr=8e-5)
+    per_epoch = math.ceil(len(folds["train"]) / args.accumulation)
+    steps = per_epoch * args.epochs
+    warmup = max(1, math.ceil(steps * 0.05))
+    best = float("inf")
+    step = 0
+    start = time.monotonic()
+    with client.start_as_current_observation(name="v2.33 LoRA training", as_type="span",
+                                             input=configuration) as span:
+        initial = evaluate(model, folds["validation"], args.output)
+        print(json.dumps({"initial_validation_loss": initial, "trace": span.trace_id}), flush=True)
+        for epoch in range(args.epochs):
+            turns = list(folds["train"])
+            random.Random(args.seed + epoch).shuffle(turns)
+            for offset in range(0, len(turns), args.accumulation):
+                stats = check_resources(args.output)
+                batch = turns[offset:offset + args.accumulation]
+                optimizer.zero_grad(set_to_none=True)
+                train_loss = 0.0
+                for turn in batch:
+                    with torch.autocast("cuda", dtype=torch.bfloat16):
+                        value = loss(model, turn)
+                    if not torch.isfinite(value):
+                        raise RuntimeError("Non-finite training loss")
+                    train_loss += value.detach().item()
+                    (value / len(batch)).backward()
+                torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+                factor = ((step + 1) / warmup if step < warmup else
+                          (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup))) / 2)
+                for group in optimizer.param_groups:
+                    group["lr"] = 8e-5 * factor
+                optimizer.step()
+                step += 1
+                record = {"epoch": epoch + (offset + len(batch)) / len(turns), "step": step,
+                          "loss": train_loss / len(batch), "learning_rate": 8e-5 * factor,
+                          "elapsed": time.monotonic() - start, "resources": stats,
+                          "gpu_peak_gib": torch.cuda.max_memory_allocated() / 2**30}
+                if step % max(1, per_epoch // 2) == 0 or offset + len(batch) == len(turns):
+                    validation = evaluate(model, folds["validation"], args.output)
+                    record["validation_loss"] = validation
+                    if validation < best:
+                        best = validation
+                        target = args.output / f"checkpoint-{step}"
+                        model.save_pretrained(target, safe_serialization=True)
+                        tokenizer.save_pretrained(target)
+                        save_json(args.output / "best.json", {"checkpoint": target.name,
+                                  "validation_loss": best, "step": step})
+                    client.create_score(trace_id=span.trace_id, name="validation_loss",
+                                        value=validation, data_type="NUMERIC", metadata={"step": step})
+                with (args.output / "progress.jsonl").open("a") as log:
+                    log.write(json.dumps(record) + "\n")
+                print(json.dumps(record), flush=True)
+                span.update(output=record)
+                client.flush()
+        span.update(output={"best_validation_loss": best, "initial_validation_loss": initial,
+                            "steps": step, "elapsed": time.monotonic() - start})
+    client.flush()
+    client.api.trace.get(span.trace_id)
+    shutil.copyfile(args.output / "best.json", args.output / "completed.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", type=Path, required=True)
+    parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, default=2)
+    parser.add_argument("--accumulation", type=int, default=8)
+    parser.add_argument("--seed", type=int, default=233)
+    args = parser.parse_args()
+    if args.epochs < 1 or args.accumulation < 1:
+        parser.error("Expected positive training dimensions")
+    with exclusive(args.output.parent):
+        train(args)
+
+
+if __name__ == "__main__":
+    main()
