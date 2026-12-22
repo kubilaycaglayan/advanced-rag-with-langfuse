@@ -95,10 +95,13 @@ def wait_for_trace(trace_id: str, comparison_id: str, timeout: float = 45) -> di
             root = next((item for item in observations
                          if item.get("isRootObservation") and item.get("name") == "rag ask"), None)
             if root:
+                expected_session = f"model-comparison-{comparison_id}"
                 metadata = root.get("metadata") or {}
-                if metadata.get("comparison_id") == comparison_id:
+                if (root.get("sessionId") == expected_session
+                        or metadata.get("comparison_id") == comparison_id):
                     return root
-                last_error = f"root trace metadata did not contain comparison_id={comparison_id!r}: {metadata!r}"
+                last_error = (f"root trace was not linked to comparison {comparison_id!r}: "
+                              f"sessionId={root.get('sessionId')!r}, metadata={metadata!r}")
             else:
                 last_error = "root rag ask observation not visible yet"
         except (HTTPError, OSError, RuntimeError) as exc:
