@@ -10,19 +10,19 @@ from app.pipelines.resolver import resolve
 
 
 class PipelineDrafts(unittest.TestCase):
-    def test_finalization_draft_enables_fixes_without_changing_release(self):
+    def test_adopted_finalization_release_enables_fixes_and_preserves_previous_release(self):
         released = resolve("v2.33")
-        draft = resolve("v2.34")
-        self.assertEqual(draft.status, "draft")
-        self.assertEqual(draft.config, released.config)
+        current = resolve("v2.34")
+        self.assertEqual(current.status, "released")
+        self.assertEqual(current.config, released.config)
         for flag in ("full_evidence_finalization", "tool_free_budget_answer"):
             with self.subTest(flag=flag):
                 self.assertFalse(getattr(released.agent_settings, flag))
-                self.assertTrue(getattr(draft.agent_settings, flag))
+                self.assertTrue(getattr(current.agent_settings, flag))
                 disabled = resolve("v2.34", {flag: False})
                 self.assertFalse(getattr(disabled.agent_settings, flag))
                 self.assertTrue(disabled.derived)
-                self.assertNotEqual(disabled.pipeline_id, draft.pipeline_id)
+                self.assertNotEqual(disabled.pipeline_id, current.pipeline_id)
                 with self.assertRaisesRegex(ValueError, "must be bool"):
                     resolve("v2.34", {flag: "true"})
 
@@ -49,7 +49,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(first.pipeline_id.startswith("draft-v99-"))
         self.assertEqual(first.fingerprint, fingerprint(self.draft))
         self.assertNotIn("v99", first_catalog.releases)
-        self.assertEqual(resolve(catalog=first_catalog).version, "v2.33")
+        self.assertEqual(resolve(catalog=first_catalog).version, "v2.34")
         self.draft["agent"]["max_turns"] += 1
         second = resolve("v99", catalog=self.catalog())
         self.assertNotEqual(first.pipeline_id, second.pipeline_id)
@@ -57,7 +57,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(resolve("v99", {"agent_max_turns": 2}, catalog=self.catalog()).derived)
 
     def test_draft_cannot_be_default(self):
-        self.source = self.source.replace('"default": "v2.33"', '"default": "v99"')
+        self.source = self.source.replace('"default": "v2.34"', '"default": "v99"')
         with self.assertRaisesRegex(ValueError, "default must name a released pipeline"):
             self.catalog()
 

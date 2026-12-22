@@ -35,11 +35,11 @@ class PipelineVersions(TestCase):
 
     def test_default_and_derived_resolve(self):
         base = resolve()
-        self.assertEqual(base.version, "v2.33")
+        self.assertEqual(base.version, "v2.34")
         self.assertEqual(base.engine, "agent")
         self.assertEqual(base.execution_backend, "langgraph")
         self.assertFalse(base.derived)
-        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.33-"))
+        self.assertTrue(base.pipeline_id.startswith("pipeline-v2.34-"))
         self.assertTrue(base.agent_settings.disable_unused_indexes)
         self.assertTrue(base.agent_settings.prune_unuseful_retrieval)
         self.assertTrue(base.agent_settings.prefill_turn1_fastpath)
@@ -72,7 +72,7 @@ class PipelineVersions(TestCase):
     def test_legacy_engine_alias(self):
         with self.assertRaisesRegex(ValueError, "only the agent"):
             resolve(engine="fixed")
-        self.assertEqual(resolve(engine="agent").version, "v2.33")
+        self.assertEqual(resolve(engine="agent").version, "v2.34")
 
     def test_catalog_matches_graph_nodes(self):
         declared = {step["name"] for step in load_catalog().get("v2.27")["flow"]}
@@ -193,8 +193,8 @@ class SupportedCatalog(TestCase):
         catalog = load_catalog()
         self.assertEqual({version for version, block in catalog.versions.items()
                           if block["status"] == "released"}, set(catalog.releases))
-        self.assertEqual(catalog.get("v2.34")["status"], "draft")
-        self.assertEqual(catalog.default, "v2.33")
+        self.assertEqual(catalog.get("v2.34")["status"], "released")
+        self.assertEqual(catalog.default, "v2.34")
         self.assertIn("v2.33", catalog.versions)
         self.assertIn("v2.32", catalog.versions)
         self.assertIn("v2.31", catalog.versions)
@@ -263,7 +263,7 @@ class AdoptedCombination(TestCase):
         self.assertFalse(v232.agent_settings.turn5_tail_fixes)
         self.assertFalse(v232.agent_settings.parallel_prechecks_and_tools)
         self.assertFalse(v232.agent_settings.streaming_tool_pipeline)
-        self.assertEqual(current.version, "v2.33")
+        self.assertEqual(current.version, "v2.34")
         self.assertFalse(current.derived)
         self.assertTrue(current.agent_settings.disable_unused_indexes)
         self.assertTrue(current.agent_settings.prune_unuseful_retrieval)

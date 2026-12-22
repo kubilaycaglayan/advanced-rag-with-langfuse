@@ -279,7 +279,7 @@ class VersionPayloadContract(TestCase):
                     response = client.post("/experiments/run", json={"customPayload": payload}, headers=headers)
                     self.assertEqual(response.status_code, 400, response.text)
 
-    def test_langfuse_remote_payload_selects_v2_16_before_queueing(self):
+    def test_langfuse_remote_payload_selects_explicit_released_pipeline_before_queueing(self):
         dataset = SimpleNamespace(id="dataset-1", project_id="project-1")
         project = SimpleNamespace(id="project-1", name="millenium")
         fake = SimpleNamespace(get_dataset=lambda name: dataset,
@@ -290,10 +290,10 @@ class VersionPayloadContract(TestCase):
              patch("app.api.experiments.langfuse_enabled", return_value=True), \
              patch("app.api.experiments.submit", return_value=(row, True)) as submit:
             response = TestClient(app).post("/experiments/run", json={"datasetName": "QA.csv",
-                "customPayload": json.dumps({"pipeline": "v2.27"})},
+                "customPayload": json.dumps({"pipeline": "v2.33"})},
                 headers={"X-Experiment-Trigger-Token": "test-token"})
         self.assertEqual(response.status_code, 202, response.text)
         payload = submit.call_args.args[0]
-        self.assertEqual(payload["pipeline"], "v2.27")
+        self.assertEqual(payload["pipeline"], "v2.33")
         self.assertEqual(payload["settings"], {})
-        self.assertEqual(payload["variant_label"], "v2.27")
+        self.assertEqual(payload["variant_label"], "v2.33")

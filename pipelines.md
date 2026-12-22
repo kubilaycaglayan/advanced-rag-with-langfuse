@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.33, carrying forward v2.32 while adopting `native_plain_text_answers` (removing `submit_answer` from tool schemas and accepting direct plain-text cited replies and abstentions, commit `9c7c1e5`), `compact_tool_outputs` (flat-line tool outputs with in-session duplicate snippet and scene-summary suppression, commit `469acd5`), `fast_retrieval_rerank` (positive Qdrant `collection_exists` caching and INT8 dynamic-quantized synthesis/moment reranking at full 30-candidate recall, commits `5a8e42a`, `f9a29e7`), `turn5_tail_fixes` (direct Turn-1 false-premise resolution, zero-hit misspelled-name recovery under `disable_unused_indexes`, and 5-scene overview prefill for broad summary/list queries, commit `f9a29e7`), `parallel_prechecks_and_tools` (pronoun-safe explicit moment clause extraction and mixed-tool parallel prefetching, commits `3dd1230`, `f31195c`), and `streaming_tool_pipeline` (streaming Ollama tool turns to overlap retrieval with remaining decode, commit `1ac2d73`), plus the concurrent `embedder`/`reranker` initialization lock fix (`eccfb0d`).
+The default is v2.34, carrying forward v2.33 with complete selected evidence in synthesis and always-on submission verification (`full_evidence_finalization`) and tool-free forced budget answers (`tool_free_budget_answer`). Adopted on 2026-12-22 after the 90-question, four-dataset validation and explicit user approval. Historical released definitions remain unchanged.
 
 ```json
 {
-  "default": "v2.33"
+  "default": "v2.34"
 }
 ```
 
@@ -2361,12 +2361,12 @@ Conversation handoff retains its separate byte-level fingerprint.
 
 ## Version v2.34
 
-Draft for complete finalization evidence and tool-free forced answers. The default remains v2.33.
+Released default for complete finalization evidence and tool-free forced answers, adopted on 2026-12-22.
 
 ```json
 {
   "id": "v2.34",
-  "status": "draft",
+  "status": "released",
   "engine": "agent",
   "flow": [
     {
@@ -2495,6 +2495,6 @@ Draft for complete finalization evidence and tool-free forced answers. The defau
       "revision": null
     }
   },
-  "notes": "Draft based on v2.33. Enable complete selected evidence in answer synthesis and always-on submission verification, and omit tools from forced budget answers. Preserves released behavior through default-off flags. Pending review of the 10-question QA.csv smoke test; not released or selected as default."
+  "notes": "Released and adopted as default on 2026-12-22 after user approval. Carries forward v2.33 with full_evidence_finalization and tool_free_budget_answer enabled. Validated across QA.csv (36), Additional Questions (11), set3 (15), and right-set-3 (28): all 90 items completed with zero execution, evaluation, or telemetry errors. Scores and limitations are recorded in docs/experiments/2026-12-22-v2.34-full-validation/README.md. Regression coverage and a live forced-answer request check precede adoption."
 }
 ```

@@ -1,0 +1,112 @@
+ Container millenium-app-run-25dfad6a7192 Creating 
+ Container millenium-app-run-25dfad6a7192 Created 
+START QA.csv warmup 658f93e5-e4f3-402f-88d9-f6ed3b009c42
+PROGRESS QA.csv warmup 1/1 fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952
+RESULT {"execution_id": "658f93e5-e4f3-402f-88d9-f6ed3b009c42", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmv7zo6nw0007pa7t55mno068", "dataset_version": "2026-12-09T20:35:17.048000+00:00", "dataset_snapshot_sha256": "01ff4660b2086439223184218a256b74cdbc2e24437c03d3b26ce666b433ba7a", "dataset_item_count": 1, "completed_item_count": 1, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 1.0, "valid_count": 1}, "citation_support_v1": {"mean": 1.0, "valid_count": 1}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 1, "calls": 1, "prompt_tokens": 2516, "completion_tokens": 134, "total_tokens": 2650, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "cbe72db60c89ef01", "dataset_run_id": "cbe72db60c89ef01", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv7zo6nw0007pa7t55mno068/runs/cbe72db60c89ef01", "dataset_name": "QA.csv", "artifact_path": "/data/millennium/executions/658f93e5-e4f3-402f-88d9-f6ed3b009c42"}
+START QA.csv full 42bebcee-78fe-49cd-a1f6-036e86c6cafd
+PROGRESS QA.csv full 1/36 fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952
+PROGRESS QA.csv full 2/36 09543843-b857-5bcd-ac6c-428ac4eb6501
+PROGRESS QA.csv full 3/36 5491526c-fa73-57bc-98c7-9bfc36fbf9a7
+PROGRESS QA.csv full 4/36 f5ac54db-aea2-522f-a5b6-2c2823abae2b
+PROGRESS QA.csv full 5/36 a65a73f6-d521-5670-acee-7269c2799314
+PROGRESS QA.csv full 6/36 360a9ab2-e684-597d-97b7-fb7d239f02d9
+PROGRESS QA.csv full 7/36 785e319a-89a1-5950-96cf-f99a23162a87
+PROGRESS QA.csv full 8/36 f59e5c80-b58e-5639-add4-ac587c7a368a
+PROGRESS QA.csv full 9/36 c51aa2b1-bc66-5f9b-a323-23138d35675f
+PROGRESS QA.csv full 10/36 276fb010-6f69-5aef-9593-de095b841537
+PROGRESS QA.csv full 11/36 9cec0dd1-4ede-5f14-8162-8de3c76938a8
+PROGRESS QA.csv full 12/36 2e5eecdb-66bc-5c47-b700-f3f46a6f169d
+PROGRESS QA.csv full 13/36 a6ee3143-428c-5d8e-8d8e-d131dc92ac54
+PROGRESS QA.csv full 14/36 c8154831-38ea-5acb-80fb-726086886e91
+PROGRESS QA.csv full 15/36 60f9103e-ea08-57f5-983a-3b6ae7069feb
+PROGRESS QA.csv full 16/36 1f2db2c5-b52c-5442-907a-c2d64e3372e2
+PROGRESS QA.csv full 17/36 b6e2949b-a8e6-579a-a278-eef587eb89c8
+PROGRESS QA.csv full 18/36 b24bb936-5f63-5762-9c38-b3a0e0dc1862
+PROGRESS QA.csv full 19/36 72d2d675-3064-51e5-afb2-47bb226b49f2
+PROGRESS QA.csv full 20/36 d25ea938-52e0-5462-9bf8-c0150771c11a
+PROGRESS QA.csv full 21/36 3206cb57-2291-5a0f-9a6e-cb2317dfc8db
+PROGRESS QA.csv full 22/36 a1915174-dbfd-530b-87d5-cc9795361340
+PROGRESS QA.csv full 23/36 e6604c3c-f0f8-59a9-aaa5-08af5cfc4c32
+PROGRESS QA.csv full 24/36 e02a591d-9ecc-53ff-9885-807890ade4bb
+PROGRESS QA.csv full 25/36 87adacdf-5695-5e07-9cf3-253888a777f8
+PROGRESS QA.csv full 26/36 ef0f75d1-1894-5c3e-810d-7fe27a5e4845
+PROGRESS QA.csv full 27/36 e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49
+PROGRESS QA.csv full 28/36 2b47ac9a-3e55-56e4-b0d2-58dbd9bbf6ee
+PROGRESS QA.csv full 29/36 ad6aba37-9261-56da-bf3b-713f0cf07851
+PROGRESS QA.csv full 30/36 8e6b2339-a71e-56d2-9d02-1e079e40f3e4
+PROGRESS QA.csv full 31/36 02ad392b-b200-58ce-a96d-f7cd57a5a252
+PROGRESS QA.csv full 32/36 8becb9a1-f9bc-5dae-8068-628617294f1e
+PROGRESS QA.csv full 33/36 b02fc4c3-53b3-5c8d-9e75-ee6c717bb165
+PROGRESS QA.csv full 34/36 05939427-895d-5d1d-a1e8-a022cc60d2c7
+PROGRESS QA.csv full 35/36 08f5075a-61f3-531b-a483-0a11e4c86307
+PROGRESS QA.csv full 36/36 58343746-a482-480d-b6d4-3e86f468a95c
+RESULT {"execution_id": "42bebcee-78fe-49cd-a1f6-036e86c6cafd", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmv7zo6nw0007pa7t55mno068", "dataset_version": "2026-12-09T20:35:17.048000+00:00", "dataset_snapshot_sha256": "01ff4660b2086439223184218a256b74cdbc2e24437c03d3b26ce666b433ba7a", "dataset_item_count": 36, "completed_item_count": 36, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 0.8972222222222221, "valid_count": 36}, "citation_support_v1": {"mean": 0.7777777777777778, "valid_count": 36}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 36, "calls": 108, "prompt_tokens": 415918, "completion_tokens": 11380, "total_tokens": 427298, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 1, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "ed8b585294a30397", "dataset_run_id": "ed8b585294a30397", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv7zo6nw0007pa7t55mno068/runs/ed8b585294a30397", "dataset_name": "QA.csv", "artifact_path": "/data/millennium/executions/42bebcee-78fe-49cd-a1f6-036e86c6cafd"}
+START Additional Questions warmup 809a8fc4-06b7-4a0b-8384-fbb0239e3e62
+PROGRESS Additional Questions warmup 1/1 8acd68c6-d285-42c3-b33b-ac2fb9833565
+RESULT {"execution_id": "809a8fc4-06b7-4a0b-8384-fbb0239e3e62", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmv892lbn0005mj7u0q074bua", "dataset_version": "2026-11-30T11:07:56.984000+00:00", "dataset_snapshot_sha256": "7f2ebff6f3ddef5630b326566965de0d96cd65f9a60dc90d3751c832d786aef0", "dataset_item_count": 1, "completed_item_count": 1, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 0.0, "valid_count": 1}, "citation_support_v1": {"mean": 1.0, "valid_count": 1}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 1, "calls": 5, "prompt_tokens": 22705, "completion_tokens": 558, "total_tokens": 23263, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "4c2767aedc536ade", "dataset_run_id": "4c2767aedc536ade", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv892lbn0005mj7u0q074bua/runs/4c2767aedc536ade", "dataset_name": "Additional Questions", "artifact_path": "/data/millennium/executions/809a8fc4-06b7-4a0b-8384-fbb0239e3e62"}
+START Additional Questions full 968d8f49-68db-4efd-89a0-6ba557a8c25f
+PROGRESS Additional Questions full 1/11 8acd68c6-d285-42c3-b33b-ac2fb9833565
+PROGRESS Additional Questions full 2/11 923590b4-884d-4c40-b39e-05a8569025ef
+PROGRESS Additional Questions full 3/11 1e785ac0-34a9-4b22-95c1-dd83cfff1764
+PROGRESS Additional Questions full 4/11 36c50723-3b65-49f6-9d9b-70574cc9471c
+PROGRESS Additional Questions full 5/11 e43e2f16-b8e6-4735-8179-9ebd7cfbd42f
+PROGRESS Additional Questions full 6/11 45d561b9-ca5e-4c5d-83cb-04b610da13dc
+PROGRESS Additional Questions full 7/11 dece0abd-3214-459e-ae0a-ff5c4c75f38a
+PROGRESS Additional Questions full 8/11 74355fed-d6cb-401c-9a41-ee80faaf18cd
+PROGRESS Additional Questions full 9/11 ba2fffee-c82e-4029-9b0c-1c7a52bed602
+PROGRESS Additional Questions full 10/11 2dc486ee-9bb0-442e-b0a5-85f928955bc1
+PROGRESS Additional Questions full 11/11 832c526f-8c91-42df-8bd0-9a9a73ade474
+RESULT {"execution_id": "968d8f49-68db-4efd-89a0-6ba557a8c25f", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmv892lbn0005mj7u0q074bua", "dataset_version": "2026-11-30T11:07:56.984000+00:00", "dataset_snapshot_sha256": "7f2ebff6f3ddef5630b326566965de0d96cd65f9a60dc90d3751c832d786aef0", "dataset_item_count": 11, "completed_item_count": 11, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 0.7378818181818182, "valid_count": 11}, "citation_support_v1": {"mean": 0.8181818181818182, "valid_count": 11}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 11, "calls": 49, "prompt_tokens": 214263, "completion_tokens": 5809, "total_tokens": 220072, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "3d6aaa4056fcd264", "dataset_run_id": "3d6aaa4056fcd264", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv892lbn0005mj7u0q074bua/runs/3d6aaa4056fcd264", "dataset_name": "Additional Questions", "artifact_path": "/data/millennium/executions/968d8f49-68db-4efd-89a0-6ba557a8c25f"}
+START set3 warmup daaf8900-0525-4e20-b9f5-777b03ff0484
+PROGRESS set3 warmup 1/1 7e3cbf3d-3e08-52f2-a0c9-7ad276b0d9ae
+RESULT {"execution_id": "daaf8900-0525-4e20-b9f5-777b03ff0484", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmvcgm11i0003mj7tbjygxtlr", "dataset_version": "2026-11-30T14:14:59.843000+00:00", "dataset_snapshot_sha256": "fd67a589eac93192b4ba4c73df34d482c4814eb19e44bb959c9857713dc2b0f9", "dataset_item_count": 1, "completed_item_count": 1, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 1.0, "valid_count": 1}, "citation_support_v1": {"mean": 1.0, "valid_count": 1}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 1, "calls": 5, "prompt_tokens": 23626, "completion_tokens": 814, "total_tokens": 24440, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "33dd1305805cecd9", "dataset_run_id": "33dd1305805cecd9", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgm11i0003mj7tbjygxtlr/runs/33dd1305805cecd9", "dataset_name": "set3", "artifact_path": "/data/millennium/executions/daaf8900-0525-4e20-b9f5-777b03ff0484"}
+START set3 full fa3b6706-2df7-4d54-b06b-45630b0bccc9
+PROGRESS set3 full 1/15 7e3cbf3d-3e08-52f2-a0c9-7ad276b0d9ae
+PROGRESS set3 full 2/15 47774e8e-840f-5f02-bd06-14de38f2f8cb
+PROGRESS set3 full 3/15 2df113f1-9330-53e8-b7dd-ddb4583a75c0
+PROGRESS set3 full 4/15 cf527045-31e2-56b5-a91d-1fb1f13fdd71
+PROGRESS set3 full 5/15 db4076fd-3812-5196-ac8d-5d436388f286
+PROGRESS set3 full 6/15 ce841aab-a26b-512b-8fa9-ba28cf3b0f20
+PROGRESS set3 full 7/15 3fc5cd25-8333-56d6-8c81-136571fc84fe
+PROGRESS set3 full 8/15 6420cd1b-9adb-54ba-92ce-1c8a9d00435b
+PROGRESS set3 full 9/15 569eb7d3-b4c5-5f6e-8adb-96ca33f1ed63
+PROGRESS set3 full 10/15 63be7c48-978b-5327-b7b3-7961e60dfc22
+PROGRESS set3 full 11/15 15f283dc-73bd-559d-befe-a6b8b0ab485e
+PROGRESS set3 full 12/15 f469f451-9d95-5486-ae57-887054e9f03b
+PROGRESS set3 full 13/15 f929c2a2-5d3b-57f1-a68a-710959e9049b
+PROGRESS set3 full 14/15 ed7d4adb-8663-5e81-916a-132374be26e5
+PROGRESS set3 full 15/15 229240f9-8db4-5030-a013-f045efbe5d41
+RESULT {"execution_id": "fa3b6706-2df7-4d54-b06b-45630b0bccc9", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmvcgm11i0003mj7tbjygxtlr", "dataset_version": "2026-11-30T14:14:59.843000+00:00", "dataset_snapshot_sha256": "fd67a589eac93192b4ba4c73df34d482c4814eb19e44bb959c9857713dc2b0f9", "dataset_item_count": 15, "completed_item_count": 15, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 0.9575, "valid_count": 15}, "citation_support_v1": {"mean": 0.7333333333333333, "valid_count": 15}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 15, "calls": 62, "prompt_tokens": 279031, "completion_tokens": 7999, "total_tokens": 287030, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "ceec1852a2982557", "dataset_run_id": "ceec1852a2982557", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgm11i0003mj7tbjygxtlr/runs/ceec1852a2982557", "dataset_name": "set3", "artifact_path": "/data/millennium/executions/fa3b6706-2df7-4d54-b06b-45630b0bccc9"}
+START right-set-3 warmup b9e617cc-3d89-43bb-9d3d-931275b1e8bd
+PROGRESS right-set-3 warmup 1/1 8db24d50-f1d6-55b9-bee7-a3c7f99aa3a0
+RESULT {"execution_id": "b9e617cc-3d89-43bb-9d3d-931275b1e8bd", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmvcgsorw0005mj7tu0turtdo", "dataset_version": "2026-11-30T14:23:35.216000+00:00", "dataset_snapshot_sha256": "796989be4c45d2acac357ad9310e5b3e9a06575d8bb65e6ca638ca7ffe0c57f3", "dataset_item_count": 1, "completed_item_count": 1, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 1.0, "valid_count": 1}, "citation_support_v1": {"mean": 0.0, "valid_count": 1}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 1, "calls": 5, "prompt_tokens": 27606, "completion_tokens": 805, "total_tokens": 28411, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "5f9bf95fc97eda3e", "dataset_run_id": "5f9bf95fc97eda3e", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgsorw0005mj7tu0turtdo/runs/5f9bf95fc97eda3e", "dataset_name": "right-set-3", "artifact_path": "/data/millennium/executions/b9e617cc-3d89-43bb-9d3d-931275b1e8bd"}
+START right-set-3 full ca64531c-774a-4a58-a286-66d8e3c2e22a
+PROGRESS right-set-3 full 1/28 8db24d50-f1d6-55b9-bee7-a3c7f99aa3a0
+PROGRESS right-set-3 full 2/28 87382e52-ad6e-5336-9aa1-1b0d29cfc8ed
+PROGRESS right-set-3 full 3/28 69df13bf-aadd-56b3-80d4-97522a6854ce
+PROGRESS right-set-3 full 4/28 4c4bec14-ae13-5bc8-a59d-974165fe1bd3
+PROGRESS right-set-3 full 5/28 c8687e69-1da6-5f24-8ce6-92835741c8a4
+PROGRESS right-set-3 full 6/28 0c118dcd-56c5-5a41-970f-1138fddfdd55
+PROGRESS right-set-3 full 7/28 d56c8075-e9d0-549c-801c-64233d45b3ed
+PROGRESS right-set-3 full 8/28 b2919027-a60a-5b43-935e-221b4d99df2a
+PROGRESS right-set-3 full 9/28 58f31047-d68c-5735-9bdc-26c7320f23a9
+PROGRESS right-set-3 full 10/28 e66c3106-c81b-56b2-8732-7c2a52ce2843
+PROGRESS right-set-3 full 11/28 84c345fd-c701-580e-88d7-4ea0bbf4b1d9
+PROGRESS right-set-3 full 12/28 c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc
+PROGRESS right-set-3 full 13/28 d26a8ea4-4665-5502-aa3b-7959c8a3e874
+PROGRESS right-set-3 full 14/28 9fd61c41-644e-5e6d-ba59-04d60bef23f7
+PROGRESS right-set-3 full 15/28 604151de-dce5-51ff-ae30-0b4fdc89adeb
+PROGRESS right-set-3 full 16/28 00e4a32f-7c35-513f-a71e-dda8ebe41233
+PROGRESS right-set-3 full 17/28 7bc41830-1eea-5f09-9aba-2846b7ebd465
+PROGRESS right-set-3 full 18/28 a385d39a-767a-514a-a858-573e337356ad
+PROGRESS right-set-3 full 19/28 566f5c84-953b-5b8b-b042-ce7b1519dc35
+PROGRESS right-set-3 full 20/28 df0f4533-c695-59f0-8764-fca22d15cacc
+PROGRESS right-set-3 full 21/28 16018f6b-e1ee-59c2-b564-fe3e07567c19
+PROGRESS right-set-3 full 22/28 a328f662-d3a1-53af-a4a1-326ffe49e972
+PROGRESS right-set-3 full 23/28 10722a9f-1262-53ae-8f73-11ff27be91d2
+PROGRESS right-set-3 full 24/28 74117b4c-998b-580d-8b3c-8be9f9558f89
+PROGRESS right-set-3 full 25/28 9f4dbacc-0496-5467-9277-baed795e4995
+PROGRESS right-set-3 full 26/28 548b78a7-b772-527c-9f67-b76bfd7439bf
+PROGRESS right-set-3 full 27/28 5d14b8f3-5885-5fb0-9fde-992ccdefb860
+PROGRESS right-set-3 full 28/28 f1256259-2eb3-5e89-9b74-eca672a8a0f5
+RESULT {"execution_id": "ca64531c-774a-4a58-a286-66d8e3c2e22a", "status": "completed", "retry_of_execution_id": null, "dataset_id": "cmvcgsorw0005mj7tu0turtdo", "dataset_version": "2026-11-30T14:23:35.216000+00:00", "dataset_snapshot_sha256": "796989be4c45d2acac357ad9310e5b3e9a06575d8bb65e6ca638ca7ffe0c57f3", "dataset_item_count": 28, "completed_item_count": 28, "failed_item_count": 0, "evaluation_failure_count": 0, "missing_correctness_score_count": 0, "scores": {"answer_correctness_v2": {"mean": 0.9380928571428572, "valid_count": 28}, "citation_support_v1": {"mean": 0.7142857142857143, "valid_count": 28}}, "codex_usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "question_count": 0, "estimated_per_100_questions": {"input_tokens": null, "cached_input_tokens": null, "output_tokens": null}}, "agent_usage": {"provider": "ollama", "model": "qwen4:35b-a3b", "reasoning_effort": "none", "endpoint": "ollama", "question_count": 28, "calls": 94, "prompt_tokens": 385555, "completion_tokens": 12427, "total_tokens": 397982, "cached_prompt_tokens": 0, "reasoning_tokens": 0, "estimated_cost_usd": 0.0}, "abstention_count": 0, "telemetry_failure_count": 0, "telemetry_errors": [], "pipeline_id": "draft-v2.34-d01313ae", "pipeline_version": "v2.34", "pipeline_derived": false, "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c", "prompts": {}, "experiment_id": "b107a34ecd28d29a", "dataset_run_id": "b107a34ecd28d29a", "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgsorw0005mj7tu0turtdo/runs/b107a34ecd28d29a", "dataset_name": "right-set-3", "artifact_path": "/data/millennium/executions/ca64531c-774a-4a58-a286-66d8e3c2e22a"}
