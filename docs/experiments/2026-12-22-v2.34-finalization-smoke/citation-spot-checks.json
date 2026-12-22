@@ -1,0 +1,22 @@
+[
+  {
+    "item_id": "fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952",
+    "trace_id": "7f13c68cd945c30b9a3b3b6805bfc0ca",
+    "automated_citation_score": 0.5,
+    "automated_comment": "The answer makes factual claims about Salander using her cigarette case as a scoop and not being able to use her left hand. The cited evidence [E1] supports the claim about her not being able to use her left hand and the mechanical scratching with her right hand. However, the evidence does not explicitly mention the cigarette case being used as a scoop, nor does it directly support the specific sequence of actions described in the answer. Therefore, there is partial support for the factual claims, resulting in a score of 0.5.",
+    "phrase": "She opened it and used it as a scoop.",
+    "phrase_present_in_supplied_evidence": true,
+    "character_position": 402,
+    "supplied_evidence": "[E1] Salander felt cool air stream down her arm. She could breathe again.\nIt took her half an hour more to free herself from the grave. She found it odd that she couldn’t use her left hand, but mechanically went on scratching at the dirt and sand with her right.\nShe needed something else to dig with. She pulled her arm down into the hole, got to her breast pocket and worked the cigarette case free. She opened it and used it as a scoop. She scraped soil loose and flicked it away. And then at last she could move her right shoulder and managed to press it upwards through the earth above her. Then she scraped more sand and dirt and eventually was able to straighten her head. She now had her right arm and head above the ground. When she had released part of her upper body she could start squirming upwards an inch at a time until the ground suddenly released its grip on her legs."
+  },
+  {
+    "item_id": "c51aa2b1-bc66-5f9b-a323-23138d35675f",
+    "trace_id": "ae6d76f142fae810b7175b20d60304b7",
+    "automated_citation_score": 0.0,
+    "automated_comment": "The answer claims that Miriam Wu gave the cigarette case to Salander, citing [E1]. However, the labeled evidence [E1] does not contain the quoted passage from the answer. The actual content of [E1] is different and does not support the claim made in the answer. Therefore, the factual claim is not supported by the cited evidence.",
+    "phrase": "She sat in the window seat and opened the cigarette case Miriam Wu had given her.",
+    "phrase_present_in_supplied_evidence": true,
+    "character_position": 375,
+    "supplied_evidence": "[E1] “But he survived.”\n“He suffered horribly. One of his feet had to be amputated. His face and other parts of his body suffered serious burns. And Lisbeth ended up at St. Stefan’s Psychiatric Clinic for Children.”\nDespite the fact that she already knew every word by heart, Salander once again read through the material about herself that she had found in Bjurman’s files. She sat in the window seat and opened the cigarette case Miriam Wu had given her. She lit a cigarette and looked out towards Djurgården. She had discovered some things about her life that she had never known before."
+  }
+]
