@@ -100,7 +100,7 @@ class InteractiveAskContract(TestCase):
         self.assertEqual(attributes[0]["metadata"]["pipeline_id"], "pipeline-v1-12345678")
         self.assertEqual(attributes[0]["metadata"]["comparison_id"], "comparison-1")
         self.assertIn("pipeline:pipeline-v1-12345678", attributes[0]["tags"])
-        self.assertEqual(observations[0]["metadata"], {"clientIp": "127.0.0.1"})
+        self.assertEqual(observations[0]["metadata"], {"clientIp": "127.0.0.1", "comparison_id": "comparison-1"})
         self.assertIsNone(observations[1]["metadata"])
 
     def test_ask_defaults_to_the_agent_engine(self):

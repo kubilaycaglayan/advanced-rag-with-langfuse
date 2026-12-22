@@ -31,6 +31,21 @@ python frontends/index-visualization/server.py \
 
 Use `--chat-pipeline v2.33` to select a released pipeline for the comparison. The answering app must be running at the address given by `--app-url`.
 
+Run the real service smoke test from the repository root after starting the services:
+
+```sh
+docker compose run --no-deps --rm -T \
+  -v "$PWD:/workspace" \
+  -v "$(command -v git):/usr/local/bin/git:ro" \
+  -w /workspace \
+  -e GIT_CONFIG_COUNT=1 \
+  -e GIT_CONFIG_KEY_0=safe.directory \
+  -e GIT_CONFIG_VALUE_0=/workspace \
+  app python scripts/smoke_model_chat.py
+```
+
+The smoke test runs every configured model through Model Chat, requires a streamed answer and trace ID for each run, and polls Langfuse until each `rag ask` observation contains the shared comparison ID.
+
 - Search by name or alias and filter by entity type.
 - Choose Current index or a registered build from the Index selector. The selection is part of the URL, and card, passage, and relationship links keep it.
 - Open a card to see extracted claims, relationship evidence, and passages grouped by book.
