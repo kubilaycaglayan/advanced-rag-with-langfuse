@@ -35,6 +35,7 @@ AGENT_OPTIONAL_KEYS = {
     "native_plain_text_answers", "compact_tool_outputs",
     "fast_retrieval_rerank", "turn5_tail_fixes",
     "parallel_prechecks_and_tools", "streaming_tool_pipeline",
+    "full_evidence_finalization", "tool_free_budget_answer",
 }
 
 
@@ -59,10 +60,12 @@ class PipelineCatalog:
             block = self.versions.get(version)
             if block is None:
                 raise ValueError(f"fingerprint line names missing version {version}")
+            if block["status"] == "draft":
+                raise ValueError(f"{version}: draft must not have a release fingerprint")
             if fingerprint(block) != digest:
                 raise ValueError(f"{version}: publish a new version; a released version is immutable")
         for version, block in self.versions.items():
-            if version not in self.releases:
+            if block["status"] == "released" and version not in self.releases:
                 raise ValueError(f"{version}: released version has no fingerprint")
 
 
@@ -96,7 +99,7 @@ def load_catalog(path: Path = CATALOG, releases_path: Path = RELEASES) -> Pipeli
             raise ValueError(f"invalid pipeline id {version!r}")
         if version in versions:
             raise ValueError(f"duplicate pipeline id {version}")
-        if block["status"] != "released" or block["engine"] != "agent":
+        if block["status"] not in {"draft", "released"} or block["engine"] != "agent":
             raise ValueError(f"{version}: invalid status or engine")
         if not isinstance(block["flow"], list) or not block["flow"] or not all(isinstance(step, dict) and
                 set(step) <= {"name", "when", "parallel"} and ("name" in step or "parallel" in step)

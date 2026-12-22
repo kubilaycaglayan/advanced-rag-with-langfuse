@@ -154,15 +154,16 @@ def draft_budget_answer_with_mode(
             return synthesized
         return draft_budget_answer(state, state.messages)
 
-    # mode == "preserve_cache": keep exact tool_specs and append-only messages so Ollama
-    # reuses the KV cache from the last turn instead of re-prefilling from token 0.
+    # Keep append-only messages. Released pipelines also retain tool schemas for
+    # KV-cache reuse; the draft omits them to make this a terminal answer request.
     final_messages = [dict(message) for message in state.messages]
     budget_prompt = (_PRESERVE_CACHE_BUDGET_PROMPT_NATIVE
                      if getattr(state.settings, "native_plain_text_answers", False)
                      else _PRESERVE_CACHE_BUDGET_PROMPT)
     final_messages.append({"role": "user", "content": budget_prompt})
+    tools = None if state.settings.tool_free_budget_answer else runtime.tool_specs or None
     reply = _tracked_agent_chat(
-        state, final_messages, runtime.tool_specs or None, "forced answer",
+        state, final_messages, tools, "forced answer",
         compact=False, num_predict=min(state.settings.num_predict, 550),
     )
     content, ids = _extract_budget_reply(state, reply)

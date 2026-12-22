@@ -10,6 +10,22 @@ from app.pipelines.resolver import resolve
 
 
 class PipelineDrafts(unittest.TestCase):
+    def test_finalization_draft_enables_fixes_without_changing_release(self):
+        released = resolve("v2.33")
+        draft = resolve("v2.34")
+        self.assertEqual(draft.status, "draft")
+        self.assertEqual(draft.config, released.config)
+        for flag in ("full_evidence_finalization", "tool_free_budget_answer"):
+            with self.subTest(flag=flag):
+                self.assertFalse(getattr(released.agent_settings, flag))
+                self.assertTrue(getattr(draft.agent_settings, flag))
+                disabled = resolve("v2.34", {flag: False})
+                self.assertFalse(getattr(disabled.agent_settings, flag))
+                self.assertTrue(disabled.derived)
+                self.assertNotEqual(disabled.pipeline_id, draft.pipeline_id)
+                with self.assertRaisesRegex(ValueError, "must be bool"):
+                    resolve("v2.34", {flag: "true"})
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)

@@ -1,5 +1,6 @@
 """Regression contracts for evidence completeness and terminal answer requests."""
 from copy import deepcopy
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -11,9 +12,7 @@ from app.pipelines.config import ResolvedPipelineConfig
 
 
 def make_state(**overrides):
-    # A namespace lets these regressions exercise the intended flags before the
-    # settings schema is extended, rather than fail during fixture construction.
-    settings = SimpleNamespace(**{**AgentSettings().__dict__, **overrides})
+    settings = AgentSettings(**overrides)
     return ExecutionState(question="Who wrote the report?", collection="fixture",
                           config=ResolvedPipelineConfig(), settings=settings, started=0.0)
 
@@ -25,6 +24,17 @@ def passage(short, paragraph, ending):
 
 
 class CompleteFinalizationEvidence(unittest.TestCase):
+    def test_released_synthesis_retains_legacy_evidence_limit(self):
+        state = make_state(full_evidence_finalization=False)
+        row = passage("aaaaaaaa", 1, "The final sentence identifies the author.")
+        state.remember([row])
+        with patch.object(submission, "_tracked_agent_chat", return_value={
+                "message": {"content": "The author [aaaaaaaa]."}}) as chat:
+            submission._synthesize(state)
+        prompt = chat.call_args.args[1][-1]["content"]
+        self.assertIn(row["text"][:900], prompt)
+        self.assertNotIn("The final sentence identifies the author.", prompt)
+
     def test_synthesis_receives_complete_selected_passage(self):
         state = make_state(full_evidence_finalization=True)
         row = passage("aaaaaaaa", 1, "The final sentence identifies the report's author.")
@@ -57,6 +67,41 @@ class CompleteFinalizationEvidence(unittest.TestCase):
 
 
 class ToolFreeBudgetAnswer(unittest.TestCase):
+    def test_provider_requests_do_not_advertise_tools(self):
+        from app.models.agent import _agent_chat
+
+        for provider, effort in (("ollama", "none"), ("openai", "none"), ("openai", "high")):
+            with self.subTest(provider=provider, effort=effort):
+                state = make_state(provider=provider, reasoning_effort=effort,
+                                   budget_handoff_mode="preserve_cache", tool_free_budget_answer=True)
+                state.messages = [{"role": "user", "content": state.question}]
+                response = SimpleNamespace(ok=True, raise_for_status=lambda: None, json=lambda: {})
+                runtime = AgentRuntime(tool_specs=[{"type": "function", "function": {
+                    "name": "semantic_search", "parameters": {"type": "object"}}}])
+                def chat(state, messages, tools, purpose, **kwargs):
+                    return _agent_chat(messages, tools, state.settings, **kwargs)
+                with patch("app.agent.latency._tracked_agent_chat", side_effect=chat), \
+                     patch("app.models.agent.requests.post", return_value=response) as post, \
+                     patch.dict(os.environ, {"OPENAI_API_KEY": "synthetic-only"}):
+                    draft_budget_answer_with_mode(state, runtime)
+                payload = post.call_args.kwargs["json"]
+                self.assertNotIn("tools", payload)
+                self.assertNotIn("tool_choice", payload)
+
+    def test_empty_forced_reply_falls_back_to_complete_evidence_synthesis(self):
+        state = make_state(budget_handoff_mode="preserve_cache", tool_free_budget_answer=True,
+                           full_evidence_finalization=True)
+        row = passage("aaaaaaaa", 1, "The final sentence identifies the author.")
+        state.remember([row])
+        with patch("app.agent.latency._tracked_agent_chat", return_value={"message": {}}) as forced, \
+             patch.object(submission, "_tracked_agent_chat", return_value={
+                 "message": {"content": "The author [aaaaaaaa]."}}) as synthesis:
+            result = draft_budget_answer_with_mode(state, AgentRuntime())
+        self.assertEqual(result, ("The author [aaaaaaaa].", ["aaaaaaaa"]))
+        self.assertIsNone(forced.call_args.args[2])
+        self.assertIsNone(synthesis.call_args.args[2])
+        self.assertIn(row["text"], synthesis.call_args.args[1][-1]["content"])
+
     def test_forced_answer_omits_tools_and_preserves_history_and_citations(self):
         for native in (False, True):
             with self.subTest(native=native):

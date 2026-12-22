@@ -191,7 +191,9 @@ class PipelineVersions(TestCase):
 class SupportedCatalog(TestCase):
     def test_current_and_baseline_releases_are_supported(self):
         catalog = load_catalog()
-        self.assertEqual(set(catalog.versions), set(catalog.releases))
+        self.assertEqual({version for version, block in catalog.versions.items()
+                          if block["status"] == "released"}, set(catalog.releases))
+        self.assertEqual(catalog.get("v2.34")["status"], "draft")
         self.assertEqual(catalog.default, "v2.33")
         self.assertIn("v2.33", catalog.versions)
         self.assertIn("v2.32", catalog.versions)

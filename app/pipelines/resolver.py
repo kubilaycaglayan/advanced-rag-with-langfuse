@@ -14,7 +14,7 @@ from app.agent.instructions import target_instruction_fingerprint
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.schemas import tool_names
 from app.identity import canonical_json
-from app.pipelines.catalog import PipelineCatalog, load_catalog
+from app.pipelines.catalog import PipelineCatalog, fingerprint, load_catalog
 from app.pipelines.config import ResolvedPipelineConfig
 
 
@@ -98,6 +98,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     compact_tool_schemas = overrides.get("compact_tool_schemas")
     allowed = set(block["settings"])
     allowed.add("onnx_retrieval_runtime")
+    allowed.update({"full_evidence_finalization", "tool_free_budget_answer"})
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
@@ -127,12 +128,17 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
                            "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "compact_tool_outputs", "fast_retrieval_rerank", "turn5_tail_fixes", "parallel_prechecks_and_tools", "streaming_tool_pipeline"}
+    agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer"})
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
     agent_values = {key: value for key, value in block["agent"].items()
                     if key not in {"tools", "instruction_fingerprint", "conversation_handoff_fingerprint"}}
     agent_settings = AgentSettings(**agent_values)
+    for name in ("full_evidence_finalization", "tool_free_budget_answer"):
+        if name in overrides:
+            validate_agent_value(name, overrides[name])
+            agent_settings = AgentSettings(**{**agent_settings.__dict__, name: overrides[name]})
     expected_handoff = block["agent"].get("conversation_handoff_fingerprint")
     actual_handoff = hashlib.sha256((Path(__file__).resolve().parents[1] / "context" / "agent_final_handoff.py").read_bytes()).hexdigest()
     if expected_handoff != actual_handoff:
@@ -294,13 +300,13 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         config = replace(config, entity_index_checksum=artifact["manifest_checksum"])
         entity_identity = {"entity_index": config.entity_index, "entity_index_checksum": config.entity_index_checksum,
                            "entity_contract": "entity-card-view-v2"}
-    released_fingerprint = catalog.releases[version]
-    digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": released_fingerprint,
+    definition_fingerprint = fingerprint(block) if block["status"] == "draft" else catalog.releases[version]
+    digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": definition_fingerprint,
                                             "overrides": overrides, **entity_identity}).encode()).hexdigest()[:8]
-    prefix = "derived" if overrides else "pipeline"
+    prefix = "draft" if block["status"] == "draft" else "derived" if overrides else "pipeline"
     selected_corpus = corpus_config()
     return ResolvedRun(version, block["status"], block["engine"], config, agent_settings,
                        dict(block["prompts"]), {**block["index"], "collection": expected_collection, **entity_identity},
-                       f"{prefix}-{version}-{digest}", bool(overrides), overrides, released_fingerprint,
+                       f"{prefix}-{version}-{digest}", bool(overrides), overrides, definition_fingerprint,
                        corpus_id(), source_checksum, selected_corpus.profile_id,
                        profile_identity(), prompt_identity())
