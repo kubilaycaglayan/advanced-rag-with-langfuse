@@ -173,6 +173,7 @@ def run(args):
                                     "citations_equal": set(HEX.findall(left.get("content") or ""))
                                     == set(HEX.findall(right.get("content") or ""))})
             payload["reference_comparisons"] = comparisons
+        span.update(output=payload)
         save_json(args.output, {"sha256": digest(payload), "payload": payload})
     verify_observation(client, span.trace_id, span.id, "v2.33 generation parity")
     if summary["passed"] != 5:

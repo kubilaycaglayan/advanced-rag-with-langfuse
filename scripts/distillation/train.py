@@ -4,8 +4,10 @@ import json
 import math
 import random
 import shutil
+import subprocess
 import time
 from contextlib import nullcontext
+from importlib.metadata import version
 from pathlib import Path
 
 import torch
@@ -91,6 +93,12 @@ def train(args):
                      "rank": 32, "alpha": 64, "dropout": 0.05, "learning_rate": 8e-5,
                      "gpu_memory_fraction": args.gpu_memory_fraction,
                      "flash": args.flash, "causal_sdpa": args.causal_sdpa,
+                     "context": 16384, "precision": "bfloat16",
+                     "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                     "source_status": subprocess.check_output(["git", "status", "--porcelain"], text=True),
+                     "software": {"torch": torch.__version__, "hip": torch.version.hip,
+                                  "transformers": version("transformers"), "peft": version("peft")},
+                     "gpu": torch.cuda.get_device_name(0),
                      "turns": {k: len(v) for k, v in folds.items()}}
     save_json(args.output / "configuration.json", configuration)
     values = dotenv_values(".env")
@@ -155,6 +163,8 @@ def train(args):
                 with (args.output / "progress.jsonl").open("a") as log:
                     log.write(json.dumps(record) + "\n")
                 print(json.dumps(record), flush=True)
+                client.create_score(trace_id=span.trace_id, name="train_loss", value=record["loss"],
+                                    data_type="NUMERIC", metadata={k: v for k, v in record.items() if k != "loss"})
                 span.update(output=record)
                 client.flush()
         span.update(output={"best_validation_loss": best, "initial_validation_loss": initial,
