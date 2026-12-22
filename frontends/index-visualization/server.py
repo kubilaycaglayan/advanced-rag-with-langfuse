@@ -21,6 +21,10 @@ DEFAULT_CARDS = "millennium_books_6ceed065d4141e932cac_entities_068793a427c6.jso
 DEFAULT_EVENTS = "millennium_books_a7ebc5a988df037cd2ee_events_a81e895eff71.json"
 EVENT_PAGE_SIZE = 20
 DEFAULT_SCENES = "millennium_books_6ceed065d4141e932cac_scenes_d267667d8462"
+DEFAULT_CHAT_MODELS = [
+    {"id": "q4", "label": "Q4", "model": "qwen3-8b:v2.33-distill-zeroprose-q4km"},
+    {"id": "q8", "label": "Q8", "model": "qwen3-8b:v2.33-distill-zeroprose-q8"},
+]
 
 
 BOOK_ORDER = {
@@ -410,7 +414,26 @@ def describe_index(key, catalog, label):
             "passages": index["passageCount"]}
 
 
-def handler_for(catalogs, *, default="current", indexes=None, app_url="http://127.0.0.1:8001"):
+def parse_chat_models(specs):
+    """Parse repeatable ID=LABEL=OLLAMA_TAG options for future model comparisons."""
+    if not specs:
+        return DEFAULT_CHAT_MODELS
+    models = []
+    for spec in specs:
+        parts = spec.split("=", 2)
+        if len(parts) != 3 or not all(parts):
+            raise ValueError("chat models must use ID=LABEL=OLLAMA_TAG")
+        model_id, label, model = parts
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", model_id):
+            raise ValueError(f"invalid chat model id: {model_id}")
+        models.append({"id": model_id, "label": label, "model": model})
+    return models
+
+
+def handler_for(catalogs, *, default="current", indexes=None, app_url="http://127.0.0.1:8001",
+                chat_models=None, chat_pipeline="v2.33"):
+    chat_models = chat_models or DEFAULT_CHAT_MODELS
+    chat_models_by_id = {model["id"]: model for model in chat_models}
     class Handler(BaseHTTPRequestHandler):
         def send(self, content, content_type, status=200):
             self.send_response(status)
@@ -429,7 +452,7 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
             route = self.path.removeprefix("/api/")
             if self.path != f"/api/{route}" or route not in {
                 "semantic-search", "scene-search", "keyword-search", "name-lookup", "question-names",
-                "contextual-search",
+                "contextual-search", "model-chat",
             }:
                 self.send_json({"error": "Not found"}, 404)
                 return
@@ -445,6 +468,54 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     raise ValueError
             except (ValueError, UnicodeError):
                 self.send_json({"error": "Invalid search request."}, 400)
+                return
+            if route == "model-chat":
+                question = body.get("question")
+                model_id = body.get("model_id")
+                comparison_id = body.get("comparison_id")
+                if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+                    self.send_json({"error": "Enter a question of up to 2,000 characters."}, 400)
+                    return
+                model = chat_models_by_id.get(model_id)
+                if model is None:
+                    self.send_json({"error": "Choose a configured model."}, 400)
+                    return
+                if comparison_id is not None and (not isinstance(comparison_id, str) or not comparison_id.strip()
+                                                  or len(comparison_id) > 200):
+                    self.send_json({"error": "Invalid comparison id."}, 400)
+                    return
+                payload = {
+                    "question": question.strip(), "pipeline": chat_pipeline,
+                    "settings": {"agent_model": model["model"]}, "source": "frontend",
+                    "session_id": f"model-comparison-{comparison_id or model_id}",
+                    "user_id": "index-visualization-model-chat", "comparison_id": comparison_id,
+                    "cache_mode": "bypass",
+                }
+                request = Request(
+                    f"{app_url.rstrip('/')}/ask/stream", json.dumps(payload).encode(),
+                    {"Content-Type": "application/json", "Accept": "application/x-ndjson"},
+                )
+                try:
+                    with urlopen(request, timeout=960) as response:
+                        self.send_response(response.status)
+                        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                        self.send_header("Cache-Control", "no-cache")
+                        self.send_header("X-Accel-Buffering", "no")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
+                        self.end_headers()
+                        for line in response:
+                            self.wfile.write(line)
+                            self.wfile.flush()
+                except HTTPError as exc:
+                    try:
+                        detail = json.load(exc).get("detail")
+                    except (ValueError, AttributeError):
+                        detail = None
+                    self.send_json({"error": detail if isinstance(detail, str) else "The model could not answer this question."},
+                                   502 if exc.code >= 500 else exc.code)
+                except (OSError, ValueError):
+                    self.send_json({"error": "Could not reach the answering pipeline."}, 503)
                 return
             scene_search = route == "scene-search"
             if scene_search and not catalog.scene_collection:
@@ -516,6 +587,10 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
             try:
                 if path == "/api/indexes":
                     result = {"default": default, "indexes": indexes or []}
+                elif path == "/api/model-chat/config":
+                    result = {"pipeline": chat_pipeline,
+                              "models": [{"id": model["id"], "label": model["label"], "model": model["model"]}
+                                         for model in chat_models]}
                 elif path == "/api/index":
                     key, catalog = select_catalog(catalogs, default, route.query)
                     result = {**catalog.index, "index": key}
@@ -573,6 +648,9 @@ def main():
     parser.add_argument("--books", type=Path, default=BOOKS)
     parser.add_argument("--qdrant", default="http://127.0.0.1:6334")
     parser.add_argument("--app-url", default="http://127.0.0.1:8001")
+    parser.add_argument("--chat-pipeline", default="v2.33")
+    parser.add_argument("--chat-model", action="append", default=[], metavar="ID=LABEL=OLLAMA_TAG",
+                        help="Model available to Model Chat; repeat to register additional models")
     parser.add_argument("--scenes", help="Scene collection paired with the passage snapshot")
     parser.add_argument("--events", type=Path, help="Event snapshot to pair with the passage collection")
     args = parser.parse_args()
@@ -597,7 +675,8 @@ def main():
                 catalogs[args.compare_entity_index] = compared
                 indexes.append(describe_index(args.compare_entity_index, compared,
                                               f"{compared.model} (new)"))
-        handler = handler_for(catalogs, default=default, indexes=indexes, app_url=args.app_url)
+        handler = handler_for(catalogs, default=default, indexes=indexes, app_url=args.app_url,
+                              chat_models=parse_chat_models(args.chat_model), chat_pipeline=args.chat_pipeline)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()

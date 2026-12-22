@@ -18,6 +18,7 @@ class AskRequest(BaseModel):
     collection: str | None = None
     session_id: str | None = Field(default=None, min_length=1, max_length=200)
     user_id: str | None = Field(default=None, min_length=1, max_length=200)
+    comparison_id: str | None = Field(default=None, min_length=1, max_length=200)
     source: str = Field(default="api", pattern="^(api|frontend)$")
     client_ip: IPvAnyAddress | None = None
     production: bool = False

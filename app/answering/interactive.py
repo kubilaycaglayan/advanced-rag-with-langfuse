@@ -44,6 +44,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                       "pipeline_derived": prepared["resolved"].derived,
                       "collection": prepared["collection"], "source": request.source,
                       "answer_cache_status": "hit" if cached_result is not None else cache_status}
+    if request.comparison_id:
+        trace_metadata["comparison_id"] = request.comparison_id
     if cache_source_trace_id:
         trace_metadata["answer_cache_source_trace_id"] = cache_source_trace_id
     trace_metadata.update({key: prepared["resolved"].version_fields[key]
