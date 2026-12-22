@@ -3,7 +3,7 @@ import unittest
 from copy import deepcopy
 
 from scripts.distillation.cases import choose
-from scripts.distillation.parity import parse_torch, protocol
+from scripts.distillation.parity import functions, parse_torch, protocol
 
 TOOL = {"type": "function", "function": {"name": "search", "parameters": {
     "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}
@@ -34,6 +34,21 @@ class ExportGate(unittest.TestCase):
         self.assertEqual(protocol(self.case, {"content": "Blue [bbbbbbbb]."}), "missing_or_unknown_citation")
         self.assertEqual(protocol(self.case, {"content": "Blue [E1]."}), "invalid_final_answer")
         self.assertEqual(protocol(self.case, {"content": "<think>hidden</think> Blue [aaaaaaaa]."}), "protocol_leak")
+
+    def test_parallel_case_requires_a_batch(self):
+        self.case["case"] = "parallel_tools"
+        self.assertEqual(protocol(self.case, {"content": "", "tool_calls": [deepcopy(CALL)]}),
+                         "missing_parallel_calls")
+        self.assertIsNone(protocol(self.case, {"content": "", "tool_calls": [deepcopy(CALL), deepcopy(CALL)]}))
+
+    def test_backend_comparison_ignores_metadata_but_preserves_arguments(self):
+        torch = {"tool_calls": [deepcopy(CALL)]}
+        ollama = deepcopy(torch)
+        ollama["tool_calls"][0]["id"] = "transport-id"
+        ollama["tool_calls"][0]["function"]["index"] = 0
+        self.assertEqual(functions(torch), functions(ollama))
+        ollama["tool_calls"][0]["function"]["arguments"]["query"] = "different"
+        self.assertNotEqual(functions(torch), functions(ollama))
 
     def test_frozen_cases_use_validation_and_cover_both_corpora(self):
         def row(trace, corpus, calls):

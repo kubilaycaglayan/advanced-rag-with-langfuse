@@ -1,0 +1,4 @@
+{
+  "agent_model": "qwen3-8b:v2.33-distill-zeroprose-q8",
+  "agent_think": false
+}

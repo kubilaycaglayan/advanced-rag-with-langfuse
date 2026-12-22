@@ -34,7 +34,14 @@ def functions(message):
     calls = message.get("tool_calls") or []
     if not isinstance(calls, list):
         return None
-    return [call.get("function") if isinstance(call, dict) else None for call in calls]
+    # Ollama adds transport metadata (such as an index) to each function.
+    # Compare the generated function and arguments, not backend bookkeeping.
+    result = []
+    for call in calls:
+        function = call.get("function") if isinstance(call, dict) else None
+        result.append({"name": function.get("name"), "arguments": function.get("arguments")}
+                      if isinstance(function, dict) else None)
+    return result
 
 
 def protocol(case, message):
@@ -49,6 +56,8 @@ def protocol(case, message):
     if case["expected"].get("tool_calls"):
         if content != "" or not calls:
             return "missing_calls_or_pretool_prose"
+        if case.get("case") == "parallel_tools" and len(calls) < 2:
+            return "missing_parallel_calls"
         schemas = {tool["function"]["name"]: tool["function"]["parameters"] for tool in case["tools"]}
         for call in calls:
             if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
@@ -88,6 +97,9 @@ def run(args):
         model = AutoModelForCausalLM.from_pretrained(args.weights, local_files_only=True,
                                                     dtype=torch.bfloat16, device_map={"": "cuda:0"},
                                                     attn_implementation="sdpa").eval()
+        if args.adapter:
+            from peft import PeftModel
+            model = PeftModel.from_pretrained(model, args.adapter, local_files_only=True).eval()
     else:
         response = requests.post("http://127.0.0.1:11439/api/chat", json={
             "model": args.model, "think": False, "stream": False, "keep_alive": "30m",
@@ -157,6 +169,8 @@ def run(args):
         summary = {"passed": sum(row["error"] is None for row in results), "cases": 5}
         span.update(output=summary)
         payload = {"trace": span.trace_id, "backend": args.backend, "model": args.model,
+                   "weights": str(args.weights) if args.weights else None,
+                   "adapter": str(args.adapter) if args.adapter else None,
                    "cases_sha256": digest(source), "results": results, "summary": summary}
         if args.reference:
             reference = verify_file(args.reference)
@@ -186,12 +200,15 @@ def main():
     parser.add_argument("--cases", type=Path, required=True)
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--weights", type=Path)
+    parser.add_argument("--adapter", type=Path, help="Diagnose the selected unmerged adapter on the same frozen cases")
     parser.add_argument("--model", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--reference", type=Path, help="Compare with a completed backend run on the same cases")
     args = parser.parse_args()
     if args.backend == "torch" and args.weights is None:
-        parser.error("Torch generation requires the merged weights directory")
+        parser.error("Torch generation requires a base or merged weights directory")
+    if args.adapter and args.backend != "torch":
+        parser.error("Unmerged adapters require the torch backend")
     run(args)
 
 
