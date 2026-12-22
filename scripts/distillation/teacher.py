@@ -151,7 +151,8 @@ def collect_one(run, client, row, session, evaluators):
 def collect(args):
     run, client = teacher_run()
     source = verify_file(args.screen)
-    rows = [row for row in source["questions"] if row["corpus"] == run.corpus_id]
+    rows = [row for row in source["questions"] if row["corpus"] == run.corpus_id
+            and (not args.kind or row["kind"] == args.kind)]
     if not rows or any(row["checksum"] != run.corpus_checksum for row in rows):
         raise ValueError("Question set does not match the active corpus")
     gate = Screen(args.root / "holdout.json", run.config.embedding_model)
@@ -163,6 +164,8 @@ def collect(args):
         if evaluators[name]["model_config"]["model"] != "qwen3:8b":
             raise ValueError("Unexpected local evaluator")
     session = f"v233-teacher-{run.corpus_id}-{args.screen.stem}"
+    if args.kind:
+        session += "-" + args.kind
     target = args.root / "teacher" / run.corpus_id
     check_resources(args.root)
     warm_pipeline(run)
@@ -191,6 +194,7 @@ def main():
     parser.add_argument("--root", type=Path, default=Path("/distill"))
     parser.add_argument("--screen", type=Path, required=True)
     parser.add_argument("--through", type=int)
+    parser.add_argument("--kind", help="Collect one question family during a targeted pilot")
     args = parser.parse_args()
     if args.through is not None and args.through < 1:
         parser.error("Expected a positive limit")
