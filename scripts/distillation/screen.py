@@ -46,14 +46,16 @@ def main():
     with exclusive(args.root / "questions"):
         if target.exists():
             raise FileExistsError(target)
-        embedding = resolve("v2.33").config.embedding_model
+        run = resolve("v2.33")
+        embedding = run.config.embedding_model
+        selected_corpora = args.corpus or [run.corpus_id]
         screen = Screen(args.root / "holdout.json", embedding)
         paths = sorted((args.root / "questions").glob("*/*.json"), key=lambda p: (p.name, p.parent.name))
         valid, malformed = [], []
         selected_count = 0
         for path in paths:
             row = json.loads(path.read_text())
-            if args.corpus and row["corpus"] not in args.corpus:
+            if row["corpus"] not in selected_corpora:
                 continue
             selected_count += 1
             if isinstance(row.get("question"), str) and normalized(row["question"]):
@@ -65,7 +67,7 @@ def main():
         client = get_client()
         metadata = {"holdout": screen.signature, "evaluation_items": len(screen.rows),
                     "model": embedding.name, "revision": embedding.revision, "threshold": 0.80,
-                    "candidates": selected_count, "name": args.name, "selected_corpora": args.corpus}
+                    "candidates": selected_count, "name": args.name, "selected_corpora": selected_corpora}
         with measured(client, "v233-distillation-screen", "leakage", metadata) as span:
             checks, accepted = filter_questions(valid, screen)
             summary = {"trace": span.trace_id, "malformed": len(malformed),

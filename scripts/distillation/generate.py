@@ -17,7 +17,13 @@ from app.indexing.scenes import passages_in_order, scene_collection
 from scripts.distillation.benchmark import warm
 from scripts.distillation.holdout import normalized
 from scripts.distillation.local import measured, teacher_run
-from scripts.distillation.runtime import check_resources, digest, exclusive, save_json
+from scripts.distillation.runtime import (
+    check_resources,
+    digest,
+    exclusive,
+    save_json,
+    verify_file,
+)
 
 TASKS = {
     "lookup": "Ask for one precise fact stated by a passage.",
@@ -130,12 +136,12 @@ def source_pools(run):
     return texts, pools
 
 
-def samples(texts, pools, count, seed):
+def samples(texts, pools, count, seed, excluded=None):
     rng = random.Random(seed)
     for pool in pools.values():
         rng.shuffle(pool)
     kinds = list(schedule(count, rng))
-    seen = set()
+    seen = set(excluded or [])
     for i, task in enumerate(kinds):
         preferred = ("scene", "entity", "passage")[i % 3]
         for source in dict.fromkeys([preferred, *pools]):
@@ -206,7 +212,11 @@ def collect(args):
     warm(os.environ["OLLAMA_URL"], model, 16384)
     session = f"v233-questions-{run.corpus_id}-{args.seed}"
     passages, pools = source_pools(run)
-    plan = list(samples(passages, pools, args.count, args.seed))
+    exclusions = verify_file(args.exclude_sources) if args.exclude_sources else None
+    if exclusions and (exclusions["corpus"] != run.corpus_id or exclusions["checksum"] != run.corpus_checksum):
+        raise ValueError("Source exclusions do not match the active corpus")
+    plan = list(samples(passages, pools, args.count, args.seed,
+                        exclusions["passages"] if exclusions else None))
     corpus = " ".join(normalized(text) for text in passages.values())
     counts = Counter()
     for index, (task, source, hint, members, texts) in enumerate(plan, 1):
@@ -222,6 +232,8 @@ def collect(args):
                     "prompt_sha256": digest([generation_system(task, revision),
                                              instruction(task, revision), hint, texts,
                                              response_schema(task, revision)])}
+        if exclusions:
+            metadata["excluded_sources_sha256"] = digest(exclusions)
         if path.exists():
             row = json.loads(path.read_text())
             if any(row.get(key) != value for key, value in metadata.items()):
@@ -269,6 +281,7 @@ def main():
     parser.add_argument("--instruction-revision", type=int, choices=(1, 2, 3, 4), default=4)
     parser.add_argument("--batch", default="", help="Separate source plan for a focused follow-up pilot")
     parser.add_argument("--only-kind", choices=tuple(TASKS))
+    parser.add_argument("--exclude-sources", type=Path, help="Frozen passage IDs already used by another source plan")
     args = parser.parse_args()
     if not 1 <= args.through <= args.count:
         parser.error("--through must be within the planned sample count")
