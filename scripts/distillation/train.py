@@ -98,6 +98,9 @@ def train(args):
                       secret_key=values["LANGFUSE_SECRET_KEY"], base_url="http://127.0.0.1:28420")
     model = make_model(args.base)
     parameters = [p for p in model.parameters() if p.requires_grad]
+    configuration["trainable_parameters"] = sum(p.numel() for p in parameters)
+    configuration["total_parameters"] = sum(p.numel() for p in model.parameters())
+    save_json(args.output / "configuration.json", configuration)
     optimizer = torch.optim.AdamW(parameters, lr=8e-5)
     per_epoch = math.ceil(len(folds["train"]) / args.accumulation)
     steps = per_epoch * args.epochs
@@ -137,7 +140,7 @@ def train(args):
                           "loss": train_loss / len(batch), "learning_rate": 8e-5 * factor,
                           "elapsed": time.monotonic() - start, "resources": stats,
                           "gpu_peak_gib": torch.cuda.max_memory_allocated() / 2**30}
-                if step % max(1, per_epoch // 2) == 0 or offset + len(batch) == len(turns):
+                if offset // args.accumulation + 1 in {math.ceil(per_epoch / 2), per_epoch}:
                     validation = evaluate(model, folds["validation"], args.output, **evaluation_options)
                     record["validation_loss"] = validation
                     if validation < best:
