@@ -29,7 +29,18 @@ Full results and manifests: `data/millennium/executions/<execution_id>/results.j
 
 The released definition is the tested draft definition with status changed to `released` and release notes updated. `pipelines.sha256` adds only the v2.34 seal; all earlier seals remain unchanged. `pipelines.md` selects v2.34 as default. Oracle’s Express request pin is updated from v2.33 to v2.34 for both ordinary and streamed questions. The generated settings reference and default-version tests are updated.
 
-Release checks pass: 166 Python agent, graph, settings, catalog, and API tests; 15 frontend server tests; and 22 UI tests. Exact equality between the tested draft fingerprint and the new release seal was verified, as were all unchanged earlier release seals. Deployment verification will be appended after rollout.
+Release checks pass: 166 Python agent, graph, settings, catalog, and API tests; 15 frontend server tests; and 22 UI tests. Exact equality between the tested draft fingerprint and the new release seal was verified, as were all unchanged earlier release seals.
+
+## Deployment verification
+
+`app` and `frontend` images were rebuilt from release commit `b5c63329100a4e34c45cd429963123e1e5e75fd9` and deployed via `docker compose up -d --no-deps app frontend`. Full verification output and prior image digests are recorded in `deployment.json`.
+
+- **Running images**: `app` `sha256:c691a3eccf0fbdb824f156bd7bd119b1707c065bf2588fe82f6c44ded64991c0`, `frontend` `sha256:3fd15e7160ff2cc8f4e652d4a49f70b19286e6c5d557802d7915aaa2710e0537`
+- **Container default resolver**: `v2.34` (`released`, `pipeline-v2.34-d01313ae`, `GIT_REVISION=b5c63329100a4e34c45cd429963123e1e5e75fd9`, `full_evidence_finalization=true`, `tool_free_budget_answer=true`)
+- **Service health & assets**: `/health` returned `ok` (`qdrant: ok`), Oracle `/` and `/assets/index-Eb8kvY8c.js` returned HTTP `200`, `frontend` `server/questions.js` pins `pipeline: 'v2.34'`, and `app`, `frontend`, and `cloudflared` logs are clean.
+- **Live API default (`/ask`, no override)**: returned `pipeline-v2.34-d01313ae` (`status: released`, `pipeline_derived: false`, trace `d2493064f31d742365f2d1ab8de8f78a`)
+- **Live Oracle ordinary (`/api/ask`)**: returned `pipeline-v2.34-d01313ae` (trace `74a8e807b9fb489937e6b36ae7aef32c`, `2.53s`)
+- **Live Oracle streaming (`/api/ask`, NDJSON)**: returned `pipeline-v2.34-d01313ae` (trace `c76851b714579f53ae2e49d7798a1632`, `5.27s`, 110 events across `status`, `token`, `done`)
 
 ## Reproducing the pre-promotion run
 
