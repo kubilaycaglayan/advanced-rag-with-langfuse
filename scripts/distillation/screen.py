@@ -40,6 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("/distill"))
     parser.add_argument("--name", required=True)
+    parser.add_argument("--corpus", action="append", help="Limit this run to the selected corpus IDs")
     args = parser.parse_args()
     target = args.root / f"{args.name}.json"
     with exclusive(args.root / "questions"):
@@ -49,8 +50,12 @@ def main():
         screen = Screen(args.root / "holdout.json", embedding)
         paths = sorted((args.root / "questions").glob("*/*.json"), key=lambda p: (p.name, p.parent.name))
         valid, malformed = [], []
+        selected_count = 0
         for path in paths:
             row = json.loads(path.read_text())
+            if args.corpus and row["corpus"] not in args.corpus:
+                continue
+            selected_count += 1
             if isinstance(row.get("question"), str) and normalized(row["question"]):
                 valid.append(row)
             else:
@@ -60,7 +65,7 @@ def main():
         client = get_client()
         metadata = {"holdout": screen.signature, "evaluation_items": len(screen.rows),
                     "model": embedding.name, "revision": embedding.revision, "threshold": 0.80,
-                    "candidates": len(paths), "name": args.name}
+                    "candidates": selected_count, "name": args.name, "selected_corpora": args.corpus}
         with measured(client, "v233-distillation-screen", "leakage", metadata) as span:
             checks, accepted = filter_questions(valid, screen)
             summary = {"trace": span.trace_id, "malformed": len(malformed),

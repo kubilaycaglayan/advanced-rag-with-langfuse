@@ -34,15 +34,15 @@ def choose(data):
             raise ValueError(f"Validation set has no distinct question for {name}")
         add(name, min(eligible, key=prefix_size))
     corpora = sorted({row["corpus"] for row in data["validation"]})
-    if len(corpora) < 2:
-        raise ValueError("Expected validation examples across both corpora")
-    for corpus in corpora[:2]:
+    if not corpora:
+        raise ValueError("Expected validation examples")
+    for number, corpus in enumerate((corpora * 2)[:2], 1):
         eligible = [item for item in candidates if item[0]["corpus"] == corpus
                     and item[0]["teacher_trace"] not in used and not item[2].get("tool_calls")
                     and re.search(r"\[[0-9a-f]{8}\]", item[2]["content"])]
         if not eligible:
             raise ValueError(f"No distinct cited final turn for {corpus}")
-        add("final_" + corpus, min(eligible, key=lambda x: (len(x[2]["content"]), prefix_size(x))))
+        add(f"final_{number}_{corpus}", min(eligible, key=lambda x: (len(x[2]["content"]), prefix_size(x))))
     return selected
 
 

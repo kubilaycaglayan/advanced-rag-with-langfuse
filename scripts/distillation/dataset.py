@@ -87,8 +87,8 @@ def build(args):
         else:
             used.update(keys)
             kept.append(row)
-    if len(kept) < 400 or len({row["corpus"] for row in kept}) < 2:
-        raise ValueError(f"Need 400 verified examples across at least two corpora: {stats(kept)}, {rejected}")
+    if len(kept) < 400:
+        raise ValueError(f"Need 400 verified examples: {stats(kept)}, {rejected}")
     splits = split(kept, args.seed)
     client = get_client()
     metadata = {"holdout": screen.signature, "screen_trace": source["summary"]["trace"], "seed": args.seed}

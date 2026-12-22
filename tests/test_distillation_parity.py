@@ -54,3 +54,10 @@ class ExportGate(unittest.TestCase):
         self.assertEqual(sum(bool(c["expected"].get("tool_calls")) for c in cases), 3)
         self.assertNotIn("training", {c["teacher_trace"] for c in cases})
         self.assertEqual({c["corpus"] for c in cases[-2:]}, {"one", "two"})
+        single = deepcopy(data)
+        for row in single["validation"]:
+            row["corpus"] = "one"
+        selected = choose(single)
+        self.assertEqual(len(selected), 5)
+        self.assertEqual({c["corpus"] for c in selected}, {"one"})
+        self.assertEqual(len({c["teacher_trace"] for c in selected}), 5)
