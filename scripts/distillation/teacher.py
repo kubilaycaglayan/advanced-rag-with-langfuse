@@ -29,7 +29,12 @@ from scripts.distillation.runtime import (
     save_json,
     verify_file,
 )
-from scripts.distillation.trajectories import clean, independent_batch, quality_error
+from scripts.distillation.trajectories import (
+    FILTER_REVISION,
+    clean,
+    independent_batch,
+    quality_error,
+)
 
 
 @contextmanager
@@ -145,12 +150,12 @@ def collect_one(run, client, row, session, evaluators):
         client.create_score(trace_id=span.trace_id, name="trajectory_accepted", data_type="NUMERIC",
                             value=int(error is None))
     return {"summary": summary, "source": row, "turns": turns, "output": output,
-            "evaluations": evaluations, "example": merged or example, "filter_revision": 2}
+            "evaluations": evaluations, "example": merged or example, "filter_revision": FILTER_REVISION}
 
 
 def recheck_filter(run, client, row, session, result):
     """Audit a previously rejected record when a deterministic filter correction now accepts it."""
-    if not result["summary"]["rejection"] or result.get("filter_revision", 1) >= 2:
+    if not result["summary"]["rejection"] or result.get("filter_revision", 1) >= FILTER_REVISION:
         return False
     scores = {item["name"]: item["value"] for item in result["evaluations"]}
     if quality_error(row, result["output"], scores):
@@ -161,7 +166,7 @@ def recheck_filter(run, client, row, session, result):
     previous = deepcopy(result["summary"])
     inputs = {"teacher_trace": previous["trace"], "previous_rejection": previous["rejection"],
               "raw_sha256": digest([result["turns"], result["output"], result["evaluations"]]),
-              "filter_revision": 2}
+              "filter_revision": FILTER_REVISION}
     with measured(client, session, "filter recheck", inputs) as span, use_client(client):
         batch = independent_batch(example)
         merged = replay(run, row, session, batch, result["output"]) if batch else None
@@ -174,7 +179,7 @@ def recheck_filter(run, client, row, session, result):
     result["summary"].update(summary)
     result["example"] = merged or example
     result["example_sha256"] = digest(result["example"])
-    result["filter_revision"] = 2
+    result["filter_revision"] = FILTER_REVISION
     return True
 
 

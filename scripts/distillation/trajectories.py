@@ -7,6 +7,7 @@ from app.evaluation.judges import is_explicit_abstention
 HEX_ID = re.compile(r"\[([0-9a-fA-F]{8})\]")
 DISPLAY_ID = re.compile(r"\[E(\d+)\]")
 SEARCH = {"semantic_search", "keyword_search", "search_scenes"}
+FILTER_REVISION = 3
 
 
 def quality_error(question, output, scores):
@@ -15,9 +16,9 @@ def quality_error(question, output, scores):
     if correct < 0.9:
         return "correctness"
     if question["kind"] == "unanswerable":
-        explicit = is_explicit_abstention(output["answer"]) or bool(re.fullmatch(
-            r"(?:the )?(?:source texts?|sources?) (?:do|does) not contain "
-            r"(?:this|the requested) information[.!]?", output["answer"].strip(), re.IGNORECASE))
+        explicit = is_explicit_abstention(output["answer"]) or bool(re.search(
+            r"\b(?:do|does) not contain (?:(?:any|this|the requested) )?information\b",
+            output["answer"], re.IGNORECASE))
         if (explicit and not output["citations"]
                 and (support == 1 or scores.get("citation_support_v1_status") == "not_applicable")):
             return None

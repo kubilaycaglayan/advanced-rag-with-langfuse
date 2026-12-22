@@ -137,7 +137,7 @@ def train(args):
                             raise RuntimeError("Non-finite training loss")
                         train_loss += value.detach().item()
                         (value / len(batch)).backward()
-                torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+                gradient_norm = torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
                 factor = ((step + 1) / warmup if step < warmup else
                           (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup))) / 2)
                 for group in optimizer.param_groups:
@@ -147,15 +147,23 @@ def train(args):
                 record = {"epoch": epoch + (offset + len(batch)) / len(turns), "step": step,
                           "loss": train_loss / len(batch), "learning_rate": 8e-5 * factor,
                           "elapsed": time.monotonic() - start, "resources": stats,
+                          "gradient_norm": gradient_norm.item(),
                           "gpu_peak_gib": torch.cuda.max_memory_allocated() / 2**30}
                 if offset // args.accumulation + 1 in {math.ceil(per_epoch / 2), per_epoch}:
                     validation = evaluate(model, folds["validation"], args.output, **evaluation_options)
                     record["validation_loss"] = validation
+                    target = args.output / f"checkpoint-{step}"
+                    model.save_pretrained(target, safe_serialization=True)
+                    tokenizer.save_pretrained(target)
+                    temporary = target / "trainer-state.tmp"
+                    torch.save({"optimizer": optimizer.state_dict(), "step": step, "epoch": epoch,
+                                "next_offset": offset + len(batch), "best": min(best, validation),
+                                "cpu_rng": torch.get_rng_state(), "cuda_rng": torch.cuda.get_rng_state_all(),
+                                "dataset_sha256": configuration["dataset_sha256"]}, temporary)
+                    temporary.replace(target / "trainer-state.pt")
+                    save_json(args.output / "latest.json", {"checkpoint": target.name, "step": step})
                     if validation < best:
                         best = validation
-                        target = args.output / f"checkpoint-{step}"
-                        model.save_pretrained(target, safe_serialization=True)
-                        tokenizer.save_pretrained(target)
                         save_json(args.output / "best.json", {"checkpoint": target.name,
                                   "validation_loss": best, "step": step})
                     client.create_score(trace_id=span.trace_id, name="validation_loss",
