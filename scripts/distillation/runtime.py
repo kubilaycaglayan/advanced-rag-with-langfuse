@@ -16,6 +16,16 @@ def digest(value):
     return sha256(canonical_json(value).encode()).hexdigest()
 
 
+def verify_observation(client, trace_id, observation_id, name):
+    client.flush()
+    for _ in range(20):
+        page = client.api.observations.get_many(trace_id=trace_id, name=name, fields="basic", limit=10)
+        if any(row.id == observation_id for row in page.data):
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"Missing local telemetry for {trace_id}")
+
+
 def verify_file(path):
     data = json.loads(path.read_text())
     if digest(data["payload"]) != data["sha256"]:

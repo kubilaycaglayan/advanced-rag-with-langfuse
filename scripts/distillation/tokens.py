@@ -1,6 +1,7 @@
 """Qwen3 assistant-only training examples using native non-thinking turn boundaries."""
 import json
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 
 import torch
@@ -24,9 +25,23 @@ def tool_objects(text):
     return [json.loads(value) for value in TOOL.findall(text)]
 
 
+def ollama_tools(tools):
+    """Match Ollama's typed parameter serialization without changing schema constraints."""
+    result = deepcopy(tools)
+    for tool in result:
+        parameters = tool["function"]["parameters"]
+        ordered = {key: parameters[key] for key in ("type", "required", "properties")
+                   if key in parameters and (key != "required" or parameters[key])}
+        ordered.update({key: value for key, value in parameters.items()
+                        if key not in {"type", "required", "properties"}})
+        tool["function"]["parameters"] = ordered
+    return result
+
+
 def render(tokenizer, messages, tools, *, prompt):
     return tokenizer.apply_chat_template(
-        messages, tools=tools, tokenize=False, add_generation_prompt=prompt, enable_thinking=False,
+        messages, tools=ollama_tools(tools), tokenize=False,
+        add_generation_prompt=prompt, enable_thinking=False,
     )
 
 

@@ -2,14 +2,16 @@
 import argparse
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import torch
 from dotenv import dotenv_values
 from langfuse import Langfuse
+from torch.nn.attention import SDPBackend, sdpa_kernel
 from transformers import AutoTokenizer
 
-from scripts.distillation.runtime import check_resources, save_json
+from scripts.distillation.runtime import check_resources, save_json, verify_observation
 from scripts.distillation.tokens import encode
 from scripts.distillation.train import loss, make_model
 
@@ -19,6 +21,8 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--flash", action="store_true")
+    parser.add_argument("--causal-sdpa", action="store_true")
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(args.output)
@@ -44,7 +48,9 @@ def main():
     client = Langfuse(public_key=values["LANGFUSE_PUBLIC_KEY"],
                       secret_key=values["LANGFUSE_SECRET_KEY"], base_url="http://127.0.0.1:28420")
     with client.start_as_current_observation(name="v2.33 ROCm backward probe", as_type="span",
-                                             input={"base": str(args.base), "fraction": fraction}) as span:
+                                             input={"base": str(args.base), "fraction": fraction,
+                                                    "flash": args.flash,
+                                                    "causal_sdpa": args.causal_sdpa}) as span:
         model = make_model(args.base)
         model.train()
         results = []
@@ -54,11 +60,12 @@ def main():
             torch.cuda.reset_peak_memory_stats()
             torch.cuda.synchronize()
             start = time.monotonic()
-            with torch.autocast("cuda", dtype=torch.bfloat16):
-                value = loss(model, turn)
-            if not torch.isfinite(value):
-                raise RuntimeError("Non-finite probe loss")
-            value.backward()
+            with sdpa_kernel(SDPBackend.FLASH_ATTENTION) if args.flash else nullcontext():
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    value = loss(model, turn, causal_sdpa=args.causal_sdpa)
+                if not torch.isfinite(value):
+                    raise RuntimeError("Non-finite probe loss")
+                value.backward()
             torch.cuda.synchronize()
             result = {"tokens": turn.input_ids.numel(), "targets": turn.targets,
                       "seconds": time.monotonic() - start, "loss": value.detach().item(),
@@ -67,9 +74,8 @@ def main():
             results.append(result)
             span.update(output=results)
             print(json.dumps(result), flush=True)
-        save_json(args.output, {"trace": span.trace_id, "results": results})
-    client.flush()
-    client.api.trace.get(span.trace_id)
+        save_json(args.output, {"trace": span.trace_id, "observation": span.id, "results": results})
+    verify_observation(client, span.trace_id, span.id, "v2.33 ROCm backward probe")
 
 
 if __name__ == "__main__":

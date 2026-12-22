@@ -5,12 +5,14 @@ import math
 import random
 import shutil
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import torch
 from dotenv import dotenv_values
 from langfuse import Langfuse
 from peft import LoraConfig, get_peft_model
+from torch.nn.attention import SDPBackend, sdpa_kernel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from scripts.distillation.runtime import (
@@ -18,26 +20,34 @@ from scripts.distillation.runtime import (
     exclusive,
     save_json,
     verify_file,
+    verify_observation,
 )
 from scripts.distillation.tokens import encode
 
 
-def loss(model, turn):
+def loss(model, turn, *, causal_sdpa=False):
     device = next(model.parameters()).device
     positions = torch.arange(turn.start - 1, turn.labels.numel() - 1, device=device)
+    options = {}
+    if causal_sdpa:
+        if getattr(model.config, "use_sliding_window", False):
+            raise ValueError("The unpadded causal path requires full attention")
+        # Each example is one unpadded sequence with no cache. Let SDPA apply
+        # its causal mask internally so fused ROCm kernels remain available.
+        options["attention_mask"] = {"full_attention": None}
     logits = model(input_ids=turn.input_ids[None].to(device), use_cache=False,
-                   logits_to_keep=positions).logits[0]
+                   logits_to_keep=positions, **options).logits[0]
     return torch.nn.functional.cross_entropy(logits.float(), turn.labels[turn.start:].to(device))
 
 
-def evaluate(model, turns, directory):
+def evaluate(model, turns, directory, *, flash=False, causal_sdpa=False):
     model.eval()
     total, tokens = 0.0, 0
-    with torch.inference_mode():
+    with torch.inference_mode(), sdpa_kernel(SDPBackend.FLASH_ATTENTION) if flash else nullcontext():
         for turn in turns:
             check_resources(directory)
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                value = loss(model, turn)
+                value = loss(model, turn, causal_sdpa=causal_sdpa)
             total += value.item() * turn.targets
             tokens += turn.targets
     model.train()
@@ -80,6 +90,7 @@ def train(args):
                      "epochs": args.epochs, "accumulation": args.accumulation, "seed": args.seed,
                      "rank": 32, "alpha": 64, "dropout": 0.05, "learning_rate": 8e-5,
                      "gpu_memory_fraction": args.gpu_memory_fraction,
+                     "flash": args.flash, "causal_sdpa": args.causal_sdpa,
                      "turns": {k: len(v) for k, v in folds.items()}}
     save_json(args.output / "configuration.json", configuration)
     values = dotenv_values(".env")
@@ -96,7 +107,8 @@ def train(args):
     start = time.monotonic()
     with client.start_as_current_observation(name="v2.33 LoRA training", as_type="span",
                                              input=configuration) as span:
-        initial = evaluate(model, folds["validation"], args.output)
+        evaluation_options = {"flash": args.flash, "causal_sdpa": args.causal_sdpa}
+        initial = evaluate(model, folds["validation"], args.output, **evaluation_options)
         print(json.dumps({"initial_validation_loss": initial, "trace": span.trace_id}), flush=True)
         for epoch in range(args.epochs):
             turns = list(folds["train"])
@@ -107,12 +119,13 @@ def train(args):
                 optimizer.zero_grad(set_to_none=True)
                 train_loss = 0.0
                 for turn in batch:
-                    with torch.autocast("cuda", dtype=torch.bfloat16):
-                        value = loss(model, turn)
-                    if not torch.isfinite(value):
-                        raise RuntimeError("Non-finite training loss")
-                    train_loss += value.detach().item()
-                    (value / len(batch)).backward()
+                    with sdpa_kernel(SDPBackend.FLASH_ATTENTION) if args.flash else nullcontext():
+                        with torch.autocast("cuda", dtype=torch.bfloat16):
+                            value = loss(model, turn, causal_sdpa=args.causal_sdpa)
+                        if not torch.isfinite(value):
+                            raise RuntimeError("Non-finite training loss")
+                        train_loss += value.detach().item()
+                        (value / len(batch)).backward()
                 torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
                 factor = ((step + 1) / warmup if step < warmup else
                           (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup))) / 2)
@@ -125,7 +138,7 @@ def train(args):
                           "elapsed": time.monotonic() - start, "resources": stats,
                           "gpu_peak_gib": torch.cuda.max_memory_allocated() / 2**30}
                 if step % max(1, per_epoch // 2) == 0 or offset + len(batch) == len(turns):
-                    validation = evaluate(model, folds["validation"], args.output)
+                    validation = evaluate(model, folds["validation"], args.output, **evaluation_options)
                     record["validation_loss"] = validation
                     if validation < best:
                         best = validation
@@ -143,8 +156,7 @@ def train(args):
                 client.flush()
         span.update(output={"best_validation_loss": best, "initial_validation_loss": initial,
                             "steps": step, "elapsed": time.monotonic() - start})
-    client.flush()
-    client.api.trace.get(span.trace_id)
+    verify_observation(client, span.trace_id, span.id, "v2.33 LoRA training")
     shutil.copyfile(args.output / "best.json", args.output / "completed.json")
 
 
@@ -157,6 +169,8 @@ def main():
     parser.add_argument("--accumulation", type=int, default=8)
     parser.add_argument("--seed", type=int, default=233)
     parser.add_argument("--gpu-memory-fraction", type=float, default=0.60)
+    parser.add_argument("--flash", action="store_true")
+    parser.add_argument("--causal-sdpa", action="store_true")
     args = parser.parse_args()
     if args.epochs < 1 or args.accumulation < 1:
         parser.error("Expected positive training dimensions")
