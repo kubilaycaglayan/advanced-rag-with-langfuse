@@ -12,6 +12,7 @@ from app.experiments.cli import cli
 from app.models import agent
 from app.models.retrieval import embedder, reranker
 from app.pipelines.resolver import resolve
+from scripts.distillation.provider_trace import full_provider_traces
 
 
 def warm(url, model, context):
@@ -64,7 +65,7 @@ def main():
         return detail
 
     # Only extend the call details returned by this one-off experiment process.
-    with patch.object(agent, "_record_agent_usage", with_metrics):
+    with patch.object(agent, "_record_agent_usage", with_metrics), full_provider_traces():
         return cli()
 
 
