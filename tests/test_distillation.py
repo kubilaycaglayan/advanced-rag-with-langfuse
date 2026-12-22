@@ -109,4 +109,8 @@ class TeacherIntegrity(unittest.TestCase):
         abstention = {"answer": "Insufficient evidence.", "citations": []}
         scores = {"answer_correctness_v2": 1.0, "citation_support_v1_status": "not_applicable"}
         self.assertIsNone(quality_error({"kind": "unanswerable"}, abstention, scores))
+        abstention["answer"] = "The source texts do not contain this information."
+        self.assertIsNone(quality_error({"kind": "unanswerable"}, abstention, scores))
+        abstention["citations"] = ["unsupported"]
+        self.assertEqual(quality_error({"kind": "unanswerable"}, abstention, scores), "unverified_abstention")
         self.assertEqual(quality_error({"kind": "lookup"}, abstention, scores), "support")

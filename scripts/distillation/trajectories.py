@@ -15,7 +15,10 @@ def quality_error(question, output, scores):
     if correct < 0.9:
         return "correctness"
     if question["kind"] == "unanswerable":
-        if (is_explicit_abstention(output["answer"]) and not output["citations"]
+        explicit = is_explicit_abstention(output["answer"]) or bool(re.fullmatch(
+            r"(?:the )?(?:source texts?|sources?) (?:do|does) not contain "
+            r"(?:this|the requested) information[.!]?", output["answer"].strip(), re.IGNORECASE))
+        if (explicit and not output["citations"]
                 and (support == 1 or scores.get("citation_support_v1_status") == "not_applicable")):
             return None
         return "unverified_abstention"
