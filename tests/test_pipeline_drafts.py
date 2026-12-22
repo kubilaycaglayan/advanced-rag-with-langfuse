@@ -1,0 +1,64 @@
+"""Draft pipelines have mutable identities without weakening release protection."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from app.pipelines.catalog import CATALOG, RELEASES, fingerprint, load_catalog, write_fingerprints
+from app.pipelines.resolver import resolve
+
+
+class PipelineDrafts(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.catalog_path = Path(self.directory.name) / "pipelines.md"
+        self.releases_path = Path(self.directory.name) / "pipelines.sha256"
+        self.source = CATALOG.read_text()
+        self.releases_path.write_text(RELEASES.read_text())
+        self.draft = deepcopy(load_catalog().get())
+        self.draft.update(id="v99", status="draft")
+
+    def catalog(self):
+        self.catalog_path.write_text(self.source + '\n## Version v99\n\n```json\n'
+                                     + json.dumps(self.draft, indent=2) + '\n```\n')
+        return load_catalog(self.catalog_path, self.releases_path)
+
+    def test_unsealed_draft_resolves_with_its_own_mutable_identity(self):
+        first_catalog = self.catalog()
+        first = resolve("v99", catalog=first_catalog)
+        self.assertEqual(first.status, "draft")
+        self.assertEqual(first.version_fields["pipeline_status"], "draft")
+        self.assertTrue(first.pipeline_id.startswith("draft-v99-"))
+        self.assertEqual(first.fingerprint, fingerprint(self.draft))
+        self.assertNotIn("v99", first_catalog.releases)
+        self.assertEqual(resolve(catalog=first_catalog).version, "v2.33")
+        self.draft["agent"]["max_turns"] += 1
+        second = resolve("v99", catalog=self.catalog())
+        self.assertNotEqual(first.pipeline_id, second.pipeline_id)
+        self.assertNotEqual(first.fingerprint, second.fingerprint)
+        self.assertTrue(resolve("v99", {"agent_max_turns": 2}, catalog=self.catalog()).derived)
+
+    def test_draft_cannot_be_default(self):
+        self.source = self.source.replace('"default": "v2.33"', '"default": "v99"')
+        with self.assertRaisesRegex(ValueError, "default must name a released pipeline"):
+            self.catalog()
+
+    def test_release_requires_a_seal_and_draft_cannot_have_one(self):
+        self.draft["status"] = "released"
+        with self.assertRaisesRegex(ValueError, "released version has no fingerprint"):
+            self.catalog()
+        self.draft["status"] = "draft"
+        self.releases_path.write_text(RELEASES.read_text() + 'v99 ' + fingerprint(self.draft) + '\n')
+        with self.assertRaisesRegex(ValueError, "draft.*fingerprint"):
+            self.catalog()
+
+    def test_release_writer_leaves_drafts_unsealed(self):
+        self.catalog()
+        write_fingerprints(self.catalog_path, self.releases_path)
+        self.assertEqual(self.releases_path.read_text(), RELEASES.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
