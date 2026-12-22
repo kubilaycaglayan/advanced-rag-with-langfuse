@@ -145,7 +145,37 @@ def collect_one(run, client, row, session, evaluators):
         client.create_score(trace_id=span.trace_id, name="trajectory_accepted", data_type="NUMERIC",
                             value=int(error is None))
     return {"summary": summary, "source": row, "turns": turns, "output": output,
-            "evaluations": evaluations, "example": merged or example}
+            "evaluations": evaluations, "example": merged or example, "filter_revision": 2}
+
+
+def recheck_filter(run, client, row, session, result):
+    """Audit a previously rejected record when a deterministic filter correction now accepts it."""
+    if not result["summary"]["rejection"] or result.get("filter_revision", 1) >= 2:
+        return False
+    scores = {item["name"]: item["value"] for item in result["evaluations"]}
+    if quality_error(row, result["output"], scores):
+        return False
+    example, error = clean(result["turns"], result["output"])
+    if error:
+        return False
+    previous = deepcopy(result["summary"])
+    inputs = {"teacher_trace": previous["trace"], "previous_rejection": previous["rejection"],
+              "raw_sha256": digest([result["turns"], result["output"], result["evaluations"]]),
+              "filter_revision": 2}
+    with measured(client, session, "filter recheck", inputs) as span, use_client(client):
+        batch = independent_batch(example)
+        merged = replay(run, row, session, batch, result["output"]) if batch else None
+        summary = {"rejection": None, "proposed_merge": bool(batch), "merged": bool(merged),
+                   "filter_recheck_trace": span.trace_id}
+        span.update(output=summary)
+        client.create_score(trace_id=span.trace_id, name="trajectory_accepted", value=1,
+                            data_type="NUMERIC", metadata={"teacher_trace": previous["trace"]})
+    result.setdefault("filter_history", []).append({**inputs, "trace": span.trace_id, "summary": previous})
+    result["summary"].update(summary)
+    result["example"] = merged or example
+    result["example_sha256"] = digest(result["example"])
+    result["filter_revision"] = 2
+    return True
 
 
 def collect(args):
@@ -176,6 +206,9 @@ def collect(args):
             result = json.loads(path.read_text())
             if result["source"] != row or result["output"]["pipeline_id"] != run.pipeline_id:
                 raise ValueError(f"Resume source mismatch for {path}")
+            if recheck_filter(run, client, row, session, result):
+                save_json(path, result)
+                print(json.dumps({"filter_recheck": result["summary"]}), flush=True)
         else:
             stats = check_resources(args.root)
             start = time.monotonic()
