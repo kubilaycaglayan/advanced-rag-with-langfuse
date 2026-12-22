@@ -573,6 +573,8 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                 "/contextual-passage-embeddings.js": ("contextual-passage-embeddings.js", "text/javascript"),
                 "/extracted-events": ("extracted-events.html", "text/html"),
                 "/extracted-events.js": ("extracted-events.js", "text/javascript"),
+                "/model-chat": ("model-chat.html", "text/html"),
+                "/model-chat.js": ("model-chat.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
                 "/home.js": ("home.js", "text/javascript"),
                 "/entity-cards.js": ("entity-cards.js", "text/javascript"),

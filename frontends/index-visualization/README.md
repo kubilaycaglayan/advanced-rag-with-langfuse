@@ -14,7 +14,22 @@ For a standalone run with Qdrant already running, use Python 3.9 or newer.
 python frontends/index-visualization/server.py
 ```
 
-Open [Index Visualization](http://127.0.0.1:8765). The home page links to [Entity cards](http://127.0.0.1:8765/entity-cards) [Passage Embeddings](http://127.0.0.1:8765/passage-embeddings), and [Scene Summary Embeddings](http://127.0.0.1:8765/scene-summary-embeddings). The entity-card explorer uses the card file and Qdrant collection verified against Millennium v2.20. It loads the catalog at startup and reads from Qdrant without changing the index. It needs neither the question-answering backend nor the Millennium frontend.
+Open [Index Visualization](http://127.0.0.1:8765). The home page links to [Entity cards](http://127.0.0.1:8765/entity-cards), [Passage Embeddings](http://127.0.0.1:8765/passage-embeddings), and [Model Chat](http://127.0.0.1:8765/model-chat). The entity-card explorer uses the card file and Qdrant collection verified against Millennium v2.20. It loads the catalog at startup and reads from Qdrant without changing the index. Model Chat additionally needs the question-answering backend and Ollama models.
+
+## Model Chat
+
+Model Chat compares configured Ollama models through the normal answering API. Each selected model receives the same question through the selected pipeline (v2.33 by default), with retrieval, tools, citations, and Langfuse tracing enabled. Results bypass the answer cache so model comparisons are independent. The page links runs with a comparison ID in Langfuse metadata.
+
+The default model registry contains the trained Q4 and Q8 models. Register additional models without changing the page:
+
+```sh
+python frontends/index-visualization/server.py \
+  --chat-model q4=Q4=qwen3-8b:v2.33-distill-zeroprose-q4km \
+  --chat-model q8=Q8=qwen3-8b:v2.33-distill-zeroprose-q8 \
+  --chat-model candidate=Candidate=ollama-tag
+```
+
+Use `--chat-pipeline v2.33` to select a released pipeline for the comparison. The answering app must be running at the address given by `--app-url`.
 
 - Search by name or alias and filter by entity type.
 - Choose Current index or a registered build from the Index selector. The selection is part of the URL, and card, passage, and relationship links keep it.

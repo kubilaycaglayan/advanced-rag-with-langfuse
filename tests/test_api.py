@@ -86,7 +86,7 @@ class InteractiveAskContract(TestCase):
                                                                     "pipeline_version": "v1", "pipeline_derived": False}), \
              patch.dict("os.environ", {"FRONTEND_RATE_LIMIT_ENABLED": "true"}), \
              patch("app.api.questions.reserve_request") as reserve:
-            result = ask(AskRequest(question="Who?", engine="agent", source="frontend", session_id="ui-127-0-0-1", user_id="interactive-ui-browser", client_ip="127.0.0.1", cache_mode="bypass"))
+            result = ask(AskRequest(question="Who?", engine="agent", source="frontend", session_id="ui-127-0-0-1", user_id="interactive-ui-browser", comparison_id="comparison-1", client_ip="127.0.0.1", cache_mode="bypass"))
             ask(AskRequest(question="Who?", engine="agent", source="api", client_ip="192.0.2.12", cache_mode="bypass"))
             reserve.assert_not_called()
 
@@ -98,6 +98,7 @@ class InteractiveAskContract(TestCase):
         self.assertEqual(attributes[0]["user_id"], "interactive-ui-browser")
         self.assertIsNone(attributes[1]["user_id"])
         self.assertEqual(attributes[0]["metadata"]["pipeline_id"], "pipeline-v1-12345678")
+        self.assertEqual(attributes[0]["metadata"]["comparison_id"], "comparison-1")
         self.assertIn("pipeline:pipeline-v1-12345678", attributes[0]["tags"])
         self.assertEqual(observations[0]["metadata"], {"clientIp": "127.0.0.1"})
         self.assertIsNone(observations[1]["metadata"])

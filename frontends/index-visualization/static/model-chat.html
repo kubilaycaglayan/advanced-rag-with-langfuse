@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#132c2b">
+  <title>Model Chat · Index Visualization</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/model-chat.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to chat</a>
+  <header class="masthead">
+    <h1>Model Chat <span id="pipeline-label"></span></h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main id="main-content" class="model-chat-page">
+    <form id="chat-form" class="chat-form">
+      <label for="question">Question</label>
+      <textarea id="question" name="question" rows="3" maxlength="2000" autocomplete="off"
+                placeholder="Ask a question…" required></textarea>
+      <fieldset id="model-picker" class="model-picker">
+        <legend>Models</legend>
+        <p id="model-picker-status" class="muted" role="status">Loading models…</p>
+      </fieldset>
+      <button id="ask-button" type="submit" disabled>Ask selected models</button>
+    </form>
+    <p id="chat-status" class="chat-status" role="status" aria-live="polite"></p>
+    <section id="results" class="model-results" aria-label="Model answers" hidden></section>
+  </main>
+</body>
+</html>
