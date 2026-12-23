@@ -153,6 +153,12 @@ async function readModel(model, output, comparisonId) {
   }
 }
 
+question.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || !event.metaKey || event.isComposing) return
+  event.preventDefault()
+  if (!event.repeat && !askButton.disabled) form.requestSubmit(askButton)
+})
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault()
   const selected = selectedModels()
