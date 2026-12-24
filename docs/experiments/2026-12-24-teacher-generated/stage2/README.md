@@ -19,7 +19,21 @@ This directory holds Stage 2 configs and helper scripts only. Stage 1 files in t
 - `id_slot`: `0`
 - `think`: `default` (omit `think` / `chat_template_kwargs`)
 
-qwen4exp's chat template injects `Reasoning effort is set to {effort}.` **before** the corpus system message. The freeze prefill omitted `enable_thinking`, so the cached prefix used effort `high`. Sending `enable_thinking=false` or `think=off` rewrites that first system line to `off` and misses the frozen KV cache on the first Stage 2 call. The extractor therefore keeps freeze defaults and can restore slot 0 with `--restore-slot`.
+qwen4exp's chat template injects `Reasoning effort is set to {effort}.` **before** the corpus system message. The initial freeze prefill omitted `enable_thinking`, so its cached prefix used effort `high`, and sending `enable_thinking=false` against that cache would miss the frozen prefix. Once `kv-speed` finishes and the no-thinking (`enable_thinking=false`) KV freeze is saved, Stage 2 will align its config and extraction calls to that no-thinking KV freeze so Pass 1/Pass 2 stay fast and deterministic. Until then, the extractor keeps freeze defaults and can restore slot 0 with `--restore-slot`.
+
+## Bounded Pass 1 roster caps
+
+Pass 1 uses `PASS1_CLASS_LIMITS` in `app/entity_cards/teacher_prompts.py` to keep the global roster focused on high-value entities (~80–108 max across all 7 classes) rather than exhausting thousands of minor one-off mentions:
+
+- `person`: 40
+- `organization`: 15
+- `place`: 15
+- `event`: 15
+- `object`: 10
+- `publication`: 8
+- `unknown`: 5
+
+Each class prioritizes the most central/recurring entities, entities with aliases/nicknames/titles/code names/alternate identities (including official vs informal names), and entities with colliding names. Minor one-off background mentions without aliases, collisions, or recurring plot roles are omitted and handled at query time by existing keyword/passage search; Stage 3 Langfuse evaluation will verify zero regression on minor entities before considering any cap adjustments.
 
 ## Offline checks
 

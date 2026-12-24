@@ -3,6 +3,16 @@ from __future__ import annotations
 
 from app.entity_cards.contract import CLASSES
 
+PASS1_CLASS_LIMITS: dict[str, int] = {
+    "person": 40,
+    "organization": 15,
+    "place": 15,
+    "event": 15,
+    "object": 10,
+    "publication": 8,
+    "unknown": 5,
+}
+
 PASS1_USER_PROMPT = """Extract a global canonical entity roster for one entity class using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
 {
@@ -18,7 +28,9 @@ Return valid JSON matching this schema and nothing else:
   ]
 }
 Rules:
-- Include every distinct named entity of the requested class that appears in the corpus.
+- Include at most {max_entities} entities for the requested class, ordered from most central to least central.
+- Prioritize: (1) the most frequently mentioned and plot-central entities, (2) any entity that has nicknames, aliases, titles, code names, or alternate identities (including official vs informal names), and (3) entities whose names collide with another distinct entity.
+- Omit minor one-off background mentions that have no aliases, name collisions, or recurring plot role (downstream keyword/passage search handles those).
 - Resolve nicknames, titles, and alternate identities to one canonical name.
 - Keep distinct referents separate when names collide; explain the distinction in disambiguation.
 - List every document title in which the entity appears.
@@ -91,7 +103,11 @@ CLAIM_TOPICS = (
 def pass1_user_prompt(entity_class: str) -> str:
     if entity_class not in CLASSES:
         raise ValueError(f"unknown entity class: {entity_class}")
-    return PASS1_USER_PROMPT.replace("{entity_class}", entity_class)
+    max_entities = PASS1_CLASS_LIMITS[entity_class]
+    return (
+        PASS1_USER_PROMPT.replace("{entity_class}", entity_class)
+        .replace("{max_entities}", str(max_entities))
+    )
 
 
 def pass2_user_prompt(canonical_name: str, entity_class: str, aliases) -> str:

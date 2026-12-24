@@ -39,11 +39,26 @@ from app.entity_cards.teacher_ground import (
     load_pass1_roster,
     load_passages_file,
 )
-from app.entity_cards.teacher_prompts import pass1_user_prompt, pass2_user_prompt
+from app.entity_cards.teacher_prompts import (
+    PASS1_CLASS_LIMITS,
+    PASS1_USER_PROMPT,
+    PASS2_USER_PROMPT,
+    pass1_user_prompt,
+    pass2_user_prompt,
+)
 from app.entity_cards.validation import source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
 
 FIXTURE = Path("tests/fixtures/teacher_entity_cards/synthetic.json")
+CORPUS_SPECIFIC_TERMS = (
+    "millennium",
+    "salander",
+    "blomkvist",
+    "vanger",
+    "zalachenko",
+    "stockholm",
+    "hedeby",
+)
 
 
 def _no_network(*_args, **_kwargs):
@@ -196,6 +211,47 @@ class TeacherEntityCardTests(unittest.TestCase):
         selected = select_pilot_entities(self.fixture["roster"], 8)
         self.assertEqual(len(selected), 8)
         self.assertEqual({row["entity_class"] for row in selected}, set(CLASSES))
+
+    def test_pass1_class_limits_and_bounded_prompt_are_corpus_agnostic(self):
+        expected_limits = {
+            "person": 40,
+            "organization": 15,
+            "place": 15,
+            "event": 15,
+            "object": 10,
+            "publication": 8,
+            "unknown": 5,
+        }
+        self.assertEqual(set(PASS1_CLASS_LIMITS), set(CLASSES))
+        self.assertEqual(PASS1_CLASS_LIMITS, expected_limits)
+        self.assertEqual(sum(PASS1_CLASS_LIMITS.values()), 108)
+
+        for entity_class in CLASSES:
+            prompt = pass1_user_prompt(entity_class)
+            cap = PASS1_CLASS_LIMITS[entity_class]
+            self.assertIn(f"Include at most {cap} entities for the requested class", prompt)
+            self.assertIn(f"Requested class: {entity_class}", prompt)
+            self.assertNotIn("{max_entities}", prompt)
+            self.assertNotIn("{entity_class}", prompt)
+            self.assertNotIn("Include every distinct named entity", prompt)
+            self.assertIn("ordered from most central to least central", prompt)
+            self.assertIn("nicknames, aliases, titles, code names, or alternate identities", prompt)
+            self.assertIn("collide with another distinct entity", prompt)
+            self.assertIn("Omit minor one-off background mentions", prompt)
+            self.assertIn("keyword/passage search", prompt)
+            for schema_key in ('"entity_class"', '"entities"', '"canonical_name"', '"aliases"', '"disambiguation"', '"documents"'):
+                self.assertIn(schema_key, prompt)
+            folded = prompt.casefold()
+            for term in CORPUS_SPECIFIC_TERMS:
+                self.assertNotIn(term, folded)
+
+        for template in (PASS1_USER_PROMPT, PASS2_USER_PROMPT):
+            folded = template.casefold()
+            for term in CORPUS_SPECIFIC_TERMS:
+                self.assertNotIn(term, folded)
+
+        with self.assertRaises(ValueError):
+            pass1_user_prompt("not_a_class")
 
     def test_pass2_prompt_is_corpus_agnostic_and_filled(self):
         prompt = pass2_user_prompt("Alex Rivera", "person", ["Rivera"])
