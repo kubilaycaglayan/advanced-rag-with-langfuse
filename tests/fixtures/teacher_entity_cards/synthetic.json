@@ -1,0 +1,223 @@
+{
+  "note": "Synthetic Stage 2 fixture. Names and documents are invented for offline tests.",
+  "collection": "fixture-teacher",
+  "corpus_checksum": "teacher-fixture-sha",
+  "passages": [
+    {
+      "id": "p-ledger-1",
+      "text": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+      "book": "Northwind Ledger",
+      "book_file": "northwind-ledger.txt",
+      "section": "s1",
+      "paragraph": 1,
+      "paragraph_end": 1,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-ledger-2",
+      "text": "The clerk said, \u201cCall me Rivera,\u201d after the night shift ended at the harbor office.",
+      "book": "Northwind Ledger",
+      "book_file": "northwind-ledger.txt",
+      "section": "s1",
+      "paragraph": 2,
+      "paragraph_end": 2,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-ledger-3",
+      "text": "Northwind Press printed the Harbor Gazette every Thursday morning without interruption.",
+      "book": "Northwind Ledger",
+      "book_file": "northwind-ledger.txt",
+      "section": "s1",
+      "paragraph": 3,
+      "paragraph_end": 3,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-ledger-4",
+      "text": "The night watch repeated the same warning twice. The night watch repeated the same warning twice.",
+      "book": "Northwind Ledger",
+      "book_file": "northwind-ledger.txt",
+      "section": "s1",
+      "paragraph": 4,
+      "paragraph_end": 4,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-1",
+      "text": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 1,
+      "paragraph_end": 1,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-2",
+      "text": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 2,
+      "paragraph_end": 2,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-3",
+      "text": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 3,
+      "paragraph_end": 3,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-4",
+      "text": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 4,
+      "paragraph_end": 4,
+      "part": 1,
+      "part_end": 1
+    }
+  ],
+  "roster": [
+    {"canonical_name": "Alex Rivera", "entity_class": "person", "aliases": ["Rivera"], "disambiguation": "archive clerk", "documents": ["Northwind Ledger", "Harbor Notes"]},
+    {"canonical_name": "Mira Chen", "entity_class": "person", "aliases": [], "disambiguation": "inventory officer", "documents": ["Harbor Notes"]},
+    {"canonical_name": "Northwind Press", "entity_class": "organization", "aliases": [], "disambiguation": "printer", "documents": ["Northwind Ledger"]},
+    {"canonical_name": "Harbor City", "entity_class": "place", "aliases": [], "disambiguation": "coastal city", "documents": ["Harbor Notes"]},
+    {"canonical_name": "brass key", "entity_class": "object", "aliases": [], "disambiguation": "archive key", "documents": ["Northwind Ledger", "Harbor Notes"]},
+    {"canonical_name": "winter storm", "entity_class": "event", "aliases": [], "disambiguation": "pier closure", "documents": ["Harbor Notes"]},
+    {"canonical_name": "Harbor Gazette", "entity_class": "publication", "aliases": [], "disambiguation": "weekly paper", "documents": ["Northwind Ledger"]},
+    {"canonical_name": "unidentified caller", "entity_class": "unknown", "aliases": [], "disambiguation": "unnamed voice on the night line", "documents": ["Harbor Notes"]}
+  ],
+  "cards": [
+    {
+      "canonical_name": "Alex Rivera",
+      "entity_class": "person",
+      "aliases": [
+        {"name": "Rivera", "context": "preferred address", "quote": "Call me Rivera"}
+      ],
+      "claims": [
+        {
+          "topic": "Work",
+          "fact": "Opened the brass key cabinet before dawn and logged the serial number.",
+          "epistemic_status": "verified_fact",
+          "held_by": "",
+          "resolution": "",
+          "document": "Northwind Ledger",
+          "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+          "resolution_quote": ""
+        }
+      ],
+      "relationships": [
+        {
+          "target": "brass key",
+          "relation": "opened",
+          "qualification": "before dawn",
+          "document": "Northwind Ledger",
+          "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number."
+        }
+      ]
+    },
+    {
+      "canonical_name": "Mira Chen",
+      "entity_class": "person",
+      "aliases": [],
+      "claims": [
+        {
+          "topic": "Possessions",
+          "fact": "Stored the brass key in the archive drawer after the inventory count.",
+          "epistemic_status": "verified_fact",
+          "held_by": "",
+          "resolution": "",
+          "document": "Harbor Notes",
+          "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+          "resolution_quote": ""
+        }
+      ],
+      "relationships": [
+        {
+          "target": "brass key",
+          "relation": "stored",
+          "qualification": "after inventory",
+          "document": "Harbor Notes",
+          "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form."
+        }
+      ]
+    },
+    {
+      "canonical_name": "Northwind Press",
+      "entity_class": "organization",
+      "aliases": [],
+      "claims": [
+        {
+          "topic": "Publications",
+          "fact": "Printed the Harbor Gazette every Thursday morning.",
+          "epistemic_status": "verified_fact",
+          "held_by": "",
+          "resolution": "",
+          "document": "Northwind Ledger",
+          "quote": "Northwind Press printed the Harbor Gazette every Thursday morning without interruption.",
+          "resolution_quote": ""
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Harbor Gazette",
+          "relation": "printed",
+          "qualification": "every Thursday morning",
+          "document": "Northwind Ledger",
+          "quote": "Northwind Press printed the Harbor Gazette every Thursday morning without interruption."
+        }
+      ]
+    },
+    {
+      "canonical_name": "Harbor City",
+      "entity_class": "place",
+      "aliases": [],
+      "claims": [
+        {
+          "topic": "Events",
+          "fact": "Closed the east pier during the winter storm.",
+          "epistemic_status": "verified_fact",
+          "held_by": "",
+          "resolution": "",
+          "document": "Harbor Notes",
+          "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+          "resolution_quote": ""
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "canonical_name": "brass key",
+      "entity_class": "object",
+      "aliases": [],
+      "claims": [
+        {
+          "topic": "Locations",
+          "fact": "Remained in the locked archive drawer until the release form was signed.",
+          "epistemic_status": "verified_fact",
+          "held_by": "",
+          "resolution": "",
+          "document": "Harbor Notes",
+          "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+          "resolution_quote": ""
+        }
+      ],
+      "relationships": []
+    }
+  ]
+}

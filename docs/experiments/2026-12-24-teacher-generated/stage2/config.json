@@ -1,0 +1,13 @@
+{
+  "llama_server_url": "http://127.0.0.1:8080",
+  "model": "teacher",
+  "think": "off",
+  "temperature": 0,
+  "id_slot": 0,
+  "cache_prompt": true,
+  "pilot_count": 8,
+  "quote_match_gate": 0.9,
+  "max_attempts": 3,
+  "ledger_dir": "docs/experiments/2026-12-24-teacher-generated/stage2/run",
+  "notes": "CPU-only preparation. Do not start live llama-server calls until Stage 1 KV freeze is complete and inference is explicitly confirmed."
+}

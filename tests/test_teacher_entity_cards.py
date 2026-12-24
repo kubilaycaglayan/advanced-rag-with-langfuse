@@ -1,0 +1,312 @@
+"""Offline Stage 2 teacher entity-card tests. No GPU, Ollama, llama-server, or Qdrant."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import socket
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from app.corpus_config import corpus_id
+from app.entity_cards.artifacts import load_artifact, resolve_artifact, verify_sources
+from app.entity_cards.contract import CLASSES
+from app.entity_cards.readers import project
+from app.entity_cards.teacher_extract import (
+    LlamaServerClient,
+    corpus_system_prefix,
+    llama_server_payload,
+    pass1_target_key,
+    run_ledger_call,
+    run_pass1,
+    run_pass2,
+    select_pilot_entities,
+    teacher_messages,
+    validate_pass1_payload,
+    validate_pass2_payload,
+)
+from app.entity_cards.teacher_gate import QUOTE_MATCH_GATE, score_pilot
+from app.entity_cards.teacher_ground import build_teacher_artifact, ground_cards, ground_quote, load_passages_file
+from app.entity_cards.teacher_prompts import pass1_user_prompt, pass2_user_prompt
+from app.entity_cards.validation import source_inventory
+from app.experiments.full_corpus_baseline import load_corpus_prompt
+
+FIXTURE = Path("tests/fixtures/teacher_entity_cards/synthetic.json")
+
+
+def _no_network(*_args, **_kwargs):
+    raise AssertionError("offline test attempted network")
+
+
+class FakeResponse:
+    def __init__(self, payload, status_code=200):
+        self._payload = payload
+        self.status_code = status_code
+        self.text = json.dumps(payload)
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"http {self.status_code}")
+
+    def json(self):
+        return self._payload
+
+
+class FakeClient:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+
+    def complete(self, messages):
+        self.calls.append(messages)
+        if not self.replies:
+            raise AssertionError("unexpected extra teacher call")
+        content = self.replies.pop(0)
+        return {"choices": [{"message": {"content": content}}]}
+
+
+def load_fixture():
+    return json.loads(FIXTURE.read_text())
+
+
+class TeacherEntityCardTests(unittest.TestCase):
+    def setUp(self):
+        self.socket_patch = patch.object(socket.socket, "connect", side_effect=_no_network)
+        self.socket_patch.start()
+        self.fixture = load_fixture()
+        self.sources = source_inventory(self.fixture["passages"])
+
+    def tearDown(self):
+        self.socket_patch.stop()
+
+    def test_prefix_sha256_parity_with_load_corpus_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp)
+            (corpus / "notes.txt").write_text("A clerk opened the archive before dawn.", encoding="utf-8")
+            system_prompt, summary = load_corpus_prompt(corpus)
+            reused, reused_summary = corpus_system_prefix(corpus)
+            messages = teacher_messages(reused, pass1_user_prompt("person"))
+            self.assertEqual(messages[0]["role"], "system")
+            self.assertEqual(messages[0]["content"], system_prompt)
+            self.assertEqual(reused, system_prompt)
+            digest = hashlib.sha256(messages[0]["content"].encode("utf-8")).hexdigest()
+            self.assertEqual(digest, summary["system_prompt_sha256"])
+            self.assertEqual(reused_summary["system_prompt_sha256"], summary["system_prompt_sha256"])
+            self.assertEqual(messages[0]["content"].encode("utf-8"), system_prompt.encode("utf-8"))
+
+    def test_llama_server_payload_keeps_cache_slot_and_prefix(self):
+        messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
+        payload = llama_server_payload(messages, model="teacher", temperature=0, think="off", id_slot=0)
+        self.assertTrue(payload["cache_prompt"])
+        self.assertEqual(payload["id_slot"], 0)
+        self.assertEqual(payload["messages"][0]["content"], "SYSTEM PREFIX")
+        self.assertEqual(payload["temperature"], 0)
+        self.assertFalse(payload["think"])
+
+    def test_pass1_and_pass2_resume_without_another_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "notes.txt").write_text("A clerk opened the archive before dawn.", encoding="utf-8")
+            ledger = Path(tmp) / "pass1.jsonl"
+            replies = []
+            for entity_class in CLASSES:
+                replies.append(json.dumps({"entity_class": entity_class, "entities": []}))
+            client = FakeClient(replies)
+            first = run_pass1(corpus_dir=corpus, ledger_path=ledger, client=client)
+            self.assertEqual(len(client.calls), 7)
+            second_client = FakeClient([])
+            second = run_pass1(corpus_dir=corpus, ledger_path=ledger, client=second_client)
+            self.assertEqual(second_client.calls, [])
+            self.assertEqual(first["system_prompt_sha256"], second["system_prompt_sha256"])
+
+            roster = [{
+                "canonical_name": "Alex Rivera",
+                "entity_class": "person",
+                "aliases": ["Rivera"],
+            }]
+            card = {
+                "canonical_name": "Alex Rivera",
+                "entity_class": "person",
+                "aliases": [],
+                "claims": [],
+                "relationships": [],
+            }
+            pass2_ledger = Path(tmp) / "pass2.jsonl"
+            pass2_client = FakeClient([json.dumps(card)])
+            run_pass2(corpus_dir=corpus, ledger_path=pass2_ledger, client=pass2_client, roster=roster, pilot_count=1)
+            self.assertEqual(len(pass2_client.calls), 1)
+            resumed = FakeClient([])
+            run_pass2(corpus_dir=corpus, ledger_path=pass2_ledger, client=resumed, roster=roster, pilot_count=1)
+            self.assertEqual(resumed.calls, [])
+            self.assertEqual(pass2_client.calls[0][0]["content"], corpus_system_prefix(corpus)[0])
+
+    def test_retry_on_parse_error_then_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "ledger.jsonl"
+            system_prompt = "SYSTEM PREFIX"
+            user_prompt = pass1_user_prompt("person")
+            valid = json.dumps({"entity_class": "person", "entities": []})
+            client = FakeClient(["not-json", valid])
+            row = run_ledger_call(
+                ledger_path=ledger,
+                target_key=pass1_target_key("person"),
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                client=client,
+                validator=lambda payload: validate_pass1_payload(payload, "person"),
+            )
+            self.assertEqual(row["status"], "success")
+            self.assertEqual(len(client.calls), 2)
+            self.assertEqual(client.calls[0][0]["content"], system_prompt)
+            self.assertEqual(client.calls[1][0]["content"], system_prompt)
+            self.assertEqual(len(client.calls[1]), 3)
+
+    def test_pilot_selection_covers_classes(self):
+        selected = select_pilot_entities(self.fixture["roster"], 8)
+        self.assertEqual(len(selected), 8)
+        self.assertEqual({row["entity_class"] for row in selected}, set(CLASSES))
+
+    def test_pass2_prompt_is_corpus_agnostic_and_filled(self):
+        prompt = pass2_user_prompt("Alex Rivera", "person", ["Rivera"])
+        self.assertIn("Target entity: Alex Rivera (person)", prompt)
+        self.assertIn("Known aliases from roster: Rivera", prompt)
+        self.assertIn("exact 8-25 word verbatim quote", prompt)
+        validate_pass2_payload(self.fixture["cards"][0], "Alex Rivera", "person")
+
+    def test_quote_grounding_exact_typographic_and_document_disambiguation(self):
+        unique = ground_quote(
+            "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            self.sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(unique["status"], "matched")
+        self.assertEqual(unique["span"]["passage_id"], "p-notes-2")
+        self.assertEqual(
+            self.sources["p-notes-2"]["text"][unique["span"]["start"]:unique["span"]["end"]],
+            unique["span"]["quote"],
+        )
+
+        typographic = ground_quote('The clerk said, "Call me Rivera," after the night shift ended at the harbor office.', self.sources)
+        self.assertEqual(typographic["status"], "matched")
+        self.assertEqual(typographic["span"]["passage_id"], "p-ledger-2")
+        self.assertEqual(typographic["span"]["normalization"], "unicode_quotes")
+        self.assertEqual(
+            self.sources["p-ledger-2"]["text"][typographic["span"]["start"]:typographic["span"]["end"]],
+            typographic["span"]["quote"],
+        )
+
+        ambiguous = ground_quote(
+            "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+            self.sources,
+        )
+        self.assertEqual(ambiguous["status"], "ambiguous")
+
+        disambiguated = ground_quote(
+            "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+            self.sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(disambiguated["status"], "matched")
+        self.assertEqual(disambiguated["span"]["passage_id"], "p-notes-1")
+
+        repeated = ground_quote("The night watch repeated the same warning twice.", self.sources, "Northwind Ledger")
+        self.assertEqual(repeated["status"], "ambiguous")
+
+        missing = ground_quote("This sentence does not appear in any indexed passage text.", self.sources)
+        self.assertEqual(missing["status"], "mismatched")
+
+    def test_full_round_trip_entity_claims_v2_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            built = build_teacher_artifact(
+                cards=self.fixture["cards"],
+                sources=self.sources,
+                root=Path(tmp),
+                collection=self.fixture["collection"],
+                corpus=corpus_id(),
+                corpus_checksum=self.fixture["corpus_checksum"],
+                roster=self.fixture["roster"],
+            )
+            artifact_id = built["manifest"]["artifact_id"]
+            self.assertTrue(artifact_id.startswith("ec2_"))
+            manifest = resolve_artifact(
+                artifact_id,
+                root=tmp,
+                collection=self.fixture["collection"],
+                corpus_checksum=self.fixture["corpus_checksum"],
+            )
+            loaded_manifest, data = load_artifact(
+                artifact_id,
+                root=tmp,
+                collection=self.fixture["collection"],
+                corpus_checksum=self.fixture["corpus_checksum"],
+            )
+            verify_sources(data, self.sources)
+            projected = project(loaded_manifest, data)
+            self.assertEqual(projected["format"], "entity-claims-v2")
+            self.assertTrue(projected["cards"])
+            self.assertGreaterEqual(built["grounding"]["quote_match_rate"], QUOTE_MATCH_GATE)
+            self.assertEqual(manifest["schema"], "entity-claims-v2")
+
+    def test_pilot_gate_pass_and_fail_thresholds(self):
+        passing = score_pilot(cards=self.fixture["cards"], sources=self.sources)
+        self.assertGreaterEqual(passing["quote_match_rate"], 0.90)
+        self.assertTrue(passing["passed"])
+        self.assertEqual(passing["total_quotes"], passing["matched_quotes"])
+
+        failing_cards = json.loads(json.dumps(self.fixture["cards"]))
+        failing_cards[0]["claims"][0]["quote"] = "This invented quotation is not present in the indexed passages at all."
+        failing_cards[1]["claims"][0]["quote"] = "Another invented quotation that cannot match any stored passage."
+        failing = score_pilot(cards=failing_cards, sources=self.sources, gate=0.90)
+        self.assertLess(failing["quote_match_rate"], 0.90)
+        self.assertFalse(failing["passed"])
+        self.assertGreater(failing["mismatched_quotes"], 0)
+        self.assertTrue(failing["per_entity"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            built = build_teacher_artifact(
+                cards=self.fixture["cards"],
+                sources=self.sources,
+                root=Path(tmp),
+                collection=self.fixture["collection"],
+                corpus=corpus_id(),
+                corpus_checksum=self.fixture["corpus_checksum"],
+                roster=self.fixture["roster"],
+            )
+            scored = score_pilot(
+                cards=self.fixture["cards"],
+                sources=self.sources,
+                artifact_id=built["manifest"]["artifact_id"],
+                root=tmp,
+                collection=self.fixture["collection"],
+                corpus_checksum=self.fixture["corpus_checksum"],
+            )
+            self.assertTrue(scored["schema_artifact_validation"]["ok"])
+            self.assertTrue(scored["passed"])
+
+    def test_grounder_dry_run_fixture_loader(self):
+        inventory = load_passages_file(FIXTURE)
+        grounding = ground_cards(self.fixture["cards"], inventory["sources"])
+        self.assertGreaterEqual(grounding["quote_match_rate"], 0.90)
+        self.assertEqual(grounding["ambiguous_quotes"], 0)
+        self.assertEqual(grounding["mismatched_quotes"], 0)
+
+    def test_client_posts_to_chat_completions_without_live_server(self):
+        captured = {}
+
+        def fake_post(url, json=None, timeout=None):
+            captured["url"] = url
+            captured["json"] = json
+            return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
+
+        client = LlamaServerClient("http://llama.example:8080", model="teacher", temperature=0, think="off", post=fake_post)
+        client.complete(teacher_messages("SYSTEM PREFIX", "USER TASK"))
+        self.assertEqual(captured["url"], "http://llama.example:8080/v1/chat/completions")
+        self.assertTrue(captured["json"]["cache_prompt"])
+        self.assertEqual(captured["json"]["id_slot"], 0)
+        self.assertEqual(captured["json"]["messages"][0]["content"], "SYSTEM PREFIX")
+
+
+if __name__ == "__main__":
+    unittest.main()
