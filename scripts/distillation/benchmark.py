@@ -49,10 +49,13 @@ def warm_pipeline(run):
 def main():
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--settings", "--config", type=Path)
+    parser.add_argument("--pipeline", default="v2.33")
     args, _ = parser.parse_known_args()
-    run = resolve("v2.33", json.loads(args.settings.read_text()) if args.settings else {})
+    run = resolve(args.pipeline, json.loads(args.settings.read_text()) if args.settings else {})
     warm_pipeline(run)
-    sys.argv.extend(["--pipeline", "v2.33", "--cache-mode", "bypass",
+    if not any(arg == "--pipeline" or arg.startswith("--pipeline=") for arg in sys.argv[1:]):
+        sys.argv.extend(["--pipeline", args.pipeline])
+    sys.argv.extend(["--cache-mode", "bypass",
                      "--correctness-evaluator", "answer_correctness_v2"])
     record = agent._record_agent_usage
 
