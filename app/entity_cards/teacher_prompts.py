@@ -131,9 +131,28 @@ def pass2_user_prompt(canonical_name: str, entity_class: str, aliases) -> str:
     )
 
 
-def retry_user_prompt(error: str) -> str:
-    return (
+def retry_user_prompt(
+    error: str,
+    *,
+    canonical_name: str | None = None,
+    entity_class: str | None = None,
+    disambiguation: str | None = None,
+) -> str:
+    text = (
         "The previous reply failed JSON validation: "
         + str(error)[:400]
         + ". Return the complete JSON object again and nothing else."
     )
+    name = str(canonical_name or "").strip()
+    requested_class = str(entity_class or "").strip()
+    if name or requested_class:
+        text += " Keep canonical_name and entity_class exactly as requested"
+        if name:
+            text += f" for {name}"
+        if requested_class:
+            text += f" ({requested_class})"
+        text += ". Do not switch to a colliding entity of another class."
+    hint = str(disambiguation or "").strip()
+    if hint:
+        text += " Use this disambiguation to keep colliding names separate: " + hint
+    return text

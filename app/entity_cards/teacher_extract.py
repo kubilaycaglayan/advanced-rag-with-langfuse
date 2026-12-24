@@ -53,13 +53,27 @@ def corpus_system_prefix(corpus_dir: Path, *, system_instruction: str | None = N
     return load_corpus_prompt(Path(corpus_dir), **kwargs)
 
 
-def teacher_messages(system_prompt: str, user_prompt: str, retry_error: str | None = None) -> list[dict[str, str]]:
+def teacher_messages(
+    system_prompt: str,
+    user_prompt: str,
+    retry_error: str | None = None,
+    retry_context: dict[str, Any] | None = None,
+) -> list[dict[str, str]]:
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
     if retry_error:
-        messages.append({"role": "user", "content": retry_user_prompt(retry_error)})
+        context = retry_context or {}
+        messages.append({
+            "role": "user",
+            "content": retry_user_prompt(
+                retry_error,
+                canonical_name=context.get("canonical_name"),
+                entity_class=context.get("entity_class"),
+                disambiguation=context.get("disambiguation"),
+            ),
+        })
     return messages
 
 
@@ -807,6 +821,7 @@ def run_ledger_call(
     max_attempts: int = MAX_ATTEMPTS,
     raw_dir: Path | None = None,
     live_path: Path | None = None,
+    retry_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     prompt_digest = sha256_text(user_prompt)
     key = ledger_key(target_key, prompt_digest)
@@ -822,7 +837,12 @@ def run_ledger_call(
         last_error = prior[-1].get("error")
     complete_accepts_live = _accepts_kwarg(client.complete, "live_path")
     for attempt in range(start, max_attempts + 1):
-        messages = teacher_messages(system_prompt, user_prompt, last_error if attempt > 1 else None)
+        messages = teacher_messages(
+            system_prompt,
+            user_prompt,
+            last_error if attempt > 1 else None,
+            retry_context=retry_context,
+        )
         if messages[0]["content"] != system_prompt:
             raise RuntimeError("system prefix mutated")
         append(ledger_path, {
@@ -959,6 +979,11 @@ def run_pass2(
                 entity.get("aliases") or [],
             ),
             max_attempts=max_attempts,
+            retry_context={
+                "canonical_name": entity["canonical_name"],
+                "entity_class": entity["entity_class"],
+                "disambiguation": entity.get("disambiguation") or "",
+            },
         )
         cards.append(row)
     return {

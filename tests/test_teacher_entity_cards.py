@@ -54,6 +54,7 @@ from app.entity_cards.teacher_prompts import (
     PASS2_USER_PROMPT,
     pass1_user_prompt,
     pass2_user_prompt,
+    retry_user_prompt,
 )
 from app.entity_cards.validation import IncompleteWindow, source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
@@ -1203,6 +1204,96 @@ class TeacherEntityCardTests(unittest.TestCase):
             )
 
         folded = json.dumps(cleaned).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+    def test_pass2_retry_keeps_prompt_hash_and_adds_roster_disambiguation(self):
+        prompt = pass2_user_prompt("Harbor Notes", "publication", ["Harbor Bureau"])
+        self.assertNotIn("blue-cover exposé", prompt)
+        retry = retry_user_prompt(
+            "pass 2 entity_class mismatch",
+            canonical_name="Harbor Notes",
+            entity_class="publication",
+            disambiguation="A blue-cover exposé about the bureau, distinct from the bureau itself.",
+        )
+        self.assertIn("Harbor Notes (publication)", retry)
+        self.assertIn("Do not switch to a colliding entity of another class.", retry)
+        self.assertIn("blue-cover exposé", retry)
+        messages = teacher_messages(
+            "SYSTEM PREFIX",
+            prompt,
+            "pass 2 entity_class mismatch",
+            retry_context={
+                "canonical_name": "Harbor Notes",
+                "entity_class": "publication",
+                "disambiguation": "A blue-cover exposé about the bureau, distinct from the bureau itself.",
+            },
+        )
+        self.assertEqual(messages[1]["content"], prompt)
+        self.assertEqual(messages[2]["content"], retry)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "notes.txt").write_text("A clerk opened the archive before dawn.", encoding="utf-8")
+            ledger = Path(tmp) / "pass2.jsonl"
+            roster = [{
+                "canonical_name": "Harbor Notes",
+                "entity_class": "publication",
+                "aliases": ["Harbor Bureau"],
+                "disambiguation": "A blue-cover exposé about the bureau, distinct from the bureau itself.",
+            }]
+            wrong = {
+                "canonical_name": "Harbor Notes",
+                "entity_class": "organization",
+                "aliases": [],
+                "claims": [{
+                    "topic": "Identity",
+                    "fact": "A named bureau.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "the Harbor Bureau kept the night ledger.",
+                    "resolution_quote": "",
+                }],
+                "relationships": [],
+            }
+            right = {
+                "canonical_name": "Harbor Notes",
+                "entity_class": "publication",
+                "aliases": [],
+                "claims": [{
+                    "topic": "Identity",
+                    "fact": "A published exposé.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "the Harbor Bureau kept the night ledger.",
+                    "resolution_quote": "",
+                }],
+                "relationships": [],
+            }
+            client = FakeClient([json.dumps(wrong), json.dumps(right)])
+            result = run_pass2(
+                corpus_dir=corpus,
+                ledger_path=ledger,
+                client=client,
+                roster=roster,
+                max_attempts=2,
+            )
+            self.assertEqual(len(client.calls), 2)
+            self.assertEqual(client.calls[0][1]["content"], prompt)
+            self.assertEqual(len(client.calls[0]), 2)
+            self.assertEqual(len(client.calls[1]), 3)
+            self.assertIn("publication", client.calls[1][2]["content"])
+            self.assertIn("blue-cover exposé", client.calls[1][2]["content"])
+            self.assertEqual(result["cards"][0]["payload"]["entity_class"], "publication")
+            digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+            self.assertEqual(result["cards"][0]["prompt_sha256"], digest)
+
+        folded = retry.casefold()
         for term in CORPUS_SPECIFIC_TERMS:
             self.assertNotIn(term, folded)
 
