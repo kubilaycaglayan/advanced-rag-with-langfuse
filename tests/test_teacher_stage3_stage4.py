@@ -34,6 +34,7 @@ from app.indexing.teacher_timeline import (
     deduplicate_events,
     ground_timeline,
     merge_document_events,
+    parse_timeline_json,
     run_timeline,
     timeline_target_key,
     timeline_user_prompt,
@@ -192,14 +193,24 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus"
             corpus.mkdir()
-            (corpus / "notes.txt").write_text("A clerk opened the archive before dawn.", encoding="utf-8")
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                encoding="utf-8",
+            )
+            harbor_payload = {
+                "events": [
+                    event for event in self.fixture["timeline"]["events"]
+                    if event["document"] == "Harbor Notes"
+                ]
+            }
             ledger = Path(tmp) / "timeline.jsonl"
-            client = FakeClient([json.dumps(self.fixture["timeline"])])
+            client = FakeClient([json.dumps(harbor_payload)])
             first = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=client)
             self.assertEqual(len(client.calls), 1)
             self.assertEqual(client.calls[0][0]["content"], corpus_system_prefix(corpus)[0])
-            self.assertIn("Target document: notes", client.calls[0][1]["content"])
-            self.assertEqual(first["rows"][0]["target_key"], timeline_target_key("notes"))
+            self.assertIn("Target document: Harbor Notes", client.calls[0][1]["content"])
+            self.assertEqual(first["rows"][0]["target_key"], timeline_target_key("Harbor Notes"))
             resumed = FakeClient([])
             second = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=resumed)
             self.assertEqual(resumed.calls, [])
@@ -488,6 +499,19 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertEqual(merged[0]["people"], ["Mira Chen", "Harbor City"])
         self.assertEqual(dedupe_people(["Mira Chen", "mira chen", "Harbor City"]), ["Mira Chen", "Harbor City"])
         self.assertEqual(len(deduplicate_events(events)), 1)
+
+    def test_timeline_accepts_event_array_and_rejects_cross_document_quotes(self):
+        parsed = parse_timeline_json(json.dumps(self.fixture["timeline"]["events"]))
+        self.assertEqual(len(parsed["events"]), 3)
+        prompt = timeline_user_prompt("Harbor Notes")
+        self.assertIn("target document", prompt.casefold())
+        self.assertIn("do not quote another document", prompt.casefold())
+        mixed = json.loads(json.dumps(self.fixture["timeline"]))
+        mixed["events"][0]["document"] = "Harbor Notes"
+        grounded = ground_timeline(validate_timeline_payload(mixed)["events"], self.sources)
+        self.assertEqual(grounded["events"][0]["status"], "mismatched")
+        self.assertEqual(grounded["events"][0]["error"], "quotation document mismatch")
+        self.assertFalse(grounded["events"][0]["members"])
 
 
 if __name__ == "__main__":

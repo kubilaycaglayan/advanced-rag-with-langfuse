@@ -20,15 +20,18 @@ from app.entity_cards.teacher_extract import (
     _quote_in_bounds,
     _require_str,
     corpus_system_prefix,
+    extract_json_text,
     run_ledger_call,
     write_json,
 )
 from app.entity_cards.teacher_ground import (
+    _document_title,
     _ground_quote_items,
+    _norm_title,
     load_passages_file,
     prepare_inventory,
 )
-from app.entity_cards.validation import IncompleteWindow, source_inventory
+from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory
 from app.experiments.full_corpus_baseline import extract_epub_text
 from app.identity import canonical_json
 
@@ -56,13 +59,14 @@ Return valid JSON matching this schema and nothing else:
   ]
 }}
 Rules:
-- Cover only the requested document.
-- Return between {event_min} and {event_max} of the most important plot-driving chronological events in that document.
+- Cover only the requested target document. Do not include events that occur only in other documents.
+- Return between {event_min} and {event_max} of the most important plot-driving chronological events that occur in that document.
 - List events in chronological order within the document, with sequential order starting at 1.
-- Every event MUST include an exact verbatim quote copied word-for-word from the corpus. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase.
+- Every event MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
 - people MUST be names that appear in the quote or the surrounding passage. Deduplicate names.
 - Do not infer or invent unsupported events; omit uncertain items.
 - Keep wording corpus-agnostic and grounded in the provided documents.
+- Return a JSON object with an events array, not a bare array.
 """
 
 
@@ -82,6 +86,15 @@ def timeline_user_prompt(document_title: str | None = None) -> str:
 
 def timeline_target_key(document_title: str) -> str:
     return f"timeline:document:{document_title}"
+
+
+def parse_timeline_json(content: str) -> dict[str, Any]:
+    payload = parse_response(extract_json_text(content))
+    if isinstance(payload, list):
+        return {"events": payload}
+    if not isinstance(payload, dict):
+        raise IncompleteWindow("timeline response must be a JSON object or event array")
+    return payload
 
 
 def list_corpus_documents(corpus_dir: Path) -> list[dict[str, str]]:
@@ -264,8 +277,21 @@ def ground_timeline(
         result = {key: value for key, value in item.items() if key not in {"event", "index", "quote", "document"}}
         row = {**event, **result, "index": item["index"]}
         if result.get("status") == "matched":
-            matched += 1
-            row["members"] = [result["span"]["passage_id"]]
+            span_doc = _document_title(inventory[result["span"]["passage_id"]])
+            wanted = event.get("document")
+            if wanted and _norm_title(span_doc) != _norm_title(wanted):
+                result = {
+                    "status": "mismatched",
+                    "error": "quotation document mismatch",
+                    "quote": event["quote"],
+                    "document": wanted,
+                    "candidates": result.get("candidates") or [],
+                }
+                row = {**event, **result, "index": item["index"]}
+                row["members"] = []
+            else:
+                matched += 1
+                row["members"] = [result["span"]["passage_id"]]
         else:
             row["members"] = []
         grounded.append(row)
@@ -306,6 +332,7 @@ def run_timeline(
     max_attempts: int = TIMELINE_MAX_ATTEMPTS,
     live_path: Path | None = None,
     raw_dir: Path | None = None,
+    sources: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     system_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
     documents = list_corpus_documents(corpus_dir)
@@ -313,6 +340,23 @@ def run_timeline(
     resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
     rows = []
     document_events = []
+
+    def _validate_document(payload: dict[str, Any], title: str) -> dict[str, Any]:
+        cleaned = validate_timeline_payload(payload, title)
+        if sources is not None:
+            report = ground_timeline(cleaned["events"], sources)
+            if report["quote_match_rate"] < QUOTE_MATCH_GATE:
+                misses = [
+                    row["quote"]
+                    for row in report["events"]
+                    if row.get("status") != "matched"
+                ][:3]
+                raise IncompleteWindow(
+                    "timeline quotes must be verbatim spans from the target document; "
+                    f"quote_match_rate={report['quote_match_rate']:.3f}; misses={misses}"
+                )
+        return cleaned
+
     for document in documents:
         title = document["title"]
         row = run_ledger_call(
@@ -321,10 +365,11 @@ def run_timeline(
             system_prompt=system_prompt,
             user_prompt=timeline_user_prompt(title),
             client=client,
-            validator=lambda payload, title=title: validate_timeline_payload(payload, title),
+            validator=lambda payload, title=title: _validate_document(payload, title),
             max_attempts=max_attempts,
             raw_dir=resolved_raw_dir,
             live_path=resolved_live_path,
+            parser=parse_timeline_json,
         )
         rows.append(row)
         document_events.append((title, row["payload"]["events"]))
@@ -404,6 +449,7 @@ def cli(argv=None) -> int:
     if args.restore_slot:
         client.restore_slot(args.slot_filename)
     args.ledger_dir.mkdir(parents=True, exist_ok=True)
+    inventory = load_passages_file(args.passages)
     extracted = run_timeline(
         corpus_dir=args.corpus_dir,
         ledger_path=args.ledger_dir / "timeline.jsonl",
@@ -411,8 +457,8 @@ def cli(argv=None) -> int:
         max_attempts=args.max_attempts,
         live_path=args.ledger_dir / LIVE_STREAM_NAME,
         raw_dir=args.ledger_dir / "raw",
+        sources=inventory["sources"],
     )
-    inventory = load_passages_file(args.passages)
     report = write_timeline_outputs(args.output_dir, extracted, inventory["sources"])
     print(json.dumps({
         "events": len(extracted["events"]),

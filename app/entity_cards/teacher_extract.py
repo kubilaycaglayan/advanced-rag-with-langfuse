@@ -827,6 +827,7 @@ def run_ledger_call(
     raw_dir: Path | None = None,
     live_path: Path | None = None,
     retry_context: dict[str, Any] | None = None,
+    parser: Callable[[str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     prompt_digest = sha256_text(user_prompt)
     key = ledger_key(target_key, prompt_digest)
@@ -875,7 +876,7 @@ def run_ledger_call(
             if raw_reasoning:
                 reasoning_file = resolved_raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.reasoning.txt"
                 reasoning_file.write_text(raw_reasoning, encoding="utf-8")
-            payload = validator(parse_teacher_json(raw_content))
+            payload = validator((parser or parse_teacher_json)(raw_content))
             row = {
                 "target_key": target_key,
                 "prompt_sha256": prompt_digest,
