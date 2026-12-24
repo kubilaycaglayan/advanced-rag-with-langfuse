@@ -964,6 +964,21 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertIn("repetition loop detected in SSE stream", str(raised.exception))
         self.assertTrue(response.closed)
 
+        schema_lines = []
+        for index in range(6):
+            block = (
+                "{\n"
+                f'  "fact": "Harbor clerk recorded unique ledger event {index} after the night count.",\n'
+                '  "document": "Northwind Harbor Night Ledger Notes",\n'
+                f'  "quote": "unique harbor ledger quote number {index} after closing."\n'
+                "}\n"
+            )
+            chunk = json.dumps({"choices": [{"delta": {"content": block}}]})
+            schema_lines.append(f"data: {chunk}")
+        schema_lines.append("data: [DONE]")
+        parsed = _parse_sse_stream(FakeSSEResponse(schema_lines))
+        self.assertIn("unique harbor ledger quote number 5", parsed["choices"][0]["message"]["content"])
+
     def test_quote_grounding_whitespace_and_casefold_exact_slices(self):
         sources = source_inventory([
             {

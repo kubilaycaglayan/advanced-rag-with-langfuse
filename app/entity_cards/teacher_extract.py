@@ -562,14 +562,22 @@ def _parse_sse_stream(
     wrote_reasoning = False
     wrote_content = False
     pending_line = ""
-    line_counts: dict[str, int] = {}
+    last_normalized = ""
+    repeat_run = 0
 
     def _note_line(line: str) -> None:
+        nonlocal last_normalized, repeat_run
         normalized = " ".join(line.split())
         if len(normalized) < 40:
+            last_normalized = ""
+            repeat_run = 0
             return
-        line_counts[normalized] = line_counts.get(normalized, 0) + 1
-        if line_counts[normalized] >= 4:
+        if normalized == last_normalized:
+            repeat_run += 1
+        else:
+            last_normalized = normalized
+            repeat_run = 1
+        if repeat_run >= 4:
             raise IncompleteWindow("repetition loop detected in SSE stream")
 
     def _note_content(chunk: str) -> None:
@@ -931,6 +939,7 @@ def run_pass2(
     roster: list[dict[str, Any]],
     pilot_count: int | None = None,
     system_instruction: str | None = None,
+    max_attempts: int = MAX_ATTEMPTS,
 ) -> dict[str, Any]:
     system_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
     selected = select_pilot_entities(roster, pilot_count)
@@ -949,6 +958,7 @@ def run_pass2(
                 entity["entity_class"],
                 entity.get("aliases") or [],
             ),
+            max_attempts=max_attempts,
         )
         cards.append(row)
     return {
@@ -987,6 +997,7 @@ def cli(argv=None) -> int:
     )
     parser.add_argument("--restore-slot", action="store_true", help="POST /slots/0?action=restore before extraction")
     parser.add_argument("--roster", type=Path, help="Pass 1 roster JSON for Pass 2")
+    parser.add_argument("--max-attempts", type=int, default=MAX_ATTEMPTS)
     parser.add_argument("--confirm-inference", action="store_true")
     args = parser.parse_args(argv)
     if not args.confirm_inference:
@@ -1023,6 +1034,7 @@ def cli(argv=None) -> int:
             client=client,
             roster=roster,
             pilot_count=args.pilot_count,
+            max_attempts=args.max_attempts,
         )
         write_json(args.ledger_dir / "cards.json", result)
         print(json.dumps({"pass": 2, "cards": len(result["cards"]), "system_prompt_sha256": result["system_prompt_sha256"]}))
