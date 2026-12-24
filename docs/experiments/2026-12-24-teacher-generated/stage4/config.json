@@ -6,8 +6,13 @@
   "temperature": 0,
   "id_slot": 0,
   "cache_prompt": true,
+  "stream": true,
+  "timeout": null,
+  "max_tokens": 8192,
+  "repeat_penalty": 1.05,
+  "max_attempts": 4,
   "quote_match_gate": 0.9,
   "ledger_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/run",
   "output_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/out",
-  "notes": "CPU-only preparation. Reuse the Stage 1 no-thinking MTP KV freeze (enable_thinking=false). Do not write existing Qdrant collections. Live extraction requires --confirm-inference."
+  "notes": "Reuse the Stage 1 no-thinking MTP KV freeze (enable_thinking=false). Extract a bounded chronological timeline per document, then merge and deduplicate. Do not write existing Qdrant collections. Live extraction requires --confirm-inference and --passages."
 }

@@ -29,8 +29,13 @@ from app.indexing.teacher_summaries import (
     write_summary_outputs,
 )
 from app.indexing.teacher_timeline import (
+    LIVE_STREAM_NAME,
+    dedupe_people,
+    deduplicate_events,
     ground_timeline,
+    merge_document_events,
     run_timeline,
+    timeline_target_key,
     timeline_user_prompt,
     validate_timeline_payload,
     write_timeline_outputs,
@@ -143,6 +148,7 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
     def test_prompts_are_corpus_agnostic_and_prefix_matches_freeze(self):
         prompts = [
             timeline_user_prompt(),
+            timeline_user_prompt("Harbor Notes"),
             corpus_user_prompt(),
             summary_user_prompt("Harbor Notes"),
         ]
@@ -155,7 +161,7 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             (corpus / "notes.txt").write_text("A clerk opened the archive before dawn.", encoding="utf-8")
             system_prompt, summary = load_corpus_prompt(corpus)
             reused, reused_summary = corpus_system_prefix(corpus)
-            messages = teacher_messages(reused, timeline_user_prompt())
+            messages = teacher_messages(reused, timeline_user_prompt("notes"))
             self.assertEqual(messages[0]["content"].encode("utf-8"), system_prompt.encode("utf-8"))
             digest = hashlib.sha256(messages[0]["content"].encode("utf-8")).hexdigest()
             self.assertEqual(digest, summary["system_prompt_sha256"])
@@ -192,6 +198,8 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             first = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=client)
             self.assertEqual(len(client.calls), 1)
             self.assertEqual(client.calls[0][0]["content"], corpus_system_prefix(corpus)[0])
+            self.assertIn("Target document: notes", client.calls[0][1]["content"])
+            self.assertEqual(first["rows"][0]["target_key"], timeline_target_key("notes"))
             resumed = FakeClient([])
             second = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=resumed)
             self.assertEqual(resumed.calls, [])
@@ -200,6 +208,8 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             catalog = json.loads((Path(tmp) / "out" / "events.json").read_text())
             self.assertEqual(catalog[0]["fact"], first["events"][0]["fact"])
             self.assertTrue(report["passed"])
+            self.assertTrue((Path(tmp) / "out" / "timeline-gate.json").exists())
+            self.assertTrue((Path(tmp) / "out" / "timeline-grounded.json").exists())
 
     def test_summaries_resume_hierarchy_and_leave_qdrant_untouched(self):
         document = validate_document_summary(self.fixture["document_summary"], "Harbor Notes")
@@ -251,6 +261,233 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertEqual(config["model"], "qwen4:35b-a3b")
         self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0-nothink.bin")
         self.assertEqual(config["think"], "off")
+        self.assertTrue(config["stream"])
+        self.assertEqual(config["max_tokens"], 8192)
+        self.assertEqual(config["repeat_penalty"], 1.05)
+        self.assertEqual(config["max_attempts"], 4)
+        payload = llama_server_payload(
+            teacher_messages("SYSTEM PREFIX", timeline_user_prompt("Harbor Notes")),
+            model="qwen4:35b-a3b",
+            temperature=0,
+            think="off",
+            stream=True,
+            max_tokens=8192,
+            repeat_penalty=1.05,
+        )
+        self.assertTrue(payload["stream"])
+        self.assertEqual(payload["max_tokens"], 8192)
+        self.assertEqual(payload["repeat_penalty"], 1.05)
+        self.assertNotIn("think", payload)
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+
+    def test_timeline_drops_invalid_quotes_and_preserves_utf8(self):
+        payload = {
+            "events": [
+                {
+                    "fact": "Åsa opened the archive.",
+                    "people": ["Åsa Lind", "Åsa Lind", "  "],
+                    "document": "Harbor Notes",
+                    "chapter": "Opening",
+                    "order": 1,
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                },
+                {
+                    "fact": "Empty quote event",
+                    "people": ["Mira Chen"],
+                    "document": "Harbor Notes",
+                    "chapter": "",
+                    "order": 2,
+                    "quote": "",
+                },
+                {
+                    "fact": "Too short quote event",
+                    "people": ["Mira Chen"],
+                    "document": "Harbor Notes",
+                    "chapter": "",
+                    "order": 3,
+                    "quote": "too short",
+                },
+            ]
+        }
+        cleaned = validate_timeline_payload(payload, "Harbor Notes")
+        self.assertEqual(len(cleaned["events"]), 1)
+        self.assertEqual(cleaned["events"][0]["fact"], "Åsa opened the archive.")
+        self.assertEqual(cleaned["events"][0]["people"], ["Åsa Lind"])
+        self.assertEqual(cleaned["events"][0]["document"], "Harbor Notes")
+        encoded = json.dumps(cleaned, ensure_ascii=False)
+        self.assertIn("Åsa", encoded)
+        self.assertNotIn("Ã", encoded)
+
+    def test_timeline_per_document_merge_resume_and_dedup(self):
+        northwind = {
+            "events": [
+                {
+                    "fact": "Alex Rivera opened the brass key cabinet before dawn.",
+                    "people": ["Alex Rivera", "Alex Rivera"],
+                    "document": "Northwind Ledger",
+                    "chapter": "Opening",
+                    "order": 1,
+                    "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                }
+            ]
+        }
+        harbor = {
+            "events": [
+                {
+                    "fact": "Mira Chen stored the brass key after the inventory count.",
+                    "people": ["Mira Chen"],
+                    "document": "Harbor Notes",
+                    "chapter": "Inventory",
+                    "order": 1,
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                },
+                {
+                    "fact": "mira chen stored the brass key after the inventory count.",
+                    "people": ["Mira Chen", "Harbor City"],
+                    "document": "Harbor Notes",
+                    "chapter": "Inventory",
+                    "order": 2,
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                },
+                {
+                    "fact": "Harbor City closed the east pier during the winter storm.",
+                    "people": [],
+                    "document": "Harbor Notes",
+                    "chapter": "Storm",
+                    "order": 3,
+                    "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                },
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Northwind Ledger.txt").write_text(
+                "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                encoding="utf-8",
+            )
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                encoding="utf-8",
+            )
+            ledger = Path(tmp) / "timeline.jsonl"
+            client = FakeClient([json.dumps(harbor), json.dumps(northwind)])
+            first = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=client)
+            self.assertEqual(len(client.calls), 2)
+            self.assertEqual(
+                [row["target_key"] for row in first["rows"]],
+                [timeline_target_key("Harbor Notes"), timeline_target_key("Northwind Ledger")],
+            )
+            self.assertEqual(first["events"][0]["document"], "Harbor Notes")
+            self.assertEqual(first["events"][-1]["document"], "Northwind Ledger")
+            facts = [event["fact"].casefold() for event in first["events"]]
+            self.assertEqual(len(facts), len(set(facts)))
+            self.assertEqual(len(first["events"]), 3)
+            merged_people = next(
+                event["people"] for event in first["events"]
+                if "brass key after the inventory count" in event["fact"].casefold()
+            )
+            self.assertEqual(merged_people, ["Mira Chen", "Harbor City"])
+            resumed = FakeClient([])
+            second = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=resumed)
+            self.assertEqual(resumed.calls, [])
+            self.assertEqual(first["events"], second["events"])
+            report = write_timeline_outputs(Path(tmp) / "out", first, self.sources)
+            self.assertTrue(report["passed"])
+            catalog = json.loads((Path(tmp) / "out" / "events.json").read_text())
+            self.assertTrue(all(row["members"] for row in catalog))
+            self.assertEqual(len(catalog), len({(row["fact"], tuple(row["members"])) for row in catalog}))
+
+    def test_timeline_fast_grounding_uses_prepared_inventory(self):
+        payload = validate_timeline_payload(self.fixture["timeline"])
+        with patch("app.indexing.teacher_timeline.prepare_inventory", wraps=__import__(
+            "app.entity_cards.teacher_ground", fromlist=["prepare_inventory"]
+        ).prepare_inventory) as prepared, patch(
+            "app.indexing.teacher_timeline._ground_quote_items",
+            wraps=__import__("app.entity_cards.teacher_ground", fromlist=["_ground_quote_items"])._ground_quote_items,
+        ) as grounded_items:
+            report = ground_timeline(payload["events"], self.sources, workers=2)
+        self.assertTrue(prepared.called)
+        self.assertTrue(grounded_items.called)
+        self.assertGreaterEqual(report["quote_match_rate"], 0.90)
+        self.assertTrue(all(row["members"] for row in report["catalog"]))
+
+    def test_timeline_cli_requires_passages_and_wires_stream_settings(self):
+        run_timeline_path = Path("docs/experiments/2026-12-24-teacher-generated/stage4/run_timeline.py")
+        spec = importlib.util.spec_from_file_location("stage4_run_timeline", run_timeline_path)
+        run_timeline_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_timeline_mod)
+        seen = []
+
+        class RecordingClient:
+            def __init__(self, *args, stream=True, think=None, max_tokens=None, repeat_penalty=None, **kwargs):
+                seen.append({
+                    "stream": stream,
+                    "think": think,
+                    "max_tokens": max_tokens,
+                    "repeat_penalty": repeat_penalty,
+                    "stream_log_path": str(kwargs.get("stream_log_path") or ""),
+                })
+
+        def fake_run_timeline(**kwargs):
+            return {
+                "system_prompt_sha256": "abc",
+                "documents": [{"title": "Harbor Notes"}],
+                "events": [],
+                "dedup_dropped": 0,
+            }
+
+        def fake_write(output_dir, extracted, sources=None):
+            return {"quote_match_rate": 1.0, "passed": True, "dedup_dropped": 0}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            passages = Path(tmp) / "passages.json"
+            passages.write_text(json.dumps({"passages": self.fixture["passages"]}), encoding="utf-8")
+            ledger_dir = Path(tmp) / "ledger"
+            output_dir = Path(tmp) / "out"
+            with patch("app.indexing.teacher_timeline.LlamaServerClient", RecordingClient), patch(
+                "app.indexing.teacher_timeline.run_timeline", fake_run_timeline
+            ), patch("app.indexing.teacher_timeline.write_timeline_outputs", fake_write):
+                with self.assertRaises(SystemExit):
+                    run_timeline_mod.main(["--corpus-dir", str(corpus), "--confirm-inference"])
+                run_timeline_mod.main([
+                    "--corpus-dir", str(corpus),
+                    "--passages", str(passages),
+                    "--ledger-dir", str(ledger_dir),
+                    "--output-dir", str(output_dir),
+                    "--confirm-inference",
+                ])
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(seen[0]["stream"])
+        self.assertEqual(seen[0]["think"], "off")
+        self.assertEqual(seen[0]["max_tokens"], 8192)
+        self.assertEqual(seen[0]["repeat_penalty"], 1.05)
+        self.assertTrue(seen[0]["stream_log_path"].endswith(LIVE_STREAM_NAME))
+
+    def test_dedupe_helpers_collapse_near_duplicate_events(self):
+        events = [
+            {
+                "fact": "Mira Chen stored the brass key.",
+                "people": ["Mira Chen", "mira chen"],
+                "document": "Harbor Notes",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            },
+            {
+                "fact": "mira chen stored the brass key.",
+                "people": ["Harbor City"],
+                "document": "Harbor Notes",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            },
+        ]
+        merged, dropped = merge_document_events([("Harbor Notes", events)])
+        self.assertEqual(dropped, 1)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["people"], ["Mira Chen", "Harbor City"])
+        self.assertEqual(dedupe_people(["Mira Chen", "mira chen", "Harbor City"]), ["Mira Chen", "Harbor City"])
+        self.assertEqual(len(deduplicate_events(events)), 1)
 
 
 if __name__ == "__main__":
