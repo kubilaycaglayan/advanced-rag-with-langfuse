@@ -506,6 +506,7 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         prompt = timeline_user_prompt("Harbor Notes")
         self.assertIn("target document", prompt.casefold())
         self.assertIn("do not quote another document", prompt.casefold())
+        self.assertIn("stop when that document ends", prompt.casefold())
         mixed = json.loads(json.dumps(self.fixture["timeline"]))
         mixed["events"][0]["document"] = "Harbor Notes"
         grounded = ground_timeline(validate_timeline_payload(mixed)["events"], self.sources)

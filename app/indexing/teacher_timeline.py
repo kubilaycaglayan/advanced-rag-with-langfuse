@@ -59,15 +59,24 @@ Return valid JSON matching this schema and nothing else:
   ]
 }}
 Rules:
-- Cover only the requested target document. Do not include events that occur only in other documents.
+- Cover only the requested target document. Stop when that document ends. Do not include events from later documents even if they continue the same plot.
 - Return between {event_min} and {event_max} of the most important plot-driving chronological events that occur in that document.
 - List events in chronological order within the document, with sequential order starting at 1.
 - Every event MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
+- Copy quotes exactly as written, including original wording and punctuation. Do not rewrite a quote into a summary sentence.
+- Escape quotation marks inside JSON strings.
 - people MUST be names that appear in the quote or the surrounding passage. Deduplicate names.
 - Do not infer or invent unsupported events; omit uncertain items.
 - Keep wording corpus-agnostic and grounded in the provided documents.
 - Return a JSON object with an events array, not a bare array.
 """
+
+TIMELINE_RETRY_INSTRUCTION = (
+    "Keep only events that occur in the requested target document. "
+    "Do not continue into later documents. "
+    "Every quote must be copied verbatim from that document; replace any quote that was not found there. "
+    "Escape quotation marks inside JSON strings and return a JSON object with an events array."
+)
 
 
 def timeline_user_prompt(document_title: str | None = None) -> str:
@@ -370,6 +379,7 @@ def run_timeline(
             raw_dir=resolved_raw_dir,
             live_path=resolved_live_path,
             parser=parse_timeline_json,
+            retry_context={"instruction": TIMELINE_RETRY_INSTRUCTION},
         )
         rows.append(row)
         document_events.append((title, row["payload"]["events"]))

@@ -137,6 +137,7 @@ def retry_user_prompt(
     canonical_name: str | None = None,
     entity_class: str | None = None,
     disambiguation: str | None = None,
+    instruction: str | None = None,
 ) -> str:
     text = (
         "The previous reply failed JSON validation: "
@@ -155,4 +156,7 @@ def retry_user_prompt(
     hint = str(disambiguation or "").strip()
     if hint:
         text += " Use this disambiguation to keep colliding names separate: " + hint
+    extra = str(instruction or "").strip()
+    if extra:
+        text += " " + extra
     return text

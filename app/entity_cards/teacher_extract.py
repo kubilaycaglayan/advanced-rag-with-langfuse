@@ -72,6 +72,7 @@ def teacher_messages(
                 canonical_name=context.get("canonical_name"),
                 entity_class=context.get("entity_class"),
                 disambiguation=context.get("disambiguation"),
+                instruction=context.get("instruction"),
             ),
         })
     return messages
