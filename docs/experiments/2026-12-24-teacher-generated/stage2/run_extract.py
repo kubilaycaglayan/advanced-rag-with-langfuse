@@ -29,6 +29,7 @@ def main(argv=None) -> int:
     ]
     if config.get("timeout") is not None:
         defaults.extend(["--timeout", str(config["timeout"])])
+    defaults.append("--stream" if config.get("stream", True) else "--no-stream")
     return cli(defaults + argv)
 
 

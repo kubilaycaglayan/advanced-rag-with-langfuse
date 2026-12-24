@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any, Callable
 
 import requests
@@ -264,11 +266,12 @@ def llama_server_payload(
     id_slot: int = 0,
     cache_prompt: bool = True,
     frozen_prefix: bool = True,
+    stream: bool = True,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
-        "stream": False,
+        "stream": bool(stream),
         "cache_prompt": bool(cache_prompt),
         "id_slot": int(id_slot),
     }
@@ -316,6 +319,150 @@ def message_content(response: dict[str, Any]) -> str:
     raise IncompleteWindow("missing response content")
 
 
+def message_reasoning_content(response: dict[str, Any]) -> str:
+    choices = response.get("choices")
+    if isinstance(choices, list) and choices:
+        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        if isinstance(message, dict) and isinstance(message.get("reasoning_content"), str):
+            return message["reasoning_content"]
+    message = response.get("message")
+    if isinstance(message, dict) and isinstance(message.get("reasoning_content"), str):
+        return message["reasoning_content"]
+    return ""
+
+
+def safe_target_filename(target_key: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", str(target_key)).strip("_")
+    return cleaned or "target"
+
+
+def _accepts_kwarg(func: Callable[..., Any], name: str) -> bool:
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return True
+    for param in sig.parameters.values():
+        if param.kind == inspect.Parameter.VAR_KEYWORD or param.name == name:
+            return True
+    return False
+
+
+def _parse_sse_stream(
+    response: Any,
+    *,
+    live_path: Path | None = None,
+    on_chunk: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    raw_lines: list[str] = []
+    saw_sse = False
+    usage: Any = None
+    timings: Any = None
+    wrote_reasoning = False
+    wrote_content = False
+
+    live_handle = None
+    if live_path is not None:
+        live_file = Path(live_path)
+        live_file.parent.mkdir(parents=True, exist_ok=True)
+        live_handle = live_file.open("a", encoding="utf-8")
+
+    try:
+        try:
+            lines = response.iter_lines(decode_unicode=True)
+        except TypeError:
+            lines = response.iter_lines()
+        for raw_line in lines:
+            if raw_line is None:
+                continue
+            line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else str(raw_line)
+            stripped = line.strip()
+            if not stripped or stripped.startswith(":"):
+                continue
+            raw_lines.append(stripped)
+            if not stripped.startswith("data:"):
+                continue
+            saw_sse = True
+            data = stripped[len("data:"):].strip()
+            if data == "[DONE]":
+                break
+            try:
+                event = json.loads(data)
+            except ValueError as exc:
+                raise IncompleteWindow("invalid JSON in llama-server SSE stream") from exc
+            if not isinstance(event, dict):
+                continue
+            if event.get("usage") is not None:
+                usage = event["usage"]
+            if event.get("timings") is not None:
+                timings = event["timings"]
+            choices = event.get("choices")
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                delta = choices[0].get("delta")
+                if isinstance(delta, dict):
+                    reasoning = delta.get("reasoning_content")
+                    if isinstance(reasoning, str) and reasoning:
+                        reasoning_parts.append(reasoning)
+                        wrote_reasoning = True
+                        if live_handle is not None:
+                            live_handle.write(reasoning)
+                            live_handle.flush()
+                        if on_chunk is not None:
+                            on_chunk("reasoning_content", reasoning)
+                    content = delta.get("content")
+                    if isinstance(content, str) and content:
+                        if live_handle is not None and wrote_reasoning and not wrote_content:
+                            live_handle.write("\n")
+                            live_handle.flush()
+                        content_parts.append(content)
+                        wrote_content = True
+                        if live_handle is not None:
+                            live_handle.write(content)
+                            live_handle.flush()
+                        if on_chunk is not None:
+                            on_chunk("content", content)
+        if not saw_sse and raw_lines:
+            try:
+                parsed = json.loads("\n".join(raw_lines))
+            except ValueError as exc:
+                raise IncompleteWindow("non-JSON llama-server response") from exc
+            if isinstance(parsed, dict):
+                if live_handle is not None:
+                    try:
+                        text = message_content(parsed)
+                    except IncompleteWindow:
+                        text = ""
+                    if text:
+                        live_handle.write(text)
+                        if not text.endswith("\n"):
+                            live_handle.write("\n")
+                        live_handle.flush()
+                return parsed
+            raise IncompleteWindow("non-object llama-server response")
+        if live_handle is not None and (wrote_reasoning or wrote_content):
+            last_text = content_parts[-1] if content_parts else reasoning_parts[-1]
+            if not last_text.endswith("\n"):
+                live_handle.write("\n")
+                live_handle.flush()
+    finally:
+        if live_handle is not None:
+            live_handle.close()
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+
+    message: dict[str, Any] = {"content": "".join(content_parts)}
+    if reasoning_parts:
+        message["reasoning_content"] = "".join(reasoning_parts)
+    result: dict[str, Any] = {"choices": [{"message": message}]}
+    if usage is not None:
+        result["usage"] = usage
+    if timings is not None:
+        result["timings"] = timings
+    return result
+
+
 class LlamaServerClient:
     """OpenAI-compatible llama-server client. Tests inject a fake complete()."""
 
@@ -331,6 +478,8 @@ class LlamaServerClient:
         post: Callable[..., Any] | None = None,
         frozen_prefix: bool = True,
         slot_filename: str = DEFAULT_SLOT_FILENAME,
+        stream: bool = True,
+        stream_log_path: Path | None = None,
     ):
         self.base_url = (base_url or os.getenv("LLAMA_SERVER_URL") or DEFAULT_LLAMA_SERVER_URL).rstrip("/")
         self.model = model
@@ -340,6 +489,8 @@ class LlamaServerClient:
         self.timeout = None if timeout is None or timeout == 0 else timeout
         self.frozen_prefix = frozen_prefix
         self.slot_filename = slot_filename
+        self.stream = bool(stream)
+        self.stream_log_path = Path(stream_log_path) if stream_log_path is not None else None
         self._post = post or requests.post
 
     def restore_slot(self, filename: str | None = None) -> dict[str, Any]:
@@ -357,7 +508,13 @@ class LlamaServerClient:
             raise IncompleteWindow("non-JSON llama-server restore response") from exc
         return body if isinstance(body, dict) else {"response": body}
 
-    def complete(self, messages: list[dict[str, str]]) -> dict[str, Any]:
+    def complete(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        live_path: Path | None = None,
+        on_chunk: Callable[[str, str], None] | None = None,
+    ) -> dict[str, Any]:
         payload = llama_server_payload(
             messages,
             model=self.model,
@@ -365,17 +522,44 @@ class LlamaServerClient:
             think=self.think,
             id_slot=self.id_slot,
             frozen_prefix=self.frozen_prefix,
+            stream=self.stream,
         )
+        post_kwargs: dict[str, Any] = {
+            "json": payload,
+            "timeout": (10, self.timeout),
+        }
+        if _accepts_kwarg(self._post, "stream"):
+            post_kwargs["stream"] = self.stream
         response = self._post(
             self.base_url + "/v1/chat/completions",
-            json=payload,
-            timeout=(10, self.timeout),
+            **post_kwargs,
         )
         response.raise_for_status()
+        target_live_path = live_path if live_path is not None else self.stream_log_path
+        headers = getattr(response, "headers", None) or {}
+        content_type = ""
+        if hasattr(headers, "get"):
+            content_type = str(headers.get("content-type") or headers.get("Content-Type") or "").casefold()
+        if self.stream and hasattr(response, "iter_lines") and "application/json" not in content_type:
+            return _parse_sse_stream(response, live_path=target_live_path, on_chunk=on_chunk)
         try:
-            return response.json()
+            body = response.json()
         except ValueError as exc:
             raise IncompleteWindow("non-JSON llama-server response") from exc
+        if target_live_path is not None and isinstance(body, dict):
+            try:
+                text = message_content(body)
+            except IncompleteWindow:
+                text = ""
+            if text:
+                live_file = Path(target_live_path)
+                live_file.parent.mkdir(parents=True, exist_ok=True)
+                with live_file.open("a", encoding="utf-8") as fh:
+                    fh.write(text)
+                    if not text.endswith("\n"):
+                        fh.write("\n")
+                    fh.flush()
+        return body
 
 
 def run_ledger_call(
@@ -387,17 +571,22 @@ def run_ledger_call(
     client,
     validator: Callable[[dict[str, Any]], dict[str, Any]],
     max_attempts: int = MAX_ATTEMPTS,
+    raw_dir: Path | None = None,
+    live_path: Path | None = None,
 ) -> dict[str, Any]:
     prompt_digest = sha256_text(user_prompt)
     key = ledger_key(target_key, prompt_digest)
     done = completed_ledger_rows(ledger_path)
     if key in done:
         return done[key]
+    resolved_live_path = Path(live_path) if live_path is not None else Path(ledger_path).parent / "live-stream.txt"
+    resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
     last_error = None
     prior = [row for row in read_rows(ledger_path) if ledger_key(row.get("target_key"), row.get("prompt_sha256")) == key]
     start = (prior[-1].get("attempt") or 0) + 1 if prior else 1
     if prior and prior[-1].get("status") == "failed":
         last_error = prior[-1].get("error")
+    complete_accepts_live = _accepts_kwarg(client.complete, "live_path")
     for attempt in range(start, max_attempts + 1):
         messages = teacher_messages(system_prompt, user_prompt, last_error if attempt > 1 else None)
         if messages[0]["content"] != system_prompt:
@@ -409,9 +598,25 @@ def run_ledger_call(
             "attempt": attempt,
             "status": "dispatched",
         })
+        resolved_live_path.parent.mkdir(parents=True, exist_ok=True)
+        with resolved_live_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"=== {target_key} attempt {attempt} ===\n")
+            fh.flush()
+        raw_file: Path | None = None
         try:
-            response = client.complete(messages)
-            payload = validator(parse_teacher_json(message_content(response)))
+            if complete_accepts_live:
+                response = client.complete(messages, live_path=resolved_live_path)
+            else:
+                response = client.complete(messages)
+            raw_content = message_content(response)
+            resolved_raw_dir.mkdir(parents=True, exist_ok=True)
+            raw_file = resolved_raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.txt"
+            raw_file.write_text(raw_content, encoding="utf-8")
+            raw_reasoning = message_reasoning_content(response)
+            if raw_reasoning:
+                reasoning_file = resolved_raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.reasoning.txt"
+                reasoning_file.write_text(raw_reasoning, encoding="utf-8")
+            payload = validator(parse_teacher_json(raw_content))
             row = {
                 "target_key": target_key,
                 "prompt_sha256": prompt_digest,
@@ -419,19 +624,23 @@ def run_ledger_call(
                 "attempt": attempt,
                 "status": "success",
                 "payload": payload,
+                "raw_path": str(raw_file),
             }
             append(ledger_path, row)
             return row
         except (IncompleteWindow, ValueError, requests.RequestException, KeyError, TypeError) as exc:
             last_error = str(exc)
-            append(ledger_path, {
+            failed_row: dict[str, Any] = {
                 "target_key": target_key,
                 "prompt_sha256": prompt_digest,
                 "system_prompt_sha256": prefix_sha256(system_prompt),
                 "attempt": attempt,
                 "status": "failed",
                 "error": last_error,
-            })
+            }
+            if raw_file is not None:
+                failed_row["raw_path"] = str(raw_file)
+            append(ledger_path, failed_row)
     raise IncompleteWindow(f"{target_key} exhausted retries: {last_error}")
 
 
@@ -538,6 +747,12 @@ def cli(argv=None) -> int:
     parser.add_argument("--id-slot", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=None, help="Read timeout in seconds (0 or omitted = unlimited)")
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
+    parser.add_argument(
+        "--stream",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Stream SSE tokens from llama-server to live-stream.txt (use --no-stream to disable)",
+    )
     parser.add_argument("--restore-slot", action="store_true", help="POST /slots/0?action=restore before extraction")
     parser.add_argument("--roster", type=Path, help="Pass 1 roster JSON for Pass 2")
     parser.add_argument("--confirm-inference", action="store_true")
@@ -552,6 +767,7 @@ def cli(argv=None) -> int:
         id_slot=args.id_slot,
         timeout=args.timeout,
         slot_filename=args.slot_filename,
+        stream=args.stream,
     )
     if args.restore_slot:
         client.restore_slot(args.slot_filename)

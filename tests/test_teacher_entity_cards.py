@@ -1,7 +1,10 @@
 """Offline Stage 2 teacher entity-card tests. No GPU, Ollama, llama-server, or Qdrant."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 import hashlib
+import importlib.util
+import io
 import json
 from pathlib import Path
 import socket
@@ -25,6 +28,7 @@ from app.entity_cards.teacher_extract import (
     run_ledger_call,
     run_pass1,
     run_pass2,
+    safe_target_filename,
     select_pilot_entities,
     teacher_messages,
     validate_pass1_payload,
@@ -79,6 +83,30 @@ class FakeResponse:
         return self._payload
 
 
+class FakeSSEResponse:
+    def __init__(self, lines, status_code=200, headers=None):
+        self._lines = list(lines)
+        self.status_code = status_code
+        self.headers = headers or {"Content-Type": "text/event-stream"}
+        self.closed = False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"http {self.status_code}")
+
+    def iter_lines(self, decode_unicode=False):
+        for line in self._lines:
+            if decode_unicode and isinstance(line, bytes):
+                yield line.decode("utf-8")
+            elif not decode_unicode and isinstance(line, str):
+                yield line.encode("utf-8")
+            else:
+                yield line
+
+    def close(self):
+        self.closed = True
+
+
 class FakeClient:
     def __init__(self, replies):
         self.replies = list(replies)
@@ -127,12 +155,17 @@ class TeacherEntityCardTests(unittest.TestCase):
             messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="default", id_slot=0
         )
         self.assertTrue(payload["cache_prompt"])
+        self.assertTrue(payload["stream"])
         self.assertEqual(payload["id_slot"], 0)
         self.assertEqual(payload["messages"][0]["content"], "SYSTEM PREFIX")
         self.assertEqual(payload["temperature"], 0)
         self.assertNotIn("think", payload)
         self.assertNotIn("chat_template_kwargs", payload)
         self.assertEqual(payload["model"], DEFAULT_TEACHER_MODEL)
+        non_stream = llama_server_payload(
+            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="default", id_slot=0, stream=False
+        )
+        self.assertFalse(non_stream["stream"])
 
     def test_frozen_prefix_rejects_thinking_off(self):
         messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
@@ -451,7 +484,159 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
         self.assertEqual(config["think"], "default")
         self.assertEqual(config["id_slot"], 0)
+        self.assertTrue(config["stream"])
         self.assertIsNone(config["timeout"])
+
+    def test_sse_streaming_assembly_and_live_file_flush(self):
+        sse_lines = [
+            'data: {"choices": [{"delta": {"reasoning_content": "plan "}}]}',
+            'data: {"choices": [{"delta": {"reasoning_content": "step"}}]}',
+            "",
+            'data: {"choices": [{"delta": {"content": "{\\"entity_class\\": \\"person\\", "}}]}',
+            'data: {"choices": [{"delta": {"content": "\\"entities\\": []}"}}]}',
+            'data: {"choices": [], "usage": {"prompt_tokens": 12, "completion_tokens": 7}}',
+            "data: [DONE]",
+        ]
+        captured = {}
+        sse_response = FakeSSEResponse(sse_lines)
+
+        def fake_post(url, json=None, timeout=None, stream=False):
+            captured["url"] = url
+            captured["json"] = json
+            captured["timeout"] = timeout
+            captured["stream"] = stream
+            return sse_response
+
+        with tempfile.TemporaryDirectory() as tmp:
+            live_path = Path(tmp) / "live-stream.txt"
+            seen_live_snapshots = []
+
+            def on_chunk(kind, chunk):
+                seen_live_snapshots.append((kind, chunk, live_path.read_text(encoding="utf-8")))
+
+            client = LlamaServerClient(
+                "http://llama.example:11437",
+                model=DEFAULT_TEACHER_MODEL,
+                post=fake_post,
+            )
+            result = client.complete(
+                teacher_messages("SYSTEM PREFIX", "USER TASK"),
+                live_path=live_path,
+                on_chunk=on_chunk,
+            )
+            self.assertTrue(captured["stream"])
+            self.assertTrue(captured["json"]["stream"])
+            self.assertTrue(sse_response.closed)
+            self.assertEqual(
+                result["choices"][0]["message"]["content"],
+                '{"entity_class": "person", "entities": []}',
+            )
+            self.assertEqual(result["choices"][0]["message"]["reasoning_content"], "plan step")
+            self.assertEqual(result["usage"], {"prompt_tokens": 12, "completion_tokens": 7})
+            # Verify each chunk was flushed to disk immediately as it arrived.
+            self.assertEqual(len(seen_live_snapshots), 4)
+            self.assertEqual(seen_live_snapshots[0], ("reasoning_content", "plan ", "plan "))
+            self.assertEqual(seen_live_snapshots[1], ("reasoning_content", "step", "plan step"))
+            self.assertIn('{"entity_class": "person", ', seen_live_snapshots[2][2])
+            self.assertIn('{"entity_class": "person", "entities": []}', live_path.read_text(encoding="utf-8"))
+
+    def test_run_ledger_call_streams_live_and_preserves_raw_reply_on_invalid_json(self):
+        attempt_streams = [
+            FakeSSEResponse([
+                'data: {"choices": [{"delta": {"content": "{\\"entity_class\\": \\"person\\", BROKEN"}}]}',
+                "data: [DONE]",
+            ]),
+            FakeSSEResponse([
+                'data: {"choices": [{"delta": {"content": "{\\"entity_class\\": \\"person\\", "}}]}',
+                'data: {"choices": [{"delta": {"content": "\\"entities\\": []}"}}]}',
+                "data: [DONE]",
+            ]),
+        ]
+
+        def fake_post(url, json=None, timeout=None, stream=False):
+            self.assertTrue(stream)
+            return attempt_streams.pop(0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "pass1.jsonl"
+            client = LlamaServerClient("http://llama.example:11437", post=fake_post)
+            row = run_ledger_call(
+                ledger_path=ledger,
+                target_key=pass1_target_key("person"),
+                system_prompt="SYSTEM PREFIX",
+                user_prompt=pass1_user_prompt("person"),
+                client=client,
+                validator=lambda payload: validate_pass1_payload(payload, "person"),
+            )
+            self.assertEqual(row["status"], "success")
+            self.assertEqual(row["attempt"], 2)
+
+            live_text = (Path(tmp) / "live-stream.txt").read_text(encoding="utf-8")
+            self.assertIn("=== pass1:person attempt 1 ===\n", live_text)
+            self.assertIn("=== pass1:person attempt 2 ===\n", live_text)
+            self.assertIn('{"entity_class": "person", BROKEN', live_text)
+            self.assertIn('{"entity_class": "person", "entities": []}', live_text)
+
+            safe_key = safe_target_filename(pass1_target_key("person"))
+            raw_attempt1 = Path(tmp) / "raw" / f"{safe_key}-attempt1.txt"
+            raw_attempt2 = Path(tmp) / "raw" / f"{safe_key}-attempt2.txt"
+            self.assertTrue(raw_attempt1.is_file())
+            self.assertTrue(raw_attempt2.is_file())
+            self.assertEqual(raw_attempt1.read_text(encoding="utf-8"), '{"entity_class": "person", BROKEN')
+            self.assertEqual(raw_attempt2.read_text(encoding="utf-8"), '{"entity_class": "person", "entities": []}')
+
+    def test_no_stream_fallback_and_stage2_cli_flag_wiring(self):
+        captured = {}
+
+        def fake_post(url, json=None, timeout=None, stream=False):
+            captured["json"] = json
+            captured["stream"] = stream
+            return FakeResponse({"choices": [{"message": {"content": '{"entity_class": "person", "entities": []}'}}]})
+
+        client = LlamaServerClient("http://llama.example:11437", stream=False, post=fake_post)
+        response = client.complete(teacher_messages("SYSTEM PREFIX", "USER TASK"))
+        self.assertFalse(captured["stream"])
+        self.assertFalse(captured["json"]["stream"])
+        self.assertEqual(
+            response["choices"][0]["message"]["content"],
+            '{"entity_class": "person", "entities": []}',
+        )
+
+        run_extract_path = Path("docs/experiments/2026-12-24-teacher-generated/stage2/run_extract.py")
+        spec = importlib.util.spec_from_file_location("stage2_run_extract", run_extract_path)
+        run_extract = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_extract)
+
+        seen_stream_flags = []
+
+        class RecordingClient:
+            def __init__(self, *args, stream=True, **kwargs):
+                seen_stream_flags.append(stream)
+
+        def fake_run_pass1(*, corpus_dir, ledger_path, client, system_instruction=None):
+            return {"system_prompt_sha256": "abc", "corpus": {}, "classes": [], "roster": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            ledger_dir = Path(tmp) / "out"
+            with patch("app.entity_cards.teacher_extract.LlamaServerClient", RecordingClient), patch(
+                "app.entity_cards.teacher_extract.run_pass1", fake_run_pass1
+            ), redirect_stdout(io.StringIO()):
+                run_extract.main([
+                    "--corpus-dir", str(corpus),
+                    "--ledger-dir", str(ledger_dir),
+                    "--pass", "1",
+                    "--confirm-inference",
+                ])
+                run_extract.main([
+                    "--corpus-dir", str(corpus),
+                    "--ledger-dir", str(ledger_dir),
+                    "--pass", "1",
+                    "--no-stream",
+                    "--confirm-inference",
+                ])
+        self.assertEqual(seen_stream_flags, [True, False])
 
     def test_pass1_roster_preview_artifact_builds_and_projects_for_visualizer(self):
         roster = [

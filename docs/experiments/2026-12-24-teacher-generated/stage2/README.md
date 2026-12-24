@@ -17,6 +17,7 @@ This directory holds Stage 2 configs and helper scripts only. Stage 1 files in t
 - `model`: `qwen4:35b-a3b`
 - `slot_filename`: `qwen4-35b-a3b-corpus-slot0.bin`
 - `id_slot`: `0`
+- `stream`: `true` (override with `--no-stream`)
 - `think`: `default` (omit `think` / `chat_template_kwargs`)
 
 qwen4exp's chat template injects `Reasoning effort is set to {effort}.` **before** the corpus system message. The initial freeze prefill omitted `enable_thinking`, so its cached prefix used effort `high`, and sending `enable_thinking=false` against that cache would miss the frozen prefix. Once `kv-speed` finishes and the no-thinking (`enable_thinking=false`) KV freeze is saved, Stage 2 will align its config and extraction calls to that no-thinking KV freeze so Pass 1/Pass 2 stay fast and deterministic. Until then, the extractor keeps freeze defaults and can restore slot 0 with `--restore-slot`.
@@ -34,6 +35,13 @@ Pass 1 uses `PASS1_CLASS_LIMITS` in `app/entity_cards/teacher_prompts.py` to kee
 - `unknown`: 5
 
 Each class prioritizes the most central/recurring entities, entities with aliases/nicknames/titles/code names/alternate identities (including official vs informal names), and entities with colliding names. Minor one-off background mentions without aliases, collisions, or recurring plot roles are omitted and handled at query time by existing keyword/passage search; Stage 3 Langfuse evaluation will verify zero regression on minor entities before considering any cap adjustments.
+
+## Live streaming & raw reply preservation
+
+Extraction enables SSE streaming (`stream=true`) by default via `config.json` (toggle with `--stream` / `--no-stream`):
+
+- **Live token peeking:** Watch tokens flush in real time with `tail -f docs/experiments/2026-12-24-teacher-generated/stage2/run/live-stream.txt`. Each attempt starts with a `=== <target_key> attempt <N> ===` header line.
+- **Raw reply archive:** Every attempt writes its complete raw reply to `docs/experiments/2026-12-24-teacher-generated/stage2/run/raw/<safe_key>-attempt<N>.txt` **before** JSON parsing and schema validation, so raw output is preserved even if a reply has a JSON formatting error.
 
 ## Offline checks
 

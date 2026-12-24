@@ -6,6 +6,7 @@
   "temperature": 0,
   "id_slot": 0,
   "cache_prompt": true,
+  "stream": true,
   "timeout": null,
   "pilot_count": 8,
   "quote_match_gate": 0.9,
