@@ -159,6 +159,31 @@ def _norm_canonical_name(value: str) -> str:
     return text
 
 
+_TRAILING_PARENTHETICAL = re.compile(r"\s*\([^)]*\)\s*$")
+
+
+def _canonical_name_matches(returned: str, requested: str, aliases=None) -> bool:
+    """Accept the roster name, a trailing parenthetical base, or a roster alias."""
+    returned_norm = _norm_canonical_name(returned)
+    requested_norm = _norm_canonical_name(requested)
+    if returned_norm == requested_norm:
+        return True
+    requested_base = _TRAILING_PARENTHETICAL.sub("", requested_norm).strip()
+    if requested_base and returned_norm == requested_base:
+        return True
+    for alias in aliases or []:
+        alias_text = alias.get("name") if isinstance(alias, dict) else alias
+        if returned_norm == _norm_canonical_name(str(alias_text or "")):
+            return True
+    return False
+
+
+def _optional_quote(value) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value
+
+
 def _quote_in_bounds(quote: str) -> bool:
     count = word_count(quote)
     return QUOTE_WORD_MIN <= count <= QUOTE_WORD_MAX
@@ -273,12 +298,17 @@ def _validate_quote(quote: str, field: str, *, bounded: bool) -> str:
     return text
 
 
-def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_class: str) -> dict[str, Any]:
+def validate_pass2_payload(
+    payload: dict[str, Any],
+    canonical_name: str,
+    entity_class: str,
+    aliases=None,
+) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise IncompleteWindow("pass 2 payload must be an object")
     requested_name = canonical_name.strip()
     name = _require_str(payload.get("canonical_name"), "canonical_name").strip()
-    if _norm_canonical_name(name) != _norm_canonical_name(requested_name):
+    if not _canonical_name_matches(name, requested_name, aliases):
         raise IncompleteWindow("pass 2 canonical_name mismatch")
     returned_class = payload.get("entity_class")
     if entity_class == "unknown":
@@ -301,10 +331,13 @@ def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_
         if alias_key in seen_aliases or alias_key == _norm_label(requested_name):
             continue
         seen_aliases.add(alias_key)
+        alias_quote = _optional_quote(alias.get("quote"))
+        if alias_quote is None:
+            continue
         clean_aliases.append({
             "name": alias_name,
             "context": _require_str(alias.get("context"), f"aliases[{index}].context", allow_empty=True),
-            "quote": _validate_quote(alias.get("quote"), f"aliases[{index}].quote", bounded=False),
+            "quote": _validate_quote(alias_quote, f"aliases[{index}].quote", bounded=False),
         })
     clean_claims = []
     seen_claims: set[tuple[str, str, str, str]] = set()
@@ -317,8 +350,8 @@ def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_
         status = _require_str(claim.get("epistemic_status"), f"claims[{index}].epistemic_status")
         if status not in EPISTEMIC_STATUSES:
             raise IncompleteWindow(f"claims[{index}].epistemic_status is invalid")
-        quote = _require_str(claim.get("quote"), f"claims[{index}].quote")
-        if not _quote_in_bounds(quote):
+        quote = _optional_quote(claim.get("quote"))
+        if quote is None or not _quote_in_bounds(quote):
             continue
         resolution_quote = claim.get("resolution_quote") or ""
         if resolution_quote:
@@ -350,8 +383,8 @@ def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_
     for index, relation in enumerate(relationships):
         if not isinstance(relation, dict):
             raise IncompleteWindow(f"relationships[{index}] must be an object")
-        quote = _require_str(relation.get("quote"), f"relationships[{index}].quote")
-        if not _quote_in_bounds(quote):
+        quote = _optional_quote(relation.get("quote"))
+        if quote is None or not _quote_in_bounds(quote):
             continue
         cleaned_relation = {
             "target": _require_str(relation.get("target"), f"relationships[{index}].target").strip(),
@@ -911,7 +944,10 @@ def run_pass2(
             user_prompt=user_prompt,
             client=client,
             validator=lambda payload, entity=entity: validate_pass2_payload(
-                payload, entity["canonical_name"], entity["entity_class"]
+                payload,
+                entity["canonical_name"],
+                entity["entity_class"],
+                entity.get("aliases") or [],
             ),
         )
         cards.append(row)

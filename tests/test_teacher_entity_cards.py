@@ -1108,6 +1108,89 @@ class TeacherEntityCardTests(unittest.TestCase):
         for term in CORPUS_SPECIFIC_TERMS:
             self.assertNotIn(term, folded)
 
+    def test_pass2_accepts_roster_alias_or_parenthetical_base_and_drops_empty_quotes(self):
+        payload = {
+            "canonical_name": "Harbor Bureau",
+            "entity_class": "organization",
+            "aliases": [
+                {"name": "the Bureau", "context": "short name", "quote": "the Bureau opened at dawn"},
+                {"name": "HB", "context": "initials", "quote": ""},
+            ],
+            "claims": [
+                {
+                    "topic": "Identity",
+                    "fact": "A named bureau.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "the Harbor Bureau kept the night ledger.",
+                    "resolution_quote": "",
+                },
+                {
+                    "topic": "Other",
+                    "fact": "Dropped empty quote.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [
+                {
+                    "target": "Harbor Guild",
+                    "relation": "audited_by",
+                    "qualification": "",
+                    "document": "Harbor Notes",
+                    "quote": "",
+                },
+                {
+                    "target": "Harbor Guild",
+                    "relation": "listed_by",
+                    "qualification": "",
+                    "document": "Harbor Notes",
+                    "quote": "listed beside the bureau in the catalog.",
+                },
+            ],
+        }
+        cleaned = validate_pass2_payload(
+            payload,
+            "Harbor Bureau (Coastal Office)",
+            "organization",
+            ["Harbor Bureau", "the Bureau"],
+        )
+        self.assertEqual(cleaned["canonical_name"], "Harbor Bureau (Coastal Office)")
+        self.assertEqual([row["name"] for row in cleaned["aliases"]], ["the Bureau"])
+        self.assertEqual(len(cleaned["claims"]), 1)
+        self.assertEqual(len(cleaned["relationships"]), 1)
+        self.assertEqual(cleaned["relationships"][0]["relation"], "listed_by")
+
+        aliased = json.loads(json.dumps(payload))
+        aliased["canonical_name"] = "the Bureau"
+        pinned = validate_pass2_payload(
+            aliased,
+            "Harbor Bureau (Coastal Office)",
+            "organization",
+            ["Harbor Bureau", "the Bureau"],
+        )
+        self.assertEqual(pinned["canonical_name"], "Harbor Bureau (Coastal Office)")
+
+        mismatched = json.loads(json.dumps(payload))
+        mismatched["canonical_name"] = "Northwind Guild"
+        with self.assertRaises(IncompleteWindow):
+            validate_pass2_payload(
+                mismatched,
+                "Harbor Bureau (Coastal Office)",
+                "organization",
+                ["Harbor Bureau", "the Bureau"],
+            )
+
+        folded = json.dumps(cleaned).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
     def test_quote_grounding_typographic_punctuation_and_bounded_multihit(self):
         sources = source_inventory([
             {
