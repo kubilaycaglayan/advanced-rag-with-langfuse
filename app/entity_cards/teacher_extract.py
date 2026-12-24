@@ -185,6 +185,11 @@ def _canonical_name_matches(returned: str, requested: str, aliases=None) -> bool
     requested_base = _TRAILING_PARENTHETICAL.sub("", requested_norm).strip()
     if requested_base and returned_norm == requested_base:
         return True
+    returned_base = _TRAILING_PARENTHETICAL.sub("", returned_norm).strip()
+    if returned_base and returned_base == requested_norm:
+        return True
+    if requested_base and returned_base and returned_base == requested_base:
+        return True
     for alias in aliases or []:
         alias_text = alias.get("name") if isinstance(alias, dict) else alias
         if returned_norm == _norm_canonical_name(str(alias_text or "")):

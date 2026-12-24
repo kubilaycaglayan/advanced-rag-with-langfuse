@@ -1193,6 +1193,17 @@ class TeacherEntityCardTests(unittest.TestCase):
         )
         self.assertEqual(pinned["canonical_name"], "Harbor Bureau (Coastal Office)")
 
+        class_tagged = json.loads(json.dumps(payload))
+        class_tagged["canonical_name"] = "Harbor Bureau (organization)"
+        tagged = validate_pass2_payload(
+            class_tagged,
+            "Harbor Bureau",
+            "organization",
+            ["the Bureau"],
+        )
+        self.assertEqual(tagged["canonical_name"], "Harbor Bureau")
+        self.assertEqual(tagged["entity_class"], "organization")
+
         mismatched = json.loads(json.dumps(payload))
         mismatched["canonical_name"] = "Northwind Guild"
         with self.assertRaises(IncompleteWindow):
