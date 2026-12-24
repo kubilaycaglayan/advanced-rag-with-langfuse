@@ -8,6 +8,8 @@
   "cache_prompt": true,
   "stream": true,
   "timeout": null,
+  "max_tokens": 8192,
+  "repeat_penalty": 1.05,
   "pilot_count": 8,
   "quote_match_gate": 0.9,
   "max_attempts": 3,

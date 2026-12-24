@@ -24,7 +24,10 @@ from app.entity_cards.teacher_extract import (
     LlamaServerClient,
     _parse_sse_stream,
     assert_frozen_kv_payload,
+    QUOTE_WORD_MAX,
+    QUOTE_WORD_MIN,
     corpus_system_prefix,
+    deduplicate_roster,
     llama_server_payload,
     pass1_target_key,
     run_ledger_call,
@@ -52,7 +55,7 @@ from app.entity_cards.teacher_prompts import (
     pass1_user_prompt,
     pass2_user_prompt,
 )
-from app.entity_cards.validation import source_inventory
+from app.entity_cards.validation import IncompleteWindow, source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
 
 FIXTURE = Path("tests/fixtures/teacher_entity_cards/synthetic.json")
@@ -320,7 +323,17 @@ class TeacherEntityCardTests(unittest.TestCase):
         prompt = pass2_user_prompt("Alex Rivera", "person", ["Rivera"])
         self.assertIn("Target entity: Alex Rivera (person)", prompt)
         self.assertIn("Known aliases from roster: Rivera", prompt)
-        self.assertIn("exact 8-25 word verbatim quote", prompt)
+        self.assertIn("exact 3-40 word verbatim quote", prompt)
+        self.assertIn("at most 10 distinct aliases", prompt)
+        self.assertIn("at most 25 highest-value claims", prompt)
+        self.assertIn("at most 15 key relationships", prompt)
+        self.assertIn("character-for-character from the corpus", prompt)
+        self.assertIn("exact contiguous phrase copied directly from the corpus", prompt)
+        self.assertIn("every alias quote must literally contain that alias as written in the corpus", prompt)
+        self.assertIn("Never paraphrase, condense, or invent dialogue", prompt)
+        self.assertIn("Never use a bare document title as an alias quote", prompt)
+        self.assertEqual(QUOTE_WORD_MIN, 3)
+        self.assertEqual(QUOTE_WORD_MAX, 40)
         validate_pass2_payload(self.fixture["cards"][0], "Alex Rivera", "person")
 
     def test_quote_grounding_exact_typographic_and_document_disambiguation(self):
@@ -345,11 +358,17 @@ class TeacherEntityCardTests(unittest.TestCase):
             typographic["span"]["quote"],
         )
 
-        ambiguous = ground_quote(
+        two_hit = ground_quote(
             "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
             self.sources,
         )
-        self.assertEqual(ambiguous["status"], "ambiguous")
+        self.assertEqual(two_hit["status"], "matched")
+        self.assertEqual(two_hit["span"]["passage_id"], "p-ledger-1")
+        self.assertEqual(two_hit["candidate_count"], 2)
+        self.assertEqual(
+            self.sources["p-ledger-1"]["text"][two_hit["span"]["start"]:two_hit["span"]["end"]],
+            two_hit["span"]["quote"],
+        )
 
         disambiguated = ground_quote(
             "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
@@ -360,7 +379,10 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(disambiguated["span"]["passage_id"], "p-notes-1")
 
         repeated = ground_quote("The night watch repeated the same warning twice.", self.sources, "Northwind Ledger")
-        self.assertEqual(repeated["status"], "ambiguous")
+        self.assertEqual(repeated["status"], "matched")
+        self.assertEqual(repeated["span"]["passage_id"], "p-ledger-4")
+        self.assertEqual(repeated["span"]["start"], 0)
+        self.assertEqual(repeated["candidate_count"], 2)
 
         missing = ground_quote("This sentence does not appear in any indexed passage text.", self.sources)
         self.assertEqual(missing["status"], "mismatched")
@@ -778,6 +800,478 @@ class TeacherEntityCardTests(unittest.TestCase):
             payload = card_payload(projected, by_name["Elena Vance"]["key"])
             self.assertEqual(len(payload["name_records"]), 2)
             self.assertGreaterEqual(len(payload["claims"]), 4)
+
+    def test_deduplicate_roster_drops_unknown_overlaps_and_self_aliases(self):
+        roster = [
+            {
+                "canonical_name": "Elena Vance",
+                "entity_class": "person",
+                "aliases": ["Vance", "Elena Vance", "vance"],
+                "documents": ["Volume One"],
+            },
+            {
+                "canonical_name": "Harbor Guild",
+                "entity_class": "organization",
+                "aliases": ["The Guild", "Guild Press"],
+                "documents": ["Volume One"],
+            },
+            {
+                "canonical_name": "Harbor Guild",
+                "entity_class": "publication",
+                "aliases": ["Guild Press", "The Guild"],
+                "documents": ["Volume Two"],
+            },
+            {
+                "canonical_name": "the guild",
+                "entity_class": "unknown",
+                "aliases": ["The Guild"],
+                "documents": ["Volume Two"],
+            },
+            {
+                "canonical_name": "unnamed courier",
+                "entity_class": "unknown",
+                "aliases": ["unnamed courier"],
+                "documents": ["Volume One"],
+            },
+        ]
+        deduped = deduplicate_roster(roster)
+        names = [(row["canonical_name"], row["entity_class"]) for row in deduped]
+        self.assertEqual(
+            names,
+            [
+                ("Elena Vance", "person"),
+                ("Harbor Guild", "organization"),
+                ("unnamed courier", "unknown"),
+            ],
+        )
+        elena = deduped[0]
+        self.assertEqual(elena["aliases"], ["Vance"])
+        guild = deduped[1]
+        self.assertEqual(guild["aliases"], ["The Guild", "Guild Press"])
+        self.assertEqual(guild["documents"], ["Volume One", "Volume Two"])
+        self.assertEqual(deduped[2]["aliases"], [])
+        folded = json.dumps(deduped).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+    def test_pass2_relaxes_quote_bounds_and_deduplicates_rows(self):
+        payload = {
+            "canonical_name": "Alex Rivera",
+            "entity_class": "person",
+            "aliases": [
+                {"name": "Rivera", "context": "short name", "quote": "Call me Rivera"},
+                {"name": "rivera", "context": "duplicate", "quote": "Call me Rivera"},
+                {"name": "Alex Rivera", "context": "self", "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number."},
+            ],
+            "claims": [
+                {
+                    "topic": "Work",
+                    "fact": "Logged the serial number.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Northwind Ledger",
+                    "quote": "logged the serial number.",
+                    "resolution_quote": "",
+                },
+                {
+                    "topic": "Work",
+                    "fact": "Logged the serial number.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Northwind Ledger",
+                    "quote": "logged the serial number.",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [
+                {
+                    "target": "brass key",
+                    "relation": "opened",
+                    "qualification": "",
+                    "document": "Northwind Ledger",
+                    "quote": "opened the brass key cabinet",
+                },
+                {
+                    "target": "brass key",
+                    "relation": "opened",
+                    "qualification": "again",
+                    "document": "Northwind Ledger",
+                    "quote": "opened the brass key cabinet",
+                },
+            ],
+        }
+        cleaned = validate_pass2_payload(payload, "Alex Rivera", "person")
+        self.assertEqual([row["name"] for row in cleaned["aliases"]], ["Rivera"])
+        self.assertEqual(len(cleaned["claims"]), 1)
+        self.assertEqual(len(cleaned["relationships"]), 1)
+        too_short = json.loads(json.dumps(payload))
+        too_short["claims"][0]["quote"] = "too short"
+        too_short["claims"][1]["quote"] = "also short"
+        cleaned_short = validate_pass2_payload(too_short, "Alex Rivera", "person")
+        self.assertEqual(cleaned_short["claims"], [])
+        self.assertEqual(len(cleaned_short["relationships"]), 1)
+
+    def test_llama_server_payload_and_client_send_max_tokens_and_repeat_penalty(self):
+        messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
+        payload = llama_server_payload(
+            messages,
+            model=DEFAULT_TEACHER_MODEL,
+            temperature=0,
+            id_slot=0,
+            max_tokens=8192,
+            repeat_penalty=1.05,
+        )
+        self.assertEqual(payload["max_tokens"], 8192)
+        self.assertEqual(payload["repeat_penalty"], 1.05)
+        self.assertTrue(payload["cache_prompt"])
+        self.assertEqual(payload["id_slot"], 0)
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertNotIn("think", payload)
+
+        captured = {}
+
+        def fake_post(url, json=None, timeout=None):
+            captured["json"] = json
+            return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
+
+        client = LlamaServerClient(
+            "http://llama.example:11437",
+            post=fake_post,
+            max_tokens=8192,
+            repeat_penalty=1.05,
+        )
+        client.complete(messages)
+        self.assertEqual(captured["json"]["max_tokens"], 8192)
+        self.assertEqual(captured["json"]["repeat_penalty"], 1.05)
+
+        config = json.loads(Path("docs/experiments/2026-12-24-teacher-generated/stage2/config.json").read_text())
+        self.assertEqual(config["max_tokens"], 8192)
+        self.assertEqual(config["repeat_penalty"], 1.05)
+
+    def test_sse_repetition_loop_circuit_breaker(self):
+        repeated = '{"topic": "Identity", "fact": "The clerk repeated the same archive warning line.", "quote": "same"}'
+        self.assertGreaterEqual(len(" ".join(repeated.split())), 40)
+        lines = []
+        for _ in range(4):
+            chunk = json.dumps({"choices": [{"delta": {"content": repeated + "\n"}}]})
+            lines.append(f"data: {chunk}")
+        lines.append("data: [DONE]")
+        response = FakeSSEResponse(lines)
+        with self.assertRaises(IncompleteWindow) as raised:
+            _parse_sse_stream(response)
+        self.assertIn("repetition loop detected in SSE stream", str(raised.exception))
+        self.assertTrue(response.closed)
+
+    def test_quote_grounding_whitespace_and_casefold_exact_slices(self):
+        sources = source_inventory([
+            {
+                "id": "p-space-1",
+                "text": "Mira Chen stored the brass key\nin the archive drawer after the inventory count.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 2,
+                "paragraph_end": 2,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-case-1",
+                "text": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 3,
+                "paragraph_end": 3,
+                "part": 1,
+                "part_end": 1,
+            },
+        ])
+        spaced = ground_quote(
+            "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(spaced["status"], "matched")
+        self.assertEqual(spaced["span"]["normalization"], "whitespace")
+        self.assertEqual(spaced["span"]["extraction_quote"], "Mira Chen stored the brass key in the archive drawer after the inventory count.")
+        self.assertEqual(
+            sources["p-space-1"]["text"][spaced["span"]["start"]:spaced["span"]["end"]],
+            spaced["span"]["quote"],
+        )
+        self.assertIn("\n", spaced["span"]["quote"])
+
+        folded = ground_quote(
+            "harbor city closed the east pier during the winter storm and posted a public notice.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(folded["status"], "matched")
+        self.assertEqual(folded["span"]["normalization"], "casefold")
+        self.assertEqual(
+            folded["span"]["extraction_quote"],
+            "harbor city closed the east pier during the winter storm and posted a public notice.",
+        )
+        self.assertEqual(
+            sources["p-case-1"]["text"][folded["span"]["start"]:folded["span"]["end"]],
+            folded["span"]["quote"],
+        )
+        self.assertTrue(folded["span"]["quote"].startswith("Harbor City"))
+
+    def test_pass2_article_unknown_tolerance_and_out_of_bounds_quote_skip(self):
+        payload = {
+            "canonical_name": "Northwind series",
+            "entity_class": "publication",
+            "aliases": [
+                {"name": "the series", "context": "short name", "quote": "the series appeared in every catalog"},
+            ],
+            "claims": [
+                {
+                    "topic": "Identity",
+                    "fact": "A named series.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "the series appeared in every catalog listing.",
+                    "resolution_quote": "",
+                },
+                {
+                    "topic": "Other",
+                    "fact": "Dropped short quote.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "too short",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [
+                {
+                    "target": "Harbor Guild",
+                    "relation": "published_by",
+                    "qualification": "",
+                    "document": "Harbor Notes",
+                    "quote": "Hi.",
+                },
+                {
+                    "target": "Harbor Guild",
+                    "relation": "listed_by",
+                    "qualification": "",
+                    "document": "Harbor Notes",
+                    "quote": "listed beside the series in the catalog.",
+                },
+            ],
+        }
+        cleaned = validate_pass2_payload(payload, "the Northwind series", "unknown")
+        self.assertEqual(cleaned["canonical_name"], "the Northwind series")
+        self.assertEqual(cleaned["entity_class"], "unknown")
+        self.assertEqual(len(cleaned["claims"]), 1)
+        self.assertEqual(len(cleaned["relationships"]), 1)
+        self.assertEqual(cleaned["relationships"][0]["relation"], "listed_by")
+
+        spaced = json.loads(json.dumps(payload))
+        spaced["canonical_name"] = "  The   Northwind series "
+        spaced["entity_class"] = "unknown"
+        pinned = validate_pass2_payload(spaced, "the Northwind series", "unknown")
+        self.assertEqual(pinned["canonical_name"], "the Northwind series")
+
+        typed = json.loads(json.dumps(payload))
+        typed["canonical_name"] = "Alex Rivera"
+        typed["entity_class"] = "organization"
+        with self.assertRaises(IncompleteWindow):
+            validate_pass2_payload(typed, "Alex Rivera", "person")
+
+        empty_after_drop = {
+            "canonical_name": "Alex Rivera",
+            "entity_class": "person",
+            "aliases": [],
+            "claims": [{
+                "topic": "Work",
+                "fact": "Logged the serial number.",
+                "epistemic_status": "verified_fact",
+                "held_by": "",
+                "resolution": "",
+                "document": "Northwind Ledger",
+                "quote": "too short",
+                "resolution_quote": "",
+            }],
+            "relationships": [],
+        }
+        with self.assertRaises(IncompleteWindow):
+            validate_pass2_payload(empty_after_drop, "Alex Rivera", "person")
+
+        folded = json.dumps(cleaned).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+    def test_quote_grounding_typographic_punctuation_and_bounded_multihit(self):
+        sources = source_inventory([
+            {
+                "id": "p-typo-1",
+                "text": "The clerk said, \u201cCall me Rivera,\u201d\nafter the night shift ended at the harbor office.",
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": 2,
+                "paragraph_end": 2,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-punct-1",
+                "text": "Mira Chen stored the brass key. Then she closed the archive drawer.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 2,
+                "paragraph_end": 2,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-hit-a",
+                "text": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 3,
+                "paragraph_end": 3,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-hit-b",
+                "text": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": 5,
+                "paragraph_end": 5,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-short-a",
+                "text": "Welcome back. The clerk waited.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 6,
+                "paragraph_end": 6,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-short-b",
+                "text": "Welcome back. The clerk waited.",
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": 6,
+                "paragraph_end": 6,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-many-1",
+                "text": "The same public warning appeared in the harbor log once more today.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 7,
+                "paragraph_end": 7,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-many-2",
+                "text": "The same public warning appeared in the harbor log once more today.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 8,
+                "paragraph_end": 8,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-many-3",
+                "text": "The same public warning appeared in the harbor log once more today.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 9,
+                "paragraph_end": 9,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-many-4",
+                "text": "The same public warning appeared in the harbor log once more today.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 10,
+                "paragraph_end": 10,
+                "part": 1,
+                "part_end": 1,
+            },
+        ])
+        folded = ground_quote(
+            'The clerk said, "Call me Rivera," after the night shift ended at the harbor office.',
+            sources,
+            "Northwind Ledger",
+        )
+        self.assertEqual(folded["status"], "matched")
+        self.assertEqual(folded["span"]["normalization"], "whitespace")
+        self.assertEqual(
+            sources["p-typo-1"]["text"][folded["span"]["start"]:folded["span"]["end"]],
+            folded["span"]["quote"],
+        )
+        self.assertIn("\u201c", folded["span"]["quote"])
+        self.assertIn("\n", folded["span"]["quote"])
+
+        punctuated = ground_quote(
+            "Mira Chen stored the brass key, Then she closed the archive drawer.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(punctuated["status"], "matched")
+        self.assertEqual(punctuated["span"]["normalization"], "punctuation")
+        self.assertEqual(
+            punctuated["span"]["extraction_quote"],
+            "Mira Chen stored the brass key, Then she closed the archive drawer.",
+        )
+        self.assertEqual(
+            sources["p-punct-1"]["text"][punctuated["span"]["start"]:punctuated["span"]["end"]],
+            punctuated["span"]["quote"],
+        )
+
+        two_hit = ground_quote(
+            "Harbor City closed the east pier during the winter storm and posted a public notice.",
+            sources,
+        )
+        self.assertEqual(two_hit["status"], "matched")
+        self.assertEqual(two_hit["span"]["passage_id"], "p-hit-a")
+        self.assertEqual(two_hit["candidate_count"], 2)
+        self.assertEqual(
+            sources["p-hit-a"]["text"][two_hit["span"]["start"]:two_hit["span"]["end"]],
+            two_hit["span"]["quote"],
+        )
+
+        short_multi = ground_quote("Welcome back.", sources)
+        self.assertEqual(short_multi["status"], "ambiguous")
+
+        many = ground_quote(
+            "The same public warning appeared in the harbor log once more today.",
+            sources,
+        )
+        self.assertEqual(many["status"], "ambiguous")
+        self.assertEqual(len(many["candidates"]), 4)
 
 
 if __name__ == "__main__":

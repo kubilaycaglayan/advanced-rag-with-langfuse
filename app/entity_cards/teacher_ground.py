@@ -63,67 +63,134 @@ def occurrence_starts(text: str, quote: str) -> tuple[list[int], str | None]:
     return [], MISMATCH
 
 
+def _fold_quotes(value: str) -> str:
+    return str(value).translate(TYPOGRAPHIC_QUOTES)
+
+
+def whitespace_spans(text: str, quote: str) -> list[tuple[int, int]]:
+    """Contiguous matches that allow only whitespace-run differences.
+
+    Typographic quotes are folded before matching. Offsets stay on the original
+    text because the quote fold is a 1:1 character mapping.
+    """
+    parts = _fold_quotes(quote).split()
+    if not parts:
+        return []
+    pattern = r"\s+".join(re.escape(part) for part in parts)
+    return [(match.start(), match.end()) for match in re.finditer(pattern, _fold_quotes(text))]
+
+
+def casefold_spans(text: str, quote: str) -> list[tuple[int, int]]:
+    """Case-insensitive exact substring matches on the original passage text."""
+    if not quote:
+        return []
+    pattern = re.escape(_fold_quotes(quote))
+    return [
+        (match.start(), match.end())
+        for match in re.finditer(pattern, _fold_quotes(text), flags=re.IGNORECASE)
+    ]
+
+
+def token_spans(text: str, quote: str) -> list[tuple[int, int]]:
+    """Exact word-sequence matches that tolerate short punctuation gaps."""
+    words = re.findall(r"\w+", _fold_quotes(quote))
+    if len(words) < 3:
+        return []
+    pattern = r"[^\w]{1,20}".join(re.escape(word) for word in words)
+    return [(match.start(), match.end()) for match in re.finditer(pattern, _fold_quotes(text))]
+
+
+def _collect_quote_hits(
+    sources: dict[str, dict[str, Any]],
+    quote: str,
+    span_finder,
+) -> list[dict[str, Any]]:
+    hits = []
+    for passage_id, row in sources.items():
+        for start, end, normalization in span_finder(row["text"], quote):
+            hits.append({
+                "passage_id": passage_id,
+                "start": start,
+                "end": end,
+                "document": _document_title(row),
+                "normalization": normalization,
+            })
+    return hits
+
+
+def _exact_or_unicode_spans(text: str, quote: str) -> list[tuple[int, int, str | None]]:
+    start, error = locate(text, quote)
+    starts, normalization = occurrence_starts(text, quote)
+    if error is None:
+        return [(start, start + len(quote), None if text[start:start + len(quote)] == quote else "unicode_quotes")]
+    if error == AMBIGUOUS or len(starts) > 1:
+        return [(item, item + len(quote), normalization) for item in starts]
+    return []
+
+
+def _fallback_spans(finder, normalization: str):
+    def _find(text: str, quote: str) -> list[tuple[int, int, str | None]]:
+        return [(start, end, normalization) for start, end in finder(text, quote)]
+    return _find
+
+
 def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str | None = None) -> dict[str, Any]:
     """Match one verbatim quote. Never invents spans."""
     if not isinstance(quote, str) or not quote:
         return {"status": "mismatched", "error": MISMATCH, "quote": quote, "candidates": []}
-    unique_hits = []
-    ambiguous_hits = []
-    for passage_id, row in sources.items():
-        start, error = locate(row["text"], quote)
-        starts, normalization = occurrence_starts(row["text"], quote)
-        if error is None:
-            unique_hits.append({
-                "passage_id": passage_id,
-                "start": start,
-                "end": start + len(quote),
-                "document": _document_title(row),
-                "normalization": None if row["text"][start:start + len(quote)] == quote else "unicode_quotes",
-            })
-        elif error == AMBIGUOUS or len(starts) > 1:
-            ambiguous_hits.append({
-                "passage_id": passage_id,
-                "starts": starts,
-                "document": _document_title(row),
-                "normalization": normalization,
-            })
-    candidates = unique_hits + [
-        {"passage_id": item["passage_id"], "start": start, "end": start + len(quote), "document": item["document"]}
-        for item in ambiguous_hits
-        for start in item["starts"]
+    hits = _collect_quote_hits(sources, quote, _exact_or_unicode_spans)
+    if not hits:
+        hits = _collect_quote_hits(sources, quote, _fallback_spans(whitespace_spans, "whitespace"))
+    if not hits:
+        hits = _collect_quote_hits(sources, quote, _fallback_spans(casefold_spans, "casefold"))
+    if not hits:
+        hits = _collect_quote_hits(sources, quote, _fallback_spans(token_spans, "punctuation"))
+    candidates = [
+        {
+            "passage_id": item["passage_id"],
+            "start": item["start"],
+            "end": item["end"],
+            "document": item["document"],
+        }
+        for item in hits
     ]
-    if not unique_hits and not ambiguous_hits:
+    if not hits:
         return {"status": "mismatched", "error": MISMATCH, "quote": quote, "document": document, "candidates": []}
 
-    def _filter(rows):
-        if not document:
-            return rows
+    filtered = hits
+    if document:
         wanted = _norm_title(document)
-        matched = [row for row in rows if _norm_title(row.get("document")) == wanted]
-        return matched or rows
+        matched_docs = [row for row in hits if _norm_title(row.get("document")) == wanted]
+        filtered = matched_docs or hits
 
-    filtered_unique = _filter(unique_hits)
-    filtered_ambiguous = _filter(ambiguous_hits)
-    if len(filtered_unique) == 1 and not filtered_ambiguous:
-        hit = filtered_unique[0]
-        row = sources[hit["passage_id"]]
-        exact = row["text"][hit["start"]:hit["end"]]
+    chosen = None
+    candidate_count = len(filtered)
+    if len(filtered) == 1:
+        chosen = filtered[0]
+    elif 2 <= len(filtered) <= 3 and len(quote.split()) >= 4:
+        chosen = min(filtered, key=lambda item: (item["passage_id"], item["start"]))
+    if chosen is not None:
+        row = sources[chosen["passage_id"]]
+        exact = row["text"][chosen["start"]:chosen["end"]]
         span = {
             "passage_id": row["id"],
             "source_id": row["source_id"],
             "quote": exact,
-            "start": hit["start"],
-            "end": hit["end"],
+            "start": chosen["start"],
+            "end": chosen["end"],
         }
         if exact != quote:
-            span.update(normalization="unicode_quotes", extraction_quote=quote)
-        return {
+            span.update(normalization=chosen.get("normalization") or "unicode_quotes", extraction_quote=quote)
+        result = {
             "status": "matched",
             "quote": quote,
             "document": document,
             "span": span,
             "candidates": candidates,
         }
+        if candidate_count > 1:
+            result["candidate_count"] = candidate_count
+        return result
     return {
         "status": "ambiguous",
         "error": AMBIGUOUS,

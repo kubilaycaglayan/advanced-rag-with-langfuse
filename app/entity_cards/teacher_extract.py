@@ -29,8 +29,8 @@ DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:11437"
 DEFAULT_TEACHER_MODEL = "qwen4:35b-a3b"
 DEFAULT_SLOT_FILENAME = "qwen4-35b-a3b-corpus-slot0-nothink.bin"
 MAX_ATTEMPTS = 3
-QUOTE_WORD_MIN = 8
-QUOTE_WORD_MAX = 25
+QUOTE_WORD_MIN = 3
+QUOTE_WORD_MAX = 40
 # qwen4exp's jinja template injects a reasoning-effort system line BEFORE the
 # caller system message. The Stage 1 no-thinking MTP freeze sets
 # chat_template_kwargs={"enable_thinking": False}, so effort is "off". Omitting
@@ -142,6 +142,128 @@ def validate_pass1_payload(payload: dict[str, Any], entity_class: str) -> dict[s
     return {"entity_class": entity_class, "entities": cleaned}
 
 
+def _norm_label(value: str) -> str:
+    return " ".join(str(value or "").casefold().split())
+
+
+LEADING_ARTICLES = ("the", "a", "an")
+
+
+def _norm_canonical_name(value: str) -> str:
+    """Casefold, collapse whitespace, and drop one leading article."""
+    text = _norm_label(value)
+    for article in LEADING_ARTICLES:
+        prefix = article + " "
+        if text.startswith(prefix):
+            return text[len(prefix):]
+    return text
+
+
+def _quote_in_bounds(quote: str) -> bool:
+    count = word_count(quote)
+    return QUOTE_WORD_MIN <= count <= QUOTE_WORD_MAX
+
+
+def _unique_strings(values) -> list[str]:
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in values or []:
+        text = str(item).strip()
+        key = _norm_label(text)
+        if not text or key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
+    return cleaned
+
+
+def _clean_aliases(canonical_name: str, aliases) -> list[str]:
+    canonical_key = _norm_label(canonical_name)
+    return [alias for alias in _unique_strings(aliases) if _norm_label(alias) != canonical_key]
+
+
+def _entity_keys(entity: dict[str, Any]) -> set[str]:
+    keys = {_norm_label(entity.get("canonical_name") or "")}
+    keys.update(_norm_label(alias) for alias in (entity.get("aliases") or []))
+    keys.discard("")
+    return keys
+
+
+def _merge_entity_fields(target: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(target)
+    merged["aliases"] = _clean_aliases(
+        merged.get("canonical_name") or "",
+        list(merged.get("aliases") or []) + list(source.get("aliases") or []) + [source.get("canonical_name") or ""],
+    )
+    merged["documents"] = _unique_strings(list(merged.get("documents") or []) + list(source.get("documents") or []))
+    if not str(merged.get("disambiguation") or "").strip() and str(source.get("disambiguation") or "").strip():
+        merged["disambiguation"] = source.get("disambiguation")
+    return merged
+
+
+def deduplicate_roster(roster: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop unknown overlaps and merge same-name typed duplicates. Corpus-agnostic."""
+    cleaned: list[dict[str, Any]] = []
+    for entity in roster:
+        row = dict(entity)
+        row["canonical_name"] = str(row.get("canonical_name") or "").strip()
+        row["aliases"] = _clean_aliases(row["canonical_name"], row.get("aliases") or [])
+        row["documents"] = _unique_strings(row.get("documents") or [])
+        cleaned.append(row)
+
+    typed = [row for row in cleaned if row.get("entity_class") != "unknown"]
+    unknown = [row for row in cleaned if row.get("entity_class") == "unknown"]
+    typed_by_key: dict[str, list[int]] = {}
+    for index, entity in enumerate(typed):
+        for key in _entity_keys(entity):
+            typed_by_key.setdefault(key, []).append(index)
+
+    kept_unknown: list[dict[str, Any]] = []
+    for entity in unknown:
+        match_indexes: list[int] = []
+        for key in _entity_keys(entity):
+            match_indexes.extend(typed_by_key.get(key) or [])
+        if not match_indexes:
+            kept_unknown.append(entity)
+            continue
+        best = min(
+            dict.fromkeys(match_indexes),
+            key=lambda index: (
+                CLASSES.index(typed[index]["entity_class"]) if typed[index]["entity_class"] in CLASSES else len(CLASSES),
+                index,
+            ),
+        )
+        typed[best] = _merge_entity_fields(typed[best], entity)
+        for key in _entity_keys(typed[best]):
+            typed_by_key.setdefault(key, []).append(best)
+
+    merged_typed: list[dict[str, Any]] = []
+    for entity in typed:
+        match_index = None
+        entity_aliases = {_norm_label(alias) for alias in entity.get("aliases") or []}
+        for index, existing in enumerate(merged_typed):
+            if _norm_label(existing.get("canonical_name") or "") != _norm_label(entity.get("canonical_name") or ""):
+                continue
+            existing_aliases = {_norm_label(alias) for alias in existing.get("aliases") or []}
+            if entity_aliases & existing_aliases:
+                match_index = index
+                break
+        if match_index is None:
+            merged_typed.append(entity)
+            continue
+        existing = merged_typed[match_index]
+        existing_rank = CLASSES.index(existing["entity_class"]) if existing.get("entity_class") in CLASSES else len(CLASSES)
+        incoming_rank = CLASSES.index(entity["entity_class"]) if entity.get("entity_class") in CLASSES else len(CLASSES)
+        keeper, donor = (existing, entity) if existing_rank <= incoming_rank else (entity, existing)
+        merged_typed[match_index] = _merge_entity_fields(keeper, donor)
+
+    result = merged_typed + kept_unknown
+    for entity in result:
+        entity["aliases"] = _clean_aliases(entity.get("canonical_name") or "", entity.get("aliases") or [])
+        entity["documents"] = _unique_strings(entity.get("documents") or [])
+    return result
+
+
 def _validate_quote(quote: str, field: str, *, bounded: bool) -> str:
     text = _require_str(quote, field)
     if bounded:
@@ -154,10 +276,15 @@ def _validate_quote(quote: str, field: str, *, bounded: bool) -> str:
 def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_class: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise IncompleteWindow("pass 2 payload must be an object")
+    requested_name = canonical_name.strip()
     name = _require_str(payload.get("canonical_name"), "canonical_name").strip()
-    if name.casefold() != canonical_name.strip().casefold():
+    if _norm_canonical_name(name) != _norm_canonical_name(requested_name):
         raise IncompleteWindow("pass 2 canonical_name mismatch")
-    if payload.get("entity_class") != entity_class:
+    returned_class = payload.get("entity_class")
+    if entity_class == "unknown":
+        if returned_class not in CLASSES:
+            raise IncompleteWindow("pass 2 entity_class mismatch")
+    elif returned_class != entity_class:
         raise IncompleteWindow("pass 2 entity_class mismatch")
     aliases = payload.get("aliases")
     claims = payload.get("claims")
@@ -165,15 +292,22 @@ def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_
     if not isinstance(aliases, list) or not isinstance(claims, list) or not isinstance(relationships, list):
         raise IncompleteWindow("aliases, claims, and relationships must be arrays")
     clean_aliases = []
+    seen_aliases: set[str] = set()
     for index, alias in enumerate(aliases):
         if not isinstance(alias, dict):
             raise IncompleteWindow(f"aliases[{index}] must be an object")
+        alias_name = _require_str(alias.get("name"), f"aliases[{index}].name").strip()
+        alias_key = _norm_label(alias_name)
+        if alias_key in seen_aliases or alias_key == _norm_label(requested_name):
+            continue
+        seen_aliases.add(alias_key)
         clean_aliases.append({
-            "name": _require_str(alias.get("name"), f"aliases[{index}].name").strip(),
+            "name": alias_name,
             "context": _require_str(alias.get("context"), f"aliases[{index}].context", allow_empty=True),
             "quote": _validate_quote(alias.get("quote"), f"aliases[{index}].quote", bounded=False),
         })
     clean_claims = []
+    seen_claims: set[tuple[str, str, str, str]] = set()
     for index, claim in enumerate(claims):
         if not isinstance(claim, dict):
             raise IncompleteWindow(f"claims[{index}] must be an object")
@@ -183,32 +317,62 @@ def validate_pass2_payload(payload: dict[str, Any], canonical_name: str, entity_
         status = _require_str(claim.get("epistemic_status"), f"claims[{index}].epistemic_status")
         if status not in EPISTEMIC_STATUSES:
             raise IncompleteWindow(f"claims[{index}].epistemic_status is invalid")
+        quote = _require_str(claim.get("quote"), f"claims[{index}].quote")
+        if not _quote_in_bounds(quote):
+            continue
         resolution_quote = claim.get("resolution_quote") or ""
         if resolution_quote:
-            resolution_quote = _validate_quote(resolution_quote, f"claims[{index}].resolution_quote", bounded=True)
-        clean_claims.append({
+            resolution_quote = _require_str(resolution_quote, f"claims[{index}].resolution_quote")
+            if not _quote_in_bounds(resolution_quote):
+                resolution_quote = ""
+        cleaned_claim = {
             "topic": topic,
             "fact": _require_str(claim.get("fact"), f"claims[{index}].fact").strip(),
             "epistemic_status": status,
             "held_by": _require_str(claim.get("held_by"), f"claims[{index}].held_by", allow_empty=True),
             "resolution": _require_str(claim.get("resolution"), f"claims[{index}].resolution", allow_empty=True),
             "document": _require_str(claim.get("document"), f"claims[{index}].document").strip(),
-            "quote": _validate_quote(claim.get("quote"), f"claims[{index}].quote", bounded=True),
+            "quote": quote,
             "resolution_quote": resolution_quote,
-        })
+        }
+        claim_key = (
+            cleaned_claim["topic"].casefold(),
+            cleaned_claim["fact"].casefold(),
+            cleaned_claim["quote"].casefold(),
+            cleaned_claim["document"].casefold(),
+        )
+        if claim_key in seen_claims:
+            continue
+        seen_claims.add(claim_key)
+        clean_claims.append(cleaned_claim)
     clean_relationships = []
+    seen_relationships: set[tuple[str, str, str]] = set()
     for index, relation in enumerate(relationships):
         if not isinstance(relation, dict):
             raise IncompleteWindow(f"relationships[{index}] must be an object")
-        clean_relationships.append({
+        quote = _require_str(relation.get("quote"), f"relationships[{index}].quote")
+        if not _quote_in_bounds(quote):
+            continue
+        cleaned_relation = {
             "target": _require_str(relation.get("target"), f"relationships[{index}].target").strip(),
             "relation": _require_str(relation.get("relation"), f"relationships[{index}].relation").strip(),
             "qualification": _require_str(relation.get("qualification"), f"relationships[{index}].qualification", allow_empty=True),
             "document": _require_str(relation.get("document"), f"relationships[{index}].document").strip(),
-            "quote": _validate_quote(relation.get("quote"), f"relationships[{index}].quote", bounded=True),
-        })
+            "quote": quote,
+        }
+        relation_key = (
+            cleaned_relation["target"].casefold(),
+            cleaned_relation["relation"].casefold(),
+            cleaned_relation["quote"].casefold(),
+        )
+        if relation_key in seen_relationships:
+            continue
+        seen_relationships.add(relation_key)
+        clean_relationships.append(cleaned_relation)
+    if not clean_aliases and not clean_claims and not clean_relationships and (aliases or claims or relationships):
+        raise IncompleteWindow("pass 2 card is empty after dropping out-of-bounds quotes")
     return {
-        "canonical_name": name,
+        "canonical_name": requested_name,
         "entity_class": entity_class,
         "aliases": clean_aliases,
         "claims": clean_claims,
@@ -268,6 +432,8 @@ def llama_server_payload(
     cache_prompt: bool = True,
     frozen_prefix: bool = True,
     stream: bool = True,
+    max_tokens: int | None = None,
+    repeat_penalty: float | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -278,6 +444,10 @@ def llama_server_payload(
     }
     if temperature is not None:
         payload["temperature"] = float(temperature)
+    if max_tokens is not None:
+        payload["max_tokens"] = int(max_tokens)
+    if repeat_penalty is not None:
+        payload["repeat_penalty"] = float(repeat_penalty)
     if frozen_prefix_think_compatible(think):
         # Match freeze_qwen4_kv.py THINKING = {"enable_thinking": False} and
         # never emit a top-level "think" key.
@@ -358,6 +528,23 @@ def _parse_sse_stream(
     timings: Any = None
     wrote_reasoning = False
     wrote_content = False
+    pending_line = ""
+    line_counts: dict[str, int] = {}
+
+    def _note_line(line: str) -> None:
+        normalized = " ".join(line.split())
+        if len(normalized) < 40:
+            return
+        line_counts[normalized] = line_counts.get(normalized, 0) + 1
+        if line_counts[normalized] >= 4:
+            raise IncompleteWindow("repetition loop detected in SSE stream")
+
+    def _note_content(chunk: str) -> None:
+        nonlocal pending_line
+        pending_line += chunk
+        while "\n" in pending_line:
+            line, pending_line = pending_line.split("\n", 1)
+            _note_line(line)
 
     live_handle = None
     if live_path is not None:
@@ -414,6 +601,7 @@ def _parse_sse_stream(
                             live_handle.flush()
                         content_parts.append(content)
                         wrote_content = True
+                        _note_content(content)
                         if live_handle is not None:
                             live_handle.write(content)
                             live_handle.flush()
@@ -437,6 +625,8 @@ def _parse_sse_stream(
                         live_handle.flush()
                 return parsed
             raise IncompleteWindow("non-object llama-server response")
+        if pending_line:
+            _note_line(pending_line)
         if live_handle is not None and (wrote_reasoning or wrote_content):
             last_text = content_parts[-1] if content_parts else reasoning_parts[-1]
             if not last_text.endswith("\n"):
@@ -477,6 +667,8 @@ class LlamaServerClient:
         slot_filename: str = DEFAULT_SLOT_FILENAME,
         stream: bool = True,
         stream_log_path: Path | None = None,
+        max_tokens: int | None = None,
+        repeat_penalty: float | None = None,
     ):
         self.base_url = (base_url or os.getenv("LLAMA_SERVER_URL") or DEFAULT_LLAMA_SERVER_URL).rstrip("/")
         self.model = model
@@ -488,6 +680,8 @@ class LlamaServerClient:
         self.slot_filename = slot_filename
         self.stream = bool(stream)
         self.stream_log_path = Path(stream_log_path) if stream_log_path is not None else None
+        self.max_tokens = None if max_tokens is None else int(max_tokens)
+        self.repeat_penalty = None if repeat_penalty is None else float(repeat_penalty)
         self._post = post or requests.post
 
     def restore_slot(self, filename: str | None = None) -> dict[str, Any]:
@@ -520,6 +714,8 @@ class LlamaServerClient:
             id_slot=self.id_slot,
             frozen_prefix=self.frozen_prefix,
             stream=self.stream,
+            max_tokens=self.max_tokens,
+            repeat_penalty=self.repeat_penalty,
         )
         post_kwargs: dict[str, Any] = {
             "json": payload,
@@ -665,6 +861,7 @@ def run_pass1(*, corpus_dir: Path, ledger_path: Path, client, system_instruction
         )
         class_rows.append(row)
         roster.extend(row["payload"]["entities"])
+    roster = deduplicate_roster(roster)
     return {
         "system_prompt_sha256": summary["system_prompt_sha256"],
         "corpus": summary,
@@ -744,6 +941,8 @@ def cli(argv=None) -> int:
     parser.add_argument("--id-slot", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=None, help="Read timeout in seconds (0 or omitted = unlimited)")
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
+    parser.add_argument("--max-tokens", type=int, default=None)
+    parser.add_argument("--repeat-penalty", type=float, default=None)
     parser.add_argument(
         "--stream",
         action=argparse.BooleanOptionalAction,
@@ -765,6 +964,8 @@ def cli(argv=None) -> int:
         timeout=args.timeout,
         slot_filename=args.slot_filename,
         stream=args.stream,
+        max_tokens=args.max_tokens,
+        repeat_penalty=args.repeat_penalty,
     )
     if args.restore_slot:
         client.restore_slot(args.slot_filename)

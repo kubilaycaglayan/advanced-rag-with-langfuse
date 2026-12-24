@@ -40,7 +40,6 @@ Rules:
 Requested class: {entity_class}
 """
 
-# Byte-for-byte the Stage 2 Pass-2 template from the teacher-generated plan.
 PASS2_USER_PROMPT = """Extract a complete, grounded entity card for the target entity below using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
 {
@@ -54,21 +53,26 @@ Return valid JSON matching this schema and nothing else:
      "held_by": "who believed/claimed it if not ground truth (empty string if verified_fact)",
      "resolution": "what proved it false or confirmed it true (empty string if none)",
      "document": "document title",
-     "quote": "exact 8-25 word verbatim quote from the corpus",
-     "resolution_quote": "optional exact 8-25 word verbatim quote establishing the reversal"}
+     "quote": "exact 3-40 word verbatim quote from the corpus",
+     "resolution_quote": "optional exact 3-40 word verbatim quote establishing the reversal"}
   ],
   "relationships": [
     {"target": "canonical name of other entity",
      "relation": "short relation label",
      "qualification": "brief context/timeframe",
      "document": "document title",
-     "quote": "exact 8-25 word verbatim quote from the corpus"}
+     "quote": "exact 3-40 word verbatim quote from the corpus"}
   ]
 }
 Rules:
 - Include facts and aliases across ALL documents in the corpus, resolving nicknames, titles, and alternate identities to this entity.
+- Keep the card concise: at most 10 distinct aliases, at most 25 highest-value claims, and at most 15 key relationships.
+- Do not emit redundant variations of the same fact. Cover core traits, work, places, and events, and include ALL major epistemic reversals or false premises.
 - Distinguish established ground truth from in-universe false premises, cover stories, or dismissed truths that are later reversed; label `epistemic_status` accurately so small downstream models never confuse an early false belief with final ground truth.
-- Every quote MUST appear verbatim in the corpus so it can be matched to a passage ID.
+- Every quote MUST be copied character-for-character from the corpus, preserving exact spelling, wording, and punctuation.
+- Every alias and relationship quote MUST be an exact contiguous phrase copied directly from the corpus (never a summary or paraphrase), and every alias quote must literally contain that alias as written in the corpus.
+- Never paraphrase, condense, or invent dialogue. Never use a bare document title as an alias quote.
+- If an exact verbatim quote cannot be recalled, omit that alias, claim, or relationship.
 - Do not infer or invent unsupported facts; omit uncertain claims.
 
 Target entity: {canonical_name} ({entity_class})
