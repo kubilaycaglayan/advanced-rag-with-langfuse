@@ -12,7 +12,7 @@ from unittest.mock import patch
 from app.corpus_config import corpus_id
 from app.entity_cards.artifacts import load_artifact, resolve_artifact, verify_sources
 from app.entity_cards.contract import CLASSES
-from app.entity_cards.readers import project
+from app.entity_cards.readers import card_payload, project
 from app.entity_cards.teacher_extract import (
     DEFAULT_LLAMA_SERVER_URL,
     DEFAULT_SLOT_FILENAME,
@@ -31,7 +31,14 @@ from app.entity_cards.teacher_extract import (
     validate_pass2_payload,
 )
 from app.entity_cards.teacher_gate import QUOTE_MATCH_GATE, score_pilot
-from app.entity_cards.teacher_ground import build_teacher_artifact, ground_cards, ground_quote, load_passages_file
+from app.entity_cards.teacher_ground import (
+    build_roster_preview_artifact,
+    build_teacher_artifact,
+    ground_cards,
+    ground_quote,
+    load_pass1_roster,
+    load_passages_file,
+)
 from app.entity_cards.teacher_prompts import pass1_user_prompt, pass2_user_prompt
 from app.entity_cards.validation import source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
@@ -363,6 +370,59 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
         self.assertEqual(config["think"], "default")
         self.assertEqual(config["id_slot"], 0)
+
+    def test_pass1_roster_preview_artifact_builds_and_projects_for_visualizer(self):
+        roster = [
+            {
+                "canonical_name": "Elena Vance",
+                "entity_class": "person",
+                "aliases": ["Vance", "The Archivist"],
+                "disambiguation": "Chief records keeper in Volume One",
+                "documents": ["Volume One", "Volume Two"],
+            },
+            {
+                "canonical_name": "North Harbor",
+                "entity_class": "place",
+                "aliases": ["Old Pier"],
+                "disambiguation": "",
+                "documents": ["Volume One"],
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            roster_json = root / "roster.json"
+            roster_json.write_text(json.dumps({"roster": roster}), encoding="utf-8")
+            pass1_jsonl = root / "pass1.jsonl"
+            pass1_jsonl.write_text(
+                "\n".join([
+                    json.dumps({"target_key": "pass1:person", "status": "success", "payload": {"entity_class": "person", "entities": [roster[0]]}}),
+                    json.dumps({"target_key": "pass1:place", "status": "success", "payload": {"entity_class": "place", "entities": [roster[1]]}}),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(len(load_pass1_roster(roster_json)), 2)
+            self.assertEqual(len(load_pass1_roster(pass1_jsonl)), 2)
+
+            built = build_roster_preview_artifact(
+                roster=load_pass1_roster(pass1_jsonl),
+                root=root,
+                collection="synthetic_passages",
+                corpus=corpus_id(),
+                corpus_checksum="abc123",
+            )
+            artifact_id = built["manifest"]["artifact_id"]
+            self.assertTrue(artifact_id.startswith("ec2_"))
+            resolved = resolve_artifact(artifact_id, root=root, collection="synthetic_passages", corpus_checksum="abc123")
+            loaded_manifest, loaded = load_artifact(artifact_id, root=root, collection="synthetic_passages", corpus_checksum="abc123")
+            verify_sources(loaded, self.sources)
+            projected = project(loaded_manifest, loaded)
+            self.assertEqual(resolved["artifact_id"], artifact_id)
+            self.assertEqual(len(projected["cards"]), 2)
+            by_name = {card["name"]: card for card in projected["cards"]}
+            self.assertEqual(by_name["Elena Vance"]["aliases"], ["The Archivist", "Vance"])
+            payload = card_payload(projected, by_name["Elena Vance"]["key"])
+            self.assertEqual(len(payload["name_records"]), 2)
+            self.assertGreaterEqual(len(payload["claims"]), 4)
 
 
 if __name__ == "__main__":

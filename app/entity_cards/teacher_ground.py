@@ -489,6 +489,198 @@ def build_teacher_artifact(
     }
 
 
+def load_pass1_roster(path: Path) -> list[dict[str, Any]]:
+    """Read Pass 1 roster entities from roster.json or a pass1.jsonl ledger."""
+    path = Path(path)
+    if path.suffix == ".jsonl":
+        from app.entity_cards.build import read_rows
+        latest: dict[str, dict[str, Any]] = {}
+        for row in read_rows(path):
+            if row.get("status") == "success" and isinstance(row.get("payload"), dict):
+                latest[str(row.get("target_key") or "")] = row["payload"]
+        roster: list[dict[str, Any]] = []
+        for payload in latest.values():
+            roster.extend(payload.get("entities") or [])
+        return roster
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(payload, dict) and "roster" in payload:
+        return list(payload["roster"])
+    if isinstance(payload, dict) and "entities" in payload:
+        return list(payload["entities"])
+    return list(payload)
+
+
+def roster_to_windows(roster: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Build preview entity-claims-v2 windows from a Pass 1 roster before Pass 2 grounding."""
+    windows = []
+    reason = "Pass 1 roster preview (pending Pass 2 quote grounding)"
+    for entity in roster:
+        name = str(entity["canonical_name"]).strip()
+        entity_class = str(entity["entity_class"]).strip()
+        window_id = stable_id("teacher_roster_window", {"canonical_name": name, "class": entity_class})
+        entity_id = _entity_id(name, entity_class)
+        claims = []
+        for alias in entity.get("aliases") or []:
+            text = str(alias).strip()
+            if not text:
+                continue
+            claims.append({
+                "kind": "property",
+                "subject": entity_id,
+                "predicate": "has_property",
+                "object": None,
+                "property": "adopted_alias",
+                "value": text,
+                "unit": None,
+                "time": None,
+                "modality": "asserted",
+                "negated": False,
+                "attribution": _attribution("verified_fact"),
+                "support_assessment": {"status": "supported", "reason": reason},
+                "support": [],
+                "validation": "source_valid",
+                "accepted": True,
+                "manual_review": "unreviewed",
+                "context_passage_ids": [],
+                "extraction_context": [],
+                "provenance": [{"window_id": window_id, "claim_index": len(claims)}],
+            })
+        disambiguation = str(entity.get("disambiguation") or "").strip()
+        if disambiguation:
+            claims.append({
+                "kind": "property",
+                "subject": entity_id,
+                "predicate": "has_property",
+                "object": None,
+                "property": "disambiguation",
+                "value": disambiguation,
+                "unit": None,
+                "time": None,
+                "modality": "asserted",
+                "negated": False,
+                "attribution": _attribution("verified_fact"),
+                "support_assessment": {"status": "uncertain", "reason": reason},
+                "support": [],
+                "validation": "source_valid",
+                "accepted": True,
+                "manual_review": "unreviewed",
+                "context_passage_ids": [],
+                "extraction_context": [],
+                "provenance": [{"window_id": window_id, "claim_index": len(claims)}],
+            })
+        documents = [str(doc).strip() for doc in (entity.get("documents") or []) if str(doc).strip()]
+        if documents:
+            claims.append({
+                "kind": "property",
+                "subject": entity_id,
+                "predicate": "has_property",
+                "object": None,
+                "property": "documents",
+                "value": ", ".join(documents),
+                "unit": None,
+                "time": None,
+                "modality": "asserted",
+                "negated": False,
+                "attribution": _attribution("verified_fact"),
+                "support_assessment": {"status": "uncertain", "reason": reason},
+                "support": [],
+                "validation": "source_valid",
+                "accepted": True,
+                "manual_review": "unreviewed",
+                "context_passage_ids": [],
+                "extraction_context": [],
+                "provenance": [{"window_id": window_id, "claim_index": len(claims)}],
+            })
+        windows.append({
+            "window_id": window_id,
+            "entities": [{
+                "id": entity_id,
+                "label": name,
+                "class": entity_class,
+                "mention_evidence": [],
+                "identity_match": None,
+            }],
+            "references": [],
+            "claims": claims,
+            "evidence": [],
+            "invalid": [],
+            "context": [],
+        })
+    return windows
+
+
+def build_roster_preview_artifact(
+    *,
+    roster: list[dict[str, Any]],
+    root: Path,
+    collection: str,
+    corpus: str | None = None,
+    corpus_checksum: str,
+    model: dict[str, Any] | None = None,
+    extra_contract: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Package a Pass 1 roster into an immutable preview entity-claims-v2 artifact for immediate UI review."""
+    windows = roster_to_windows(roster)
+    if not windows:
+        raise ValueError("no roster entities to package")
+    data = merge_windows(windows)
+    data["failed_windows"] = []
+    data["sources"] = {}
+    data["teacher_preview"] = {"stage": "pass1_roster", "entity_count": len(windows)}
+    contract = {
+        "schema": SCHEMA_VERSION,
+        "schema_hash": digest(schema()),
+        "validation": VALIDATION_VERSION,
+        "merge": MERGE_VERSION,
+        "views": VIEW_VERSION,
+        "topics": TOPICS,
+        "teacher": extra_contract or {"kind": "teacher-pass1-roster-preview"},
+        "model": model or {"provider": "llama-server", "name": "teacher"},
+        "collection": collection,
+        "corpus": corpus or corpus_id(),
+        "corpus_checksum": corpus_checksum,
+        "roster": digest(roster),
+    }
+    build_id = digest(contract)
+    artifact_id = "ec2_" + build_id
+    directory = Path(root) / "entity-card-artifacts" / "builds" / build_id
+    directory.mkdir(parents=True, exist_ok=True)
+    if (directory / "manifest.json").exists():
+        loaded_manifest, loaded = load_artifact(artifact_id, root=root, collection=collection, corpus_checksum=corpus_checksum)
+        return {"manifest": loaded_manifest, "data": loaded, "projection": project(loaded_manifest, loaded), "reused": True}
+    for claim in data["claims"] + data["rejected"]:
+        for origin in claim["provenance"]:
+            origin["build_id"] = build_id
+    atomic_json(directory / "cards.json", data)
+    atomic_json(directory / "contract.json", contract)
+    filenames = ["cards.json", "contract.json"]
+    manifest = {
+        "artifact_id": artifact_id,
+        "state": "complete",
+        "build_id": build_id,
+        "contract": contract,
+        "schema": SCHEMA_VERSION,
+        "views_version": VIEW_VERSION,
+        "collection": collection,
+        "corpus": corpus or corpus_id(),
+        "corpus_checksum": corpus_checksum,
+        "windows": len(windows),
+        "windows_completed": len(windows),
+        "failed_windows": [],
+        "outputs": {name: checksum(directory / name) for name in filenames},
+    }
+    if manifest["build_id"] != digest(manifest["contract"]) or artifact_id != "ec2_" + manifest["build_id"]:
+        raise ValueError("entity artifact build contract mismatch")
+    atomic_json(directory / "manifest.json", manifest)
+    resolved = resolve_artifact(artifact_id, root=root, collection=collection, corpus_checksum=corpus_checksum)
+    loaded_manifest, loaded = load_artifact(artifact_id, root=root, collection=collection, corpus_checksum=corpus_checksum)
+    verify_sources(loaded, {})
+    projected = project(loaded_manifest, loaded)
+    if projected.get("format") != "entity-claims-v2":
+        raise ValueError("projected artifact format mismatch")
+    return {"manifest": resolved, "data": loaded, "projection": projected, "reused": False}
+
+
 def load_readonly_passages(pipeline: str = "v2.34") -> dict[str, Any]:
     """Read existing Qdrant passages. Never writes collections or snapshots."""
     from app.entity_cards.inventory import live_inventory
