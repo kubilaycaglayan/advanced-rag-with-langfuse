@@ -55,7 +55,7 @@ The smoke test runs every configured model through Model Chat, requires a stream
 
 The default Qdrant address is `http://127.0.0.1:6334`. Use `--qdrant URL` if the address differs and `--port PORT` if 8765 is occupied. To switch snapshots, pass `--cards PATH` and, if needed, the matching extraction cache with `--cache PATH`. Use `--books DIRECTORY` if the source EPUBs are stored outside the corpus directory. The server derives the collection from the card filename and checks that all referenced passages exist. Source windows are shown when the extraction cache provides matching evidence.
 
-To compare the current card file with a registered v2 artifact in the same page, pass `--compare-entity-index ARTIFACT_ID`; the Index selector then offers both, and the default stays the current card file. `--entity-index ARTIFACT_ID` still serves a single artifact instead of the card file. Compose starts the comparison server with the qwen4 build; remove the `command` from the `index-visualization` service to serve only the current snapshot. Both catalogs are read-only and load at startup.
+To compare the current card file with a registered v2 artifact in the same page, pass `--compare-entity-index ARTIFACT_ID`; the Index selector then offers both, and the default stays the current card file. `--entity-index ARTIFACT_ID` still serves a single artifact instead of the card file. Compose starts the comparison server with the qwen4 build and the teacher roster preview (`--teacher-entity-index`), so the home page shows the `Legacy` and `Teacher-Generated` tabs. Remove the `command` from the `index-visualization` service to serve only the current snapshot. Both catalogs are read-only and load at startup.
 
 ## Passage Embeddings
 
