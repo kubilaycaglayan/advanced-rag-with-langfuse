@@ -367,13 +367,13 @@ def _parse_sse_stream(
 
     try:
         try:
-            lines = response.iter_lines(decode_unicode=True)
+            lines = response.iter_lines(decode_unicode=False)
         except TypeError:
             lines = response.iter_lines()
         for raw_line in lines:
             if raw_line is None:
                 continue
-            line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else str(raw_line)
+            line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, (bytes, bytearray)) else str(raw_line)
             stripped = line.strip()
             if not stripped or stripped.startswith(":"):
                 continue

@@ -22,6 +22,7 @@ from app.entity_cards.teacher_extract import (
     DEFAULT_TEACHER_MODEL,
     FREEZE_REASONING_EFFORT,
     LlamaServerClient,
+    _parse_sse_stream,
     assert_frozen_kv_payload,
     corpus_system_prefix,
     llama_server_payload,
@@ -570,6 +571,52 @@ class TeacherEntityCardTests(unittest.TestCase):
             self.assertEqual(seen_live_snapshots[1], ("reasoning_content", "step", "plan step"))
             self.assertIn('{"entity_class": "person", ', seen_live_snapshots[2][2])
             self.assertIn('{"entity_class": "person", "entities": []}', live_path.read_text(encoding="utf-8"))
+
+    def test_parse_sse_stream_decodes_utf8_bytes_without_latin1_mojibake(self):
+        utf8_text = "café — naïve — résumé — München"
+        payload_chunk = json.dumps(
+            {"choices": [{"delta": {"content": utf8_text}}]},
+            ensure_ascii=False,
+        )
+        raw_sse_lines = [
+            f"data: {payload_chunk}".encode("utf-8"),
+            b"data: [DONE]",
+        ]
+
+        class RequestsLikeSSEResponse:
+            """Simulates requests.Response on text/event-stream without charset."""
+
+            def __init__(self, lines):
+                self._lines = list(lines)
+                self.headers = {"Content-Type": "text/event-stream"}
+                self.decode_unicode_calls = []
+                self.closed = False
+
+            def iter_lines(self, decode_unicode=False):
+                self.decode_unicode_calls.append(decode_unicode)
+                for raw in self._lines:
+                    # RFC 2616: requests defaults text/* without charset to ISO-8859-1.
+                    yield raw.decode("iso-8859-1") if decode_unicode else raw
+
+            def close(self):
+                self.closed = True
+
+        response = RequestsLikeSSEResponse(raw_sse_lines)
+        with tempfile.TemporaryDirectory() as tmp:
+            live_path = Path(tmp) / "live-utf8.txt"
+            parsed = _parse_sse_stream(response, live_path=live_path)
+            self.assertEqual(response.decode_unicode_calls, [False])
+            self.assertTrue(response.closed)
+            self.assertEqual(parsed["choices"][0]["message"]["content"], utf8_text)
+            self.assertEqual(live_path.read_text(encoding="utf-8").strip(), utf8_text)
+
+        class StrOnlySSEResponse:
+            def iter_lines(self):
+                yield f"data: {payload_chunk}"
+                yield "data: [DONE]"
+
+        str_parsed = _parse_sse_stream(StrOnlySSEResponse())
+        self.assertEqual(str_parsed["choices"][0]["message"]["content"], utf8_text)
 
     def test_run_ledger_call_streams_live_and_preserves_raw_reply_on_invalid_json(self):
         attempt_streams = [
