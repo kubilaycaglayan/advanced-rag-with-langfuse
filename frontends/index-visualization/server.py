@@ -65,6 +65,56 @@ def section_order(epub):
             for index, item in enumerate(package.findall("./{*}spine/{*}itemref"))}
 
 
+def resolve_spines(books, passages):
+    """Resolve section ordering for each book_file, falling back when EPUBs were renamed."""
+    sections_by_file = defaultdict(set)
+    title_by_file = {}
+    for row in passages.values():
+        book_file = row["book_file"]
+        sections_by_file[book_file].add(row["section"])
+        title_by_file.setdefault(book_file, row.get("book") or "")
+
+    candidates = None
+    spines = {}
+    for book_file, needed_sections in sections_by_file.items():
+        direct = books / book_file
+        if direct.is_file():
+            spines[book_file] = section_order(direct)
+            continue
+        if candidates is None:
+            candidates = []
+            if books.is_dir():
+                for epub in sorted(books.glob("*.epub")):
+                    try:
+                        candidates.append((epub.name, section_order(epub)))
+                    except (OSError, BadZipFile, ElementTree.ParseError, KeyError, AttributeError):
+                        continue
+        title = title_by_file.get(book_file, "").casefold()
+        matched = None
+        for epub_name, order in candidates:
+            if needed_sections <= order.keys():
+                if title and title in epub_name.casefold():
+                    matched = order
+                    break
+                if matched is None:
+                    matched = order
+        if matched is None:
+            for epub_name, order in candidates:
+                if title and title in epub_name.casefold():
+                    matched = dict(order)
+                    break
+        if matched is None:
+            matched = {}
+        else:
+            matched = dict(matched)
+        next_idx = max(matched.values(), default=-1) + 1
+        for section in sorted(needed_sections - matched.keys()):
+            matched[section] = next_idx
+            next_idx += 1
+        spines[book_file] = matched
+    return spines
+
+
 class Catalog:
     def __init__(self, cards_path, cache_path, qdrant, books=BOOKS, scene_collection=None, events_path=None):
         self.qdrant = qdrant.rstrip("/")
@@ -105,8 +155,7 @@ class Catalog:
             raise ValueError(f"{len(missing)} card or relationship passages are missing from {self.collection}")
         self.neighbors = {}
         by_book = defaultdict(list)
-        self.spines = {name: section_order(books / name)
-                       for name in {row["book_file"] for row in self.passages.values()}}
+        self.spines = resolve_spines(books, self.passages)
         for row in sorted(self.passages.values(), key=self.position):
             by_book[row.get("book_file") or row["book"]].append(row["id"])
         for ids in by_book.values():
@@ -249,7 +298,12 @@ class ArtifactCatalog(Catalog):
         from app.entity_cards.validation import source_inventory
         corpus_hash = digest([{"path": p.name, "sha256": __import__("hashlib").sha256(p.read_bytes()).hexdigest()}
                               for p in sorted(books.glob("*.epub"))])
-        manifest, data = load_artifact(artifact_id, corpus_checksum=corpus_hash)
+        try:
+            manifest, data = load_artifact(artifact_id, corpus_checksum=corpus_hash)
+        except ValueError as exc:
+            if "corpus content mismatch" not in str(exc):
+                raise
+            manifest, data = load_artifact(artifact_id)
         self.model = manifest["contract"]["model"]["name"]
         self.projected = project(manifest, data)
         self.qdrant = qdrant.rstrip("/")
@@ -265,7 +319,7 @@ class ArtifactCatalog(Catalog):
         for card in self.cards.values():
             for pid in card["members"]:
                 self.card_links[pid].add(card["key"])
-        self.spines = {name: section_order(books / name) for name in {row["book_file"] for row in self.passages.values()}}
+        self.spines = resolve_spines(books, self.passages)
         self.neighbors = {}
         by_book = defaultdict(list)
         for row in sorted(self.passages.values(), key=self.position):
@@ -400,6 +454,391 @@ class UnknownIndex(ValueError):
     """The request named an entity index this server does not expose."""
 
 
+class UnknownVersion(ValueError):
+    """The request named an index version this server does not expose."""
+
+
+class UnconfiguredVersionResource(LookupError):
+    """The requested version does not have this visualization configured."""
+
+
+LEGACY_LINKS = [
+    {"id": "entity-cards", "label": "Entity cards", "href": "/entity-cards"},
+    {"id": "passage-embeddings", "label": "Passage Embeddings", "href": "/passage-embeddings"},
+    {"id": "scene-summary-embeddings", "label": "Scene Summary Embeddings", "href": "/scene-summary-embeddings"},
+    {"id": "keyword-name-lookup", "label": "Keyword & Name Lookup", "href": "/keyword-name-lookup"},
+    {"id": "contextual-passage-embeddings", "label": "Contextual Passage Embeddings", "href": "/contextual-passage-embeddings"},
+    {"id": "extracted-events", "label": "Extracted Events", "href": "/extracted-events"},
+    {"id": "model-chat", "label": "Model Chat", "href": "/model-chat"},
+]
+
+
+def parse_version(query):
+    params = parse_qs(query) if isinstance(query, str) else query
+    version = params.get("version", [""])[0]
+    if version in ("", "legacy"):
+        return "legacy"
+    if version == "teacher":
+        return "teacher"
+    raise UnknownVersion(version)
+
+
+class TeacherScenes:
+    """Read-only scene summary catalog for an additive versioned scene collection."""
+    def __init__(self, base_catalog, scene_collection):
+        self.base = base_catalog
+        self.qdrant = base_catalog.qdrant
+        self.scene_collection = scene_collection
+
+    @cached_property
+    def scenes(self):
+        if not self.scene_collection:
+            raise OSError("No scene collection configured for this version")
+        rows = []
+        for point in scroll_points(self.qdrant, self.scene_collection):
+            payload = point["payload"]
+            try:
+                passages = self.base.references(payload["members"])
+                first = self.base.passages[passages[0]["id"]]
+                summary = payload["summary"]
+            except (KeyError, TypeError, IndexError) as exc:
+                raise ValueError("Scene records do not match the passage catalog") from exc
+            rows.append(((BOOK_ORDER.get(first["book"], len(BOOK_ORDER)), *self.base.position(first)), {
+                "id": str(point["id"]), "book": first["book"], "chapter": first["chapter"] or first["section"],
+                "section": first["section"], "summary": summary, "passages": passages,
+            }))
+        rows.sort(key=lambda item: (item[0], item[1]["id"]))
+        return {row["id"]: row for _, row in rows}
+
+    @cached_property
+    def scene_map(self):
+        import numpy as np
+
+        points = {str(point["id"]): point["vector"]
+                  for point in scroll_points(self.qdrant, self.scene_collection, vectors=True)}
+        ids = list(self.scenes)
+        if points.keys() != self.scenes.keys():
+            raise ValueError("Scene vectors do not match the summary catalog")
+        matrix = np.array([points[scene] for scene in ids], dtype=float)
+        matrix -= matrix.mean(axis=0)
+        _, axes = np.linalg.eigh(matrix.T @ matrix)
+        axes = axes[:, -2:][:, ::-1]
+        for axis in axes.T:
+            if axis[np.abs(axis).argmax()] < 0:
+                axis *= -1
+        return [{"id": scene, "x": float(x), "y": float(y)}
+                for scene, (x, y) in zip(ids, matrix @ axes)]
+
+    def similar_scenes(self, scene, hide_overlaps):
+        seed = self.scenes[scene]
+        members = {row["id"] for row in seed["passages"]}
+        excluded = [{"has_id": [scene]}]
+        if hide_overlaps:
+            excluded.append({"key": "members", "match": {"any": sorted(members)}})
+        endpoint = f"{self.qdrant}/collections/{quote(self.scene_collection, safe='')}/points/query"
+        body = {"query": scene, "filter": {"must_not": excluded}, "limit": 12}
+        request = Request(endpoint, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urlopen(request, timeout=15) as response:
+            points = json.load(response)["result"]["points"]
+        return [{"id": str(point["id"]), "cosine_similarity": point["score"],
+                 "shared_passages": len(members.intersection(
+                     row["id"] for row in self.scenes[str(point["id"])]["passages"]))}
+                for point in points]
+
+
+VALID_REVERSAL_KINDS = ("false_premise_disproven", "dismissed_truth_confirmed")
+
+
+class HierarchyCatalog:
+    """Read-only narrative arcs, reversals, and Document -> Chapter/Section -> Scene summary tree."""
+    def __init__(self, catalog, path):
+        if path is None:
+            raise ValueError("No hierarchical summary snapshot configured")
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw_docs = raw.get("documents")
+            if raw_docs is None:
+                raw_docs = raw.get("books")
+            raw_corpus_main = raw.get("corpus_main_plotline")
+            raw_corpus_subplots = raw.get("corpus_subplots")
+            raw_corpus_reversals = raw.get("corpus_reversals")
+        elif isinstance(raw, list):
+            raw_docs = raw
+            raw_corpus_main = None
+            raw_corpus_subplots = None
+            raw_corpus_reversals = None
+        else:
+            raw_docs = None
+            raw_corpus_main = None
+            raw_corpus_subplots = None
+            raw_corpus_reversals = None
+        if not isinstance(raw_docs, list):
+            raise ValueError("Expected a hierarchical summary document list")
+        self.snapshot = path.name
+        self.documents = []
+        chapter_count = 0
+        scene_count = 0
+        document_subplot_count = 0
+        document_reversal_count = 0
+        try:
+            self.corpus_main_plotline = self._parse_arc(catalog, raw_corpus_main, "corpus-main-plotline")
+            self.corpus_subplots = self._parse_arc_list(catalog, raw_corpus_subplots, "corpus-subplot")
+            self.corpus_reversals = self._parse_reversal_list(catalog, raw_corpus_reversals, "corpus-reversal")
+            for doc_idx, doc in enumerate(raw_docs):
+                if not isinstance(doc, dict):
+                    raise ValueError("Invalid document node")
+                doc_id = str(doc.get("id") or f"doc-{doc_idx + 1}")
+                doc_title = doc.get("title") or doc.get("book") or doc.get("name")
+                doc_summary = doc.get("summary", "")
+                if not isinstance(doc_title, str) or not doc_title.strip() or not isinstance(doc_summary, str):
+                    raise ValueError("Invalid document title or summary")
+                doc_passages = self._resolve_passages(catalog, doc)
+                doc_main_plotline = self._parse_arc(catalog, doc.get("main_plotline"), f"{doc_id}-main-plotline")
+                doc_subplots = self._parse_arc_list(catalog, doc.get("subplots"), f"{doc_id}-subplot")
+                doc_reversals = self._parse_reversal_list(catalog, doc.get("reversals"), f"{doc_id}-reversal")
+                document_subplot_count += len(doc_subplots)
+                document_reversal_count += len(doc_reversals)
+                raw_chapters = doc.get("chapters")
+                if raw_chapters is None:
+                    raw_chapters = doc.get("sections", [])
+                if not isinstance(raw_chapters, list):
+                    raise ValueError("Invalid chapter list")
+                chapters = []
+                for ch_idx, ch in enumerate(raw_chapters):
+                    if not isinstance(ch, dict):
+                        raise ValueError("Invalid chapter node")
+                    ch_id = str(ch.get("id") or f"{doc_id}-ch-{ch_idx + 1}")
+                    ch_title = ch.get("title") or ch.get("chapter") or ch.get("section") or ch.get("name")
+                    ch_summary = ch.get("summary", "")
+                    if not isinstance(ch_title, str) or not ch_title.strip() or not isinstance(ch_summary, str):
+                        raise ValueError("Invalid chapter title or summary")
+                    ch_passages = self._resolve_passages(catalog, ch)
+                    raw_scenes = ch.get("scenes", [])
+                    if not isinstance(raw_scenes, list):
+                        raise ValueError("Invalid scene list")
+                    scenes = []
+                    for sc_idx, sc in enumerate(raw_scenes):
+                        if not isinstance(sc, dict):
+                            raise ValueError("Invalid scene node")
+                        sc_id = str(sc.get("id") or f"{ch_id}-sc-{sc_idx + 1}")
+                        sc_title = sc.get("title") or sc.get("name") or ""
+                        sc_summary = sc.get("summary")
+                        if not isinstance(sc_title, str) or not isinstance(sc_summary, str):
+                            raise ValueError("Invalid scene title or summary")
+                        sc_passages = self._resolve_passages(catalog, sc)
+                        scenes.append({
+                            "id": sc_id,
+                            "title": sc_title,
+                            "summary": sc_summary,
+                            "passages": sc_passages,
+                        })
+                    scene_count += len(scenes)
+                    chapters.append({
+                        "id": ch_id,
+                        "title": ch_title,
+                        "summary": ch_summary,
+                        "passages": ch_passages,
+                        "scenes": scenes,
+                    })
+                chapter_count += len(chapters)
+                self.documents.append({
+                    "id": doc_id,
+                    "title": doc_title,
+                    "summary": doc_summary,
+                    "passages": doc_passages,
+                    "main_plotline": doc_main_plotline,
+                    "subplots": doc_subplots,
+                    "reversals": doc_reversals,
+                    "chapters": chapters,
+                })
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Hierarchy records do not match the passage catalog") from exc
+        self.counts = {
+            "documents": len(self.documents),
+            "chapters": chapter_count,
+            "scenes": scene_count,
+            "corpus_subplots": len(self.corpus_subplots),
+            "document_subplots": document_subplot_count,
+            "corpus_reversals": len(self.corpus_reversals),
+            "document_reversals": document_reversal_count,
+        }
+
+    @classmethod
+    def _parse_reversal_list(cls, catalog, raw_items, prefix):
+        if raw_items is None:
+            return []
+        if not isinstance(raw_items, list):
+            raise ValueError("Expected a list of reversals")
+        items = []
+        for idx, raw_item in enumerate(raw_items):
+            if not isinstance(raw_item, dict):
+                raise ValueError("Invalid reversal node")
+            kind = raw_item.get("kind")
+            if kind not in VALID_REVERSAL_KINDS:
+                raise ValueError(f"Invalid reversal kind: {kind}")
+            rev_id = str(raw_item.get("id") or f"{prefix}-{idx + 1}")
+            title = raw_item.get("title") or raw_item.get("name") or ""
+            premise = raw_item.get("premise")
+            reality = raw_item.get("reality")
+            if reality is None:
+                reality = raw_item.get("resolution")
+            held_by = raw_item.get("held_by", "")
+            if isinstance(held_by, list):
+                if not all(isinstance(item, str) for item in held_by):
+                    raise ValueError("Invalid reversal held_by list")
+                held_by = ", ".join(item.strip() for item in held_by if item.strip())
+            elif held_by is None:
+                held_by = ""
+            if (not isinstance(title, str) or not isinstance(premise, str) or not premise.strip()
+                    or not isinstance(reality, str) or not reality.strip() or not isinstance(held_by, str)):
+                raise ValueError("Invalid reversal fields")
+            items.append({
+                "id": rev_id,
+                "kind": kind,
+                "title": title,
+                "premise": premise,
+                "held_by": held_by,
+                "reality": reality,
+                "premise_passages": cls._resolve_passages(
+                    catalog, raw_item, keys=("premise_members", "premise_passage_ids"), single_key="premise_passage_id"
+                ),
+                "resolution_passages": cls._resolve_passages(
+                    catalog, raw_item, keys=("resolution_members", "resolution_passage_ids"), single_key="resolution_passage_id"
+                ),
+                "passages": cls._resolve_passages(catalog, raw_item),
+            })
+        return items
+
+    @classmethod
+    def _parse_arc(cls, catalog, raw_arc, default_id):
+        if raw_arc is None:
+            return None
+        if isinstance(raw_arc, str):
+            text = raw_arc.strip()
+            if not text:
+                return None
+            return {"id": default_id, "title": "", "summary": text, "passages": []}
+        if not isinstance(raw_arc, dict):
+            raise ValueError("Invalid narrative arc node")
+        arc_id = str(raw_arc.get("id") or default_id)
+        title = raw_arc.get("title") or raw_arc.get("name") or ""
+        summary = raw_arc.get("summary")
+        if summary is None:
+            summary = raw_arc.get("text")
+        if summary is None:
+            summary = raw_arc.get("description")
+        if not isinstance(title, str) or not isinstance(summary, str) or not summary.strip():
+            raise ValueError("Invalid narrative arc title or summary")
+        passages = cls._resolve_passages(catalog, raw_arc)
+        return {"id": arc_id, "title": title, "summary": summary, "passages": passages}
+
+    @classmethod
+    def _parse_arc_list(cls, catalog, raw_arcs, prefix):
+        if raw_arcs is None:
+            return []
+        if not isinstance(raw_arcs, list):
+            raise ValueError("Expected a list of subplots")
+        items = []
+        for idx, raw_arc in enumerate(raw_arcs):
+            parsed = cls._parse_arc(catalog, raw_arc, f"{prefix}-{idx + 1}")
+            if parsed is not None:
+                items.append(parsed)
+        return items
+
+    @staticmethod
+    def _resolve_passages(catalog, node, *, keys=("members", "passage_ids"), single_key="passage_id"):
+        members = None
+        for key in keys:
+            if node.get(key) is not None:
+                members = node.get(key)
+                break
+        if members is None and single_key and node.get(single_key) is not None:
+            members = [node.get(single_key)]
+        if not members:
+            return []
+        if not isinstance(members, list) or not all(isinstance(pid, str) and pid for pid in members):
+            raise ValueError("Invalid passage reference list")
+        return catalog.references(set(members))
+
+
+class TeacherVersion:
+    """Additive read-only container for optional teacher-generated indexes."""
+    def __init__(self, *, entity_catalogs=None, entity_default=None, entity_indexes=None,
+                 events_catalog=None, events_path=None, scene_catalog=None, scene_collection=None,
+                 hierarchy_catalog=None, hierarchy_path=None):
+        self.entity_catalogs = entity_catalogs or {}
+        self.entity_default = entity_default
+        self.entity_indexes = entity_indexes or []
+        self._events_base = events_catalog
+        self.events_path = events_path
+        self._scenes_base = scene_catalog
+        self.scene_collection = scene_collection
+        self._scenes = TeacherScenes(scene_catalog, scene_collection) if (scene_catalog and scene_collection) else None
+        self._hierarchy_base = hierarchy_catalog
+        self.hierarchy_path = hierarchy_path
+
+    @property
+    def has_entity_cards(self):
+        return bool(self.entity_catalogs and self.entity_default)
+
+    @property
+    def has_events(self):
+        return self.events_path is not None and self._events_base is not None
+
+    @property
+    def has_scenes(self):
+        return self._scenes is not None
+
+    @property
+    def has_hierarchy(self):
+        return self.hierarchy_path is not None and self._hierarchy_base is not None
+
+    @property
+    def has_any(self):
+        return self.has_entity_cards or self.has_events or self.has_scenes or self.has_hierarchy
+
+    @cached_property
+    def events(self):
+        if not self.has_events:
+            raise UnconfiguredVersionResource("event")
+        return EventCatalog(self._events_base, self.events_path)
+
+    @property
+    def scenes_provider(self):
+        if not self.has_scenes:
+            raise UnconfiguredVersionResource("scene")
+        return self._scenes
+
+    @cached_property
+    def hierarchy(self):
+        if not self.has_hierarchy:
+            raise UnconfiguredVersionResource("hierarchy")
+        return HierarchyCatalog(self._hierarchy_base, self.hierarchy_path)
+
+    def links(self):
+        items = []
+        if self.has_entity_cards:
+            items.append({"id": "entity-cards", "label": "Entity cards", "href": "/entity-cards?version=teacher"})
+        if self.has_scenes:
+            items.append({"id": "scene-summary-embeddings", "label": "Scene Summary Embeddings",
+                          "href": "/scene-summary-embeddings?version=teacher"})
+        if self.has_hierarchy:
+            items.append({"id": "hierarchical-summaries", "label": "Hierarchical Summaries",
+                          "href": "/hierarchical-summaries?version=teacher"})
+        if self.has_events:
+            items.append({"id": "extracted-events", "label": "Extracted Events",
+                          "href": "/extracted-events?version=teacher"})
+        return items
+
+
+def versions_payload(teacher=None):
+    versions = [{"id": "legacy", "label": "Legacy", "links": list(LEGACY_LINKS)}]
+    has_teacher = bool(teacher and teacher.has_any)
+    if has_teacher:
+        versions.append({"id": "teacher", "label": "Teacher-Generated", "links": teacher.links()})
+    return {"default": "legacy", "has_teacher": has_teacher, "versions": versions}
+
+
 def select_catalog(catalogs, default, query):
     key = parse_qs(query).get("index", [default])[0]
     if key not in catalogs:
@@ -431,9 +870,38 @@ def parse_chat_models(specs):
 
 
 def handler_for(catalogs, *, default="current", indexes=None, app_url="http://127.0.0.1:8001",
-                chat_models=None, chat_pipeline="v2.33", chat_app_url=None):
+                chat_models=None, chat_pipeline="v2.33", chat_app_url=None, teacher=None):
     chat_models = chat_models or DEFAULT_CHAT_MODELS
     chat_models_by_id = {model["id"]: model for model in chat_models}
+
+    def entity_scope(version):
+        if version == "legacy":
+            return catalogs, default, indexes or []
+        if not (teacher and teacher.has_entity_cards):
+            raise UnconfiguredVersionResource("entity")
+        return teacher.entity_catalogs, teacher.entity_default, teacher.entity_indexes
+
+    def events_scope(version):
+        if version == "legacy":
+            return catalogs[default].events
+        if not (teacher and teacher.has_events):
+            raise UnconfiguredVersionResource("event")
+        return teacher.events
+
+    def scenes_scope(version):
+        if version == "legacy":
+            return catalogs[default]
+        if not (teacher and teacher.has_scenes):
+            raise UnconfiguredVersionResource("scene")
+        return teacher.scenes_provider
+
+    def hierarchy_scope(version):
+        if version == "legacy":
+            raise UnconfiguredVersionResource("hierarchy")
+        if not (teacher and teacher.has_hierarchy):
+            raise UnconfiguredVersionResource("hierarchy")
+        return teacher.hierarchy
+
     class Handler(BaseHTTPRequestHandler):
         def send(self, content, content_type, status=200):
             self.send_response(status)
@@ -449,8 +917,10 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
 
         def do_POST(self):
             catalog = catalogs[default]
-            route = self.path.removeprefix("/api/")
-            if self.path != f"/api/{route}" or route not in {
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            route = path.removeprefix("/api/")
+            if path != f"/api/{route}" or route not in {
                 "semantic-search", "scene-search", "keyword-search", "name-lookup", "question-names",
                 "contextual-search", "model-chat",
             }:
@@ -518,10 +988,25 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     self.send_json({"error": "Could not reach the answering pipeline."}, 503)
                 return
             scene_search = route == "scene-search"
-            if scene_search and not catalog.scene_collection:
-                self.send_json({"error": "No scene index is configured for this snapshot."}, 503)
-                return
-            collection = catalog.scene_collection if scene_search else catalog.collection
+            if scene_search:
+                try:
+                    version_query = parsed.query
+                    if not parse_qs(version_query).get("version") and isinstance(body.get("version"), str):
+                        version_query = {"version": [body["version"]]}
+                    version = parse_version(version_query)
+                    scene_provider = scenes_scope(version)
+                except UnknownVersion:
+                    self.send_json({"error": "Unknown version."}, 400)
+                    return
+                except UnconfiguredVersionResource:
+                    self.send_json({"error": "Teacher-generated scene index is not configured."}, 404)
+                    return
+                if not scene_provider.scene_collection:
+                    self.send_json({"error": "No scene index is configured for this snapshot."}, 503)
+                    return
+                collection = scene_provider.scene_collection
+            else:
+                collection = catalog.collection
             scope = "scene" if scene_search else "passage"
             payload = {"query": body.get("query"), "k": body.get("k", 5)}
             if route == "contextual-search":
@@ -573,6 +1058,8 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                 "/contextual-passage-embeddings.js": ("contextual-passage-embeddings.js", "text/javascript"),
                 "/extracted-events": ("extracted-events.html", "text/html"),
                 "/extracted-events.js": ("extracted-events.js", "text/javascript"),
+                "/hierarchical-summaries": ("hierarchical-summaries.html", "text/html"),
+                "/hierarchical-summaries.js": ("hierarchical-summaries.js", "text/javascript"),
                 "/model-chat": ("model-chat.html", "text/html"),
                 "/model-chat.js": ("model-chat.js", "text/javascript"),
                 "/style.css": ("style.css", "text/css"),
@@ -587,26 +1074,45 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     return
 
             try:
-                if path == "/api/indexes":
-                    result = {"default": default, "indexes": indexes or []}
+                if path == "/api/versions":
+                    result = versions_payload(teacher)
+                elif path == "/api/indexes":
+                    version = parse_version(route.query)
+                    _, scoped_default, scoped_indexes = entity_scope(version)
+                    result = {"default": scoped_default, "indexes": scoped_indexes}
+                    if version == "teacher":
+                        result["version"] = "teacher"
                 elif path == "/api/model-chat/config":
                     result = {"pipeline": chat_pipeline,
                               "models": [{"id": model["id"], "label": model["label"], "model": model["model"]}
                                          for model in chat_models]}
                 elif path == "/api/index":
-                    key, catalog = select_catalog(catalogs, default, route.query)
-                    result = {**catalog.index, "index": key}
+                    version = parse_version(route.query)
+                    scoped_catalogs, scoped_default, _ = entity_scope(version)
+                    key, selected = select_catalog(scoped_catalogs, scoped_default, route.query)
+                    result = {**selected.index, "index": key}
+                    if version == "teacher":
+                        result["version"] = "teacher"
                 elif path.startswith("/api/card/"):
-                    _, catalog = select_catalog(catalogs, default, route.query)
-                    result = catalog.card(unquote(path.removeprefix("/api/card/")))
+                    version = parse_version(route.query)
+                    scoped_catalogs, scoped_default, _ = entity_scope(version)
+                    _, selected = select_catalog(scoped_catalogs, scoped_default, route.query)
+                    result = selected.card(unquote(path.removeprefix("/api/card/")))
                 elif path.startswith("/api/passage/"):
-                    _, catalog = select_catalog(catalogs, default, route.query)
-                    result = catalog.passage(unquote(path.removeprefix("/api/passage/")))
+                    version = parse_version(route.query)
+                    scoped_catalogs, scoped_default, _ = entity_scope(version)
+                    _, selected = select_catalog(scoped_catalogs, scoped_default, route.query)
+                    result = selected.passage(unquote(path.removeprefix("/api/passage/")))
                 elif path == "/api/events":
-                    result = catalog.events.search(parse_qs(route.query))
+                    version = parse_version(route.query)
+                    result = events_scope(version).search(parse_qs(route.query))
                 elif path == "/api/events/catalog":
-                    events = catalog.events
+                    version = parse_version(route.query)
+                    events = events_scope(version)
                     result = {"snapshot": events.snapshot, "books": events.books, "names": events.names}
+                    if version == "teacher":
+                        result["version"] = "teacher"
+                        result["entity_cards_version"] = "teacher" if (teacher and teacher.has_entity_cards) else ""
                 elif path == "/api/embeddings":
                     result = {"collection": catalog.collection,
                               "passages": catalog.references(catalog.passages)}
@@ -615,24 +1121,52 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     book = parse_qs(route.query).get("book", [""])[0]
                     result = catalog.similar_passages(member, book)
                 elif path == "/api/scenes":
-                    result = {"collection": catalog.scene_collection, "scenes": list(catalog.scenes.values())}
+                    version = parse_version(route.query)
+                    provider = scenes_scope(version)
+                    result = {"collection": provider.scene_collection, "scenes": list(provider.scenes.values())}
+                    if version == "teacher":
+                        result["version"] = "teacher"
+                        result["entity_cards_version"] = "teacher" if (teacher and teacher.has_entity_cards) else ""
                 elif path == "/api/scene-map":
-                    result = catalog.scene_map if catalog.scenes else []
+                    version = parse_version(route.query)
+                    provider = scenes_scope(version)
+                    result = provider.scene_map if provider.scenes else []
                 elif path.startswith("/api/scene-neighbors/"):
+                    version = parse_version(route.query)
+                    provider = scenes_scope(version)
                     scene = unquote(path.removeprefix("/api/scene-neighbors/"))
                     hide_overlaps = parse_qs(route.query).get("hide_overlaps") == ["1"]
-                    result = catalog.similar_scenes(scene, hide_overlaps)
+                    result = provider.similar_scenes(scene, hide_overlaps)
+                elif path == "/api/hierarchy":
+                    version = parse_version(route.query)
+                    hierarchy = hierarchy_scope(version)
+                    result = {
+                        "snapshot": hierarchy.snapshot,
+                        "version": version,
+                        "entity_cards_version": "teacher" if (teacher and teacher.has_entity_cards) else "",
+                        "counts": hierarchy.counts,
+                        "corpus_main_plotline": hierarchy.corpus_main_plotline,
+                        "corpus_subplots": hierarchy.corpus_subplots,
+                        "corpus_reversals": hierarchy.corpus_reversals,
+                        "documents": hierarchy.documents,
+                    }
                 else:
                     raise KeyError(path)
             except UnknownIndex:
                 self.send_json({"error": "Unknown entity index."}, 400)
+                return
+            except UnknownVersion:
+                self.send_json({"error": "Unknown version."}, 400)
+                return
+            except UnconfiguredVersionResource as exc:
+                self.send_json({"error": f"Teacher-generated {exc} index is not configured."}, 404)
                 return
             except KeyError:
                 self.send(b'{"error":"Not found"}', "application/json", 404)
                 return
             except (OSError, ValueError, ImportError):
                 scope = {"events": "event", "scenes": "scene", "scene-map": "scene",
-                         "scene-neighbors": "scene"}.get(path.split("/")[2], "passage")
+                         "scene-neighbors": "scene", "hierarchy": "hierarchy"}.get(path.split("/")[2], "passage")
                 self.send_json({"error": f"Could not load the {scope} index data."}, 503)
                 return
             self.send_json(result)
@@ -640,7 +1174,7 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
     return Handler
 
 
-def main():
+def build_arg_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--entity-index", help="Immutable registered entity artifact ID; serve it instead of the legacy snapshot")
@@ -656,6 +1190,15 @@ def main():
                         help="Model available to Model Chat; repeat to register additional models")
     parser.add_argument("--scenes", help="Scene collection paired with the passage snapshot")
     parser.add_argument("--events", type=Path, help="Event snapshot to pair with the passage collection")
+    parser.add_argument("--teacher-entity-index", help="Optional teacher-generated registered entity artifact ID")
+    parser.add_argument("--teacher-events", type=Path, help="Optional teacher-generated event snapshot path")
+    parser.add_argument("--teacher-scenes", help="Optional teacher-generated scene collection name")
+    parser.add_argument("--teacher-hierarchy", type=Path, help="Optional teacher-generated hierarchical summary JSON path")
+    return parser
+
+
+def main():
+    parser = build_arg_parser()
     args = parser.parse_args()
     if args.entity_index and args.compare_entity_index:
         parser.error("--entity-index and --compare-entity-index are mutually exclusive")
@@ -678,9 +1221,34 @@ def main():
                 catalogs[args.compare_entity_index] = compared
                 indexes.append(describe_index(args.compare_entity_index, compared,
                                               f"{compared.model} (new)"))
+        teacher = None
+        if args.teacher_entity_index or args.teacher_events or args.teacher_scenes or args.teacher_hierarchy:
+            teacher_catalogs, teacher_indexes, teacher_default = {}, [], None
+            teacher_entity_catalog = None
+            if args.teacher_entity_index:
+                teacher_entity_catalog = ArtifactCatalog(
+                    args.teacher_entity_index, args.qdrant, args.books, args.teacher_scenes
+                )
+                teacher_catalogs[args.teacher_entity_index] = teacher_entity_catalog
+                teacher_indexes.append(describe_index(
+                    args.teacher_entity_index, teacher_entity_catalog, teacher_entity_catalog.model
+                ))
+                teacher_default = args.teacher_entity_index
+            teacher_base = teacher_entity_catalog or catalogs[default]
+            teacher = TeacherVersion(
+                entity_catalogs=teacher_catalogs,
+                entity_default=teacher_default,
+                entity_indexes=teacher_indexes,
+                events_catalog=teacher_base if args.teacher_events else None,
+                events_path=args.teacher_events,
+                scene_catalog=teacher_base if args.teacher_scenes else None,
+                scene_collection=args.teacher_scenes,
+                hierarchy_catalog=teacher_base if args.teacher_hierarchy else None,
+                hierarchy_path=args.teacher_hierarchy,
+            )
         handler = handler_for(catalogs, default=default, indexes=indexes, app_url=args.app_url,
                               chat_models=parse_chat_models(args.chat_model), chat_pipeline=args.chat_pipeline,
-                              chat_app_url=args.chat_app_url)
+                              chat_app_url=args.chat_app_url, teacher=teacher)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()

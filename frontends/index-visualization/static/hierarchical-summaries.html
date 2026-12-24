@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hierarchical Summaries · Index Visualization</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/hierarchical-summaries.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Hierarchical Summaries</h1>
+    <a href="/">All indexes</a>
+  </header>
+  <main class="embedding-page hierarchy-page">
+    <form id="hierarchy-filters" class="embedding-form hierarchy-form">
+      <label class="query-field">Search summaries
+        <input id="hierarchy-query" type="search" maxlength="300" placeholder="Filter plotlines, subplots, reversals, documents, chapters, or scenes">
+      </label>
+      <div>
+        <label for="hierarchy-document">Document</label>
+        <select id="hierarchy-document"><option value="">All documents</option></select>
+      </div>
+      <div class="hierarchy-controls">
+        <button id="expand-all" type="button">Expand all</button>
+        <button id="collapse-all" type="button">Collapse all</button>
+      </div>
+    </form>
+    <p id="hierarchy-status" role="status">Loading hierarchical summaries…</p>
+    <div id="hierarchy-layout" class="hierarchy-layout" hidden>
+      <section id="hierarchy-tree" class="hierarchy-tree" aria-label="Summary hierarchy"></section>
+      <aside id="hierarchy-reader" class="hierarchy-reader" aria-label="Passage preview">
+        <h2>Passage preview</h2>
+        <p class="empty">Select a grounded passage to preview the original text.</p>
+      </aside>
+    </div>
+    <details id="hierarchy-source" hidden>
+      <summary>Data source</summary>
+      <p>Hierarchical summary snapshot <code id="hierarchy-snapshot"></code></p>
+    </details>
+  </main>
+</body>
+</html>

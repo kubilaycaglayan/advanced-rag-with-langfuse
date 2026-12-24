@@ -141,6 +141,7 @@ input, select {
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 3rem);
 }
+.version-tabs { margin: 0 0 .75rem; gap: .5rem 1.5rem; }
 .index-list { list-style: none; margin: 0; padding: 0; }
 .index-list li {
   border-bottom: 1px solid var(--line);
@@ -280,4 +281,161 @@ input, select {
 }
 @media (max-width: 31rem) {
   .events-page .embedding-form, .event-name-picker { grid-template-columns: minmax(0, 1fr); }
+}
+
+.hierarchy-form { grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem) auto; }
+.hierarchy-controls { display: flex; gap: .5rem; }
+.hierarchy-controls button { background: white; color: var(--ink); }
+.hierarchy-controls button:hover { background: var(--tint); }
+.hierarchy-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(19rem, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.hierarchy-corpus, .hierarchy-doc {
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: white;
+  padding: .9rem 1rem;
+  margin-bottom: 1rem;
+}
+.hierarchy-corpus { border-left: 4px solid var(--accent); }
+.hierarchy-corpus > summary, .hierarchy-doc > summary, .hierarchy-chapter > summary, .hierarchy-subplots-group > summary, .hierarchy-reversals-group > summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem .65rem;
+}
+.hierarchy-arc, .hierarchy-reversal {
+  margin-top: .7rem;
+  padding: .75rem .9rem;
+  border-radius: .4rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.hierarchy-arc-main {
+  background: #f4f8f6;
+  border-color: #b7cec6;
+}
+.hierarchy-reversal-false_premise_disproven {
+  background: #fdf7f2;
+  border-color: #e6c6b2;
+  border-left: 4px solid #a84422;
+}
+.hierarchy-reversal-dismissed_truth_confirmed {
+  background: #f2f7fa;
+  border-color: #b8cfe0;
+  border-left: 4px solid #2355a6;
+}
+.reversal-badge {
+  display: inline-block;
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-radius: .25rem;
+  padding: .15rem .45rem;
+  margin-bottom: .4rem;
+}
+.hierarchy-reversal-false_premise_disproven .reversal-badge {
+  background: #f6e0d4;
+  color: #8c3416;
+}
+.hierarchy-reversal-dismissed_truth_confirmed .reversal-badge {
+  background: #dce9f5;
+  color: #1b4384;
+}
+.reversal-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .25rem .75rem;
+  margin: .2rem 0 .45rem;
+  font-size: .92rem;
+  line-height: 1.5;
+}
+.reversal-fields dt { font-weight: 600; color: var(--muted); white-space: nowrap; }
+.reversal-fields dd { margin: 0; }
+.hierarchy-arc-label {
+  display: inline-block;
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--accent);
+  margin-bottom: .3rem;
+}
+.hierarchy-arc h3, .hierarchy-arc h4, .hierarchy-reversal h4 { margin: 0 0 .35rem; }
+.hierarchy-arc p { margin: 0 0 .45rem; line-height: 1.55; }
+.hierarchy-subplots-group, .hierarchy-reversals-group {
+  margin-top: .75rem;
+  padding: .5rem 0 .15rem .85rem;
+  border-left: 3px solid var(--line);
+}
+.hierarchy-arc-list { list-style: none; padding: 0; margin: .4rem 0 0; }
+.hierarchy-arc-list > li + li { margin-top: .5rem; }
+.hierarchy-level {
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: .25rem;
+  padding: .12rem .4rem;
+}
+.hierarchy-meta { margin-left: auto; font-size: .8rem; color: var(--muted); }
+.hierarchy-summary { margin: .65rem 0; line-height: 1.55; }
+.hierarchy-chapter {
+  border-left: 3px solid var(--line);
+  padding: .5rem 0 .25rem .9rem;
+  margin: .75rem 0 0 .25rem;
+}
+.hierarchy-scenes { list-style: none; padding: 0; margin: .5rem 0 0; }
+.hierarchy-scene {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  padding: .75rem .85rem;
+  margin-bottom: .6rem;
+}
+.hierarchy-scene p { margin-bottom: .45rem; line-height: 1.5; }
+.hierarchy-passages { margin-top: .4rem; font-size: .85rem; }
+.passage-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  list-style: none;
+  padding: 0;
+  margin: .3rem 0 0;
+}
+.passage-chip {
+  padding: .25rem .55rem;
+  font-size: .8rem;
+  color: var(--accent);
+  background: white;
+  border: 1px solid var(--line);
+}
+.passage-chip:hover, .passage-chip[aria-current="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.hierarchy-reader {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1rem 1.15rem;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+#hierarchy-source { margin-top: 1rem; overflow-wrap: anywhere; }
+@media (max-width: 56rem) {
+  .hierarchy-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hierarchy-layout { grid-template-columns: minmax(0, 1fr); }
+  .hierarchy-reader { position: static; max-height: none; }
+}
+@media (max-width: 34rem) {
+  .hierarchy-form { grid-template-columns: minmax(0, 1fr); }
 }

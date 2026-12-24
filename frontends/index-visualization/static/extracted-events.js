@@ -21,8 +21,42 @@ async function fetchJSON(url, signal) {
   return data;
 }
 
+function activeVersion() {
+  const queryVersion = new URLSearchParams(location.search).get("version");
+  const hashVersion = new URLSearchParams(location.hash.slice(1)).get("version");
+  const version = queryVersion || hashVersion || "";
+  return version && version !== "legacy" ? version : "";
+}
+
+function versionedPath(path) {
+  const version = activeVersion();
+  if (!version) return path;
+  return path + (path.includes("?") ? "&" : "?") + "version=" + encodeURIComponent(version);
+}
+
+function syncVersionChrome() {
+  const version = activeVersion();
+  const homeLink = document.querySelector(".masthead > a");
+  if (homeLink) homeLink.href = version ? "/?version=" + encodeURIComponent(version) : "/";
+  const heading = document.querySelector(".masthead h1");
+  if (!heading) return;
+  let badge = heading.querySelector(".version-badge");
+  if (version === "teacher") {
+    if (!badge) {
+      badge = node("span", "Teacher-Generated");
+      badge.className = "version-badge";
+      heading.append(badge);
+    }
+  } else if (badge) {
+    badge.remove();
+  }
+}
+
 function locationFor(params) {
-  const query = params.toString();
+  const next = new URLSearchParams(params);
+  const version = activeVersion();
+  if (version && !next.has("version")) next.set("version", version);
+  const query = next.toString();
   return query ? "?" + query : "/extracted-events";
 }
 
@@ -125,7 +159,10 @@ function renderEvents(events, selected) {
       const item = node("li");
       const anchor = node("a", "Paragraph " + passage.paragraph);
       const route = new URLSearchParams({ passage: passage.id, pane: "reader" });
-      anchor.href = "/entity-cards#" + route.toString();
+      const cardsBase = catalog.entity_cards_version
+        ? "/entity-cards?version=" + encodeURIComponent(catalog.entity_cards_version)
+        : "/entity-cards";
+      anchor.href = cardsBase + "#" + route.toString();
       item.append(anchor);
       sources.append(item);
     }
@@ -157,6 +194,8 @@ async function loadResults(focusResults = false) {
   const request = new AbortController();
   pending = request;
   const params = new URLSearchParams(location.search);
+  const version = activeVersion();
+  if (version && !params.has("version")) params.set("version", version);
   get("event-query").value = params.get("q") || "";
   get("event-book").value = params.get("book") || "";
   pickerOptions(params.get("name") || "");
@@ -191,8 +230,9 @@ function navigate(params) {
 }
 
 async function start() {
+  syncVersionChrome();
   try {
-    catalog = await fetchJSON("/api/events/catalog");
+    catalog = await fetchJSON(versionedPath("/api/events/catalog"));
     for (const book of catalog.books) get("event-book").add(new Option(book, book));
     get("event-snapshot").textContent = catalog.snapshot;
     get("event-source").hidden = false;
@@ -212,6 +252,8 @@ async function start() {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const params = new URLSearchParams();
+    const version = activeVersion();
+    if (version) params.set("version", version);
     for (const [key, value] of [
       ["q", get("event-query").value.trim()], ["name", namePicker.value], ["book", get("event-book").value],
     ]) {

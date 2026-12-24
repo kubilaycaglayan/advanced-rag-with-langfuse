@@ -94,3 +94,22 @@ Open [Contextual Passage Embeddings](http://127.0.0.1:8765/contextual-passage-em
 Open `/extracted-events` to browse experimental entity-graph statements in trilogy reading order, 20 per page. Filter by book, statement text, or a name or alias from the picker. The chapter overview counts events across all filtered pages and jumps to each chapter's first match. Events show the original extracted names and link to their full source passage windows.
 
 The default snapshot is `data/millennium/entity-cards/millennium_books_a7ebc5a988df037cd2ee_events_a81e895eff71.json`. The explorer resolves its passage IDs against the active passage catalog and uses the entity cards to expand names. To pair a different event snapshot with a custom passage catalog, pass `--events PATH` when starting the server directly.
+
+## Index Version Tabs
+
+Optional teacher-generated indexes can be exposed alongside legacy indexes without changing legacy defaults or routes:
+
+- `--teacher-entity-index ARTIFACT_ID` — registered `entity-claims-v2` artifact for `/entity-cards?version=teacher`
+- `--teacher-events PATH` — event snapshot JSON for `/extracted-events?version=teacher`
+- `--teacher-scenes COLLECTION` — scene summary Qdrant collection for `/scene-summary-embeddings?version=teacher`
+- `--teacher-hierarchy PATH` — hierarchical summary, narrative arcs, and epistemic reversals JSON (corpus/document main plotlines, subplots, false premises/reversals, and Document → Chapter/Section → Scene tree) for `/hierarchical-summaries?version=teacher`
+
+When none of these flags are passed, the home page omits the version tab bar and serves legacy views unchanged. When at least one is configured, `/api/versions` reports the available versions and the home page shows a top `Legacy` / `Teacher-Generated` tab switcher listing only links to available visualizations.
+
+### Hierarchical Summaries
+
+Open `/hierarchical-summaries?version=teacher` (available when `--teacher-hierarchy PATH` is configured) to browse corpus- and document-level narrative arcs, epistemic reversals, and structural summaries backed by `/api/hierarchy`:
+
+- **Overarching & per-document arcs:** `corpus_main_plotline`, `corpus_subplots`, and per-document `main_plotline` and `subplots`.
+- **False premises & epistemic reversals:** optional `corpus_reversals` and per-document `reversals` (`false_premise_disproven` and `dismissed_truth_confirmed`) with `premise`, `held_by`, `reality`, and grounded premise/resolution passage previews.
+- **Summary tree & previews:** Document → Chapter/Section → Scene hierarchy with live text/document filtering and an inline passage preview pane grounded via `members`/`passage_id`.

@@ -17,6 +17,7 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 let catalog;
 let defaultIndex = "current";
 let loadedIndex = "";
+let loadedVersion;
 let indexOptions = [];
 let resultLimit = pageSize;
 let shownCard;
@@ -33,6 +34,7 @@ function el(tag, text, className) {
 function state() {
   const params = new URLSearchParams(location.hash.slice(1));
   return {
+    version: params.get("version") || "",
     index: params.get("index") || "",
     card: params.get("card") || "",
     passage: params.get("passage") || "",
@@ -42,6 +44,35 @@ function state() {
   };
 }
 
+function activeVersion() {
+  const queryVersion = new URLSearchParams(location.search).get("version");
+  const version = queryVersion || state().version || "";
+  return version && version !== "legacy" ? version : "";
+}
+
+function versionQuery(path) {
+  const version = activeVersion();
+  if (!version) return path;
+  return path + (path.includes("?") ? "&" : "?") + "version=" + encodeURIComponent(version);
+}
+
+function syncVersionChrome() {
+  const version = activeVersion();
+  const homeLink = $(".index-navigation a");
+  if (homeLink) homeLink.href = version ? "/?version=" + encodeURIComponent(version) : "/";
+  const heading = $(".masthead h1");
+  if (!heading) return;
+  let badge = heading.querySelector(".version-badge");
+  if (version === "teacher") {
+    if (!badge) {
+      badge = el("span", "Teacher-Generated", "version-badge");
+      heading.append(badge);
+    }
+  } else if (badge) {
+    badge.remove();
+  }
+}
+
 function effectiveIndex() {
   const requested = state().index;
   if (requested && (!indexOptions.length || indexOptions.some((option) => option.id === requested))) return requested;
@@ -49,7 +80,8 @@ function effectiveIndex() {
 }
 
 function api(path) {
-  return path + (path.includes("?") ? "&" : "?") + "index=" + encodeURIComponent(effectiveIndex());
+  const withIndex = path + (path.includes("?") ? "&" : "?") + "index=" + encodeURIComponent(effectiveIndex());
+  return versionQuery(withIndex);
 }
 
 function href(next) {
@@ -73,8 +105,16 @@ function entityLink(entity, className) {
 
 async function get(path) {
   const response = await fetch(path);
-  if (!response.ok) throw new Error(response.status === 404 ? "This item could not be found." : "The explorer server returned an error.");
-  return response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    throw new Error(data?.error || (response.status === 404 ? "This item could not be found." : "The explorer server returned an error."));
+  }
+  return data;
 }
 
 function renderDirectory() {
@@ -352,7 +392,9 @@ async function renderReader(route) {
 }
 
 async function loadIndexes() {
-  const meta = await get("/api/indexes");
+  syncVersionChrome();
+  const meta = await get(versionQuery("/api/indexes"));
+  loadedVersion = activeVersion();
   defaultIndex = meta.default || "current";
   indexOptions = meta.indexes || [];
   if (indexOptions.length < 2) {
@@ -392,6 +434,17 @@ async function loadCatalog() {
 }
 
 async function ensureCatalog() {
+  syncVersionChrome();
+  if (loadedVersion !== activeVersion()) {
+    catalog = undefined;
+    loadedIndex = "";
+    try {
+      await loadIndexes();
+    } catch (error) {
+      $("#result-count").textContent = error.message;
+      return false;
+    }
+  }
   if (catalog && loadedIndex === effectiveIndex()) return true;
   try {
     await loadCatalog();

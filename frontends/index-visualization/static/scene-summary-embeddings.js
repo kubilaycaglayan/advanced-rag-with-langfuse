@@ -17,6 +17,37 @@ let searchResults = [];
 let mapRequest;
 let points;
 let displayedPoints = [];
+let entityCardsVersion = "";
+
+function activeVersion() {
+  const queryVersion = new URLSearchParams(location.search).get("version");
+  const hashVersion = new URLSearchParams(location.hash.slice(1)).get("version");
+  const version = queryVersion || hashVersion || "";
+  return version && version !== "legacy" ? version : "";
+}
+
+function versionedPath(path) {
+  const version = activeVersion();
+  if (!version) return path;
+  return path + (path.includes("?") ? "&" : "?") + "version=" + encodeURIComponent(version);
+}
+
+function syncVersionChrome() {
+  const version = activeVersion();
+  const homeLink = document.querySelector(".masthead > a");
+  if (homeLink) homeLink.href = version ? "/?version=" + encodeURIComponent(version) : "/";
+  const heading = document.querySelector(".masthead h1");
+  if (!heading) return;
+  let badge = heading.querySelector(".version-badge");
+  if (version === "teacher") {
+    if (!badge) {
+      badge = element("span", "Teacher-Generated", "version-badge");
+      heading.append(badge);
+    }
+  } else if (badge) {
+    badge.remove();
+  }
+}
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -35,6 +66,10 @@ async function request(path, options) {
 function route(nextView, id, hide = overlap.checked) {
   const params = new URLSearchParams({ view: nextView, scene: id });
   if (hide) params.set("hide", "1");
+  const hashVersion = new URLSearchParams(location.hash.slice(1)).get("version");
+  if (hashVersion && !new URLSearchParams(location.search).get("version")) {
+    params.set("version", hashVersion);
+  }
   return "#" + params;
 }
 
@@ -54,7 +89,10 @@ function summary(row) {
   for (const [index, passage] of row.passages.entries()) {
     const item = element("li");
     const link = element("a", `Passage ${index + 1} · Paragraph ${passage.paragraph}`);
-    link.href = "/entity-cards#" + new URLSearchParams({ passage: passage.id });
+    const cardsBase = entityCardsVersion
+      ? "/entity-cards?version=" + encodeURIComponent(entityCardsVersion)
+      : "/entity-cards";
+    link.href = cardsBase + "#" + new URLSearchParams({ passage: passage.id });
     item.append(link);
     list.append(item);
   }
@@ -83,7 +121,7 @@ async function renderNeighbors() {
   const controller = new AbortController();
   neighborsRequest = controller;
   try {
-    const hits = await request(`/api/scene-neighbors/${selected.id}?hide_overlaps=${Number(overlap.checked)}`,
+    const hits = await request(versionedPath(`/api/scene-neighbors/${encodeURIComponent(selected.id)}?hide_overlaps=${Number(overlap.checked)}`),
       { signal: controller.signal });
     if (controller.signal.aborted) return;
     renderHits(list, hits, "browse");
@@ -143,7 +181,7 @@ async function renderMap() {
   }
   byId("scene-map-status").textContent = "Loading the embedding map…";
   try {
-    mapRequest ||= request("/api/scene-map");
+    mapRequest ||= request(versionedPath("/api/scene-map"));
     points = await mapRequest;
     if (points.length) drawMap();
     else byId("scene-map-status").textContent = "No scene vectors are available.";
@@ -196,7 +234,7 @@ byId("scene-query-form").addEventListener("submit", async (event) => {
   searchRequest = controller;
   status.textContent = "Searching scene summaries…";
   try {
-    const { hits } = await request("/api/scene-search", { method: "POST",
+    const { hits } = await request(versionedPath("/api/scene-search"), { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, k: 10 }), signal: controller.signal });
     if (controller.signal.aborted) return;
@@ -234,8 +272,10 @@ canvas.addEventListener("click", (event) => {
   if (nearest) location.hash = route(view, nearest.id);
 });
 
+syncVersionChrome();
 try {
-  const data = await request("/api/scenes");
+  const data = await request(versionedPath("/api/scenes"));
+  entityCardsVersion = data.entity_cards_version || "";
   if (!data.scenes.length) throw new Error("No scene summaries are available.");
   scenes = new Map(data.scenes.map((row) => [row.id, row]));
   books = [...new Set(data.scenes.map((row) => row.book))];
