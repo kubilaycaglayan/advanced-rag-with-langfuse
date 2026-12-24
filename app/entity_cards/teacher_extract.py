@@ -27,16 +27,18 @@ from app.identity import canonical_json
 
 DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:11437"
 DEFAULT_TEACHER_MODEL = "qwen4:35b-a3b"
-DEFAULT_SLOT_FILENAME = "qwen4-35b-a3b-corpus-slot0.bin"
+DEFAULT_SLOT_FILENAME = "qwen4-35b-a3b-corpus-slot0-nothink.bin"
 MAX_ATTEMPTS = 3
 QUOTE_WORD_MIN = 8
 QUOTE_WORD_MAX = 25
-# qwen4exp's jinja template injects this system line BEFORE the caller system
-# message. Stage 1 freeze omitted think/chat_template_kwargs, so effort defaulted
-# to "high". enable_thinking=false rewrites that prefix to "off" and misses KV.
-FREEZE_REASONING_EFFORT = "high"
-FREEZE_THINK_DEFAULTS = (None, "", "default", "freeze", "high", "on", "true", True)
-THINK_OFF_VALUES = (False, "false", "off", "low", "none", "0")
+# qwen4exp's jinja template injects a reasoning-effort system line BEFORE the
+# caller system message. The Stage 1 no-thinking MTP freeze sets
+# chat_template_kwargs={"enable_thinking": False}, so effort is "off". Omitting
+# enable_thinking or enabling thinking rewrites that prefix and misses KV.
+FREEZE_REASONING_EFFORT = "off"
+FREEZE_THINK_DEFAULTS = (None, "", "default", "freeze", "off", "false", "0", "none", False)
+THINK_OFF_VALUES = (False, "false", "off", "none", "0")
+THINK_ON_VALUES = (True, "true", "on", "high", "low", "medium", "xhigh", "1")
 
 
 def sha256_text(text: str) -> str:
@@ -228,32 +230,31 @@ def normalize_think(think: Any) -> Any:
 
 
 def frozen_prefix_think_compatible(think: Any) -> bool:
-    """Return True when think/enable_thinking keeps the freeze reasoning-effort prefix."""
+    """Return True when think/enable_thinking keeps the no-thinking freeze prefix."""
     value = normalize_think(think)
-    if value in THINK_OFF_VALUES:
-        return False
-    return value in FREEZE_THINK_DEFAULTS or value in {"medium", "xhigh"}
+    if isinstance(value, bool):
+        return value is False
+    return value in (None, "", "default", "freeze", "off", "false", "0", "none")
 
 
 def assert_frozen_kv_payload(payload: dict[str, Any]) -> None:
-    """Reject request fields that would rewrite qwen4exp's cached system prefix."""
+    """Require request fields that match qwen4exp's frozen no-thinking system prefix."""
     if not payload.get("cache_prompt"):
         raise ValueError("frozen KV reuse requires cache_prompt=true")
+    if "think" in payload:
+        raise ValueError(
+            "frozen KV reuse must not include a top-level think key; "
+            "use chat_template_kwargs={'enable_thinking': False}"
+        )
     kwargs = payload.get("chat_template_kwargs")
-    if isinstance(kwargs, dict) and kwargs.get("enable_thinking") is False:
+    if (
+        not isinstance(kwargs, dict)
+        or kwargs != {"enable_thinking": False}
+        or kwargs.get("enable_thinking") is not False
+    ):
         raise ValueError(
-            "enable_thinking=false changes qwen4exp's injected reasoning-effort "
-            "system prefix and misses the frozen KV cache"
-        )
-    if "think" in payload and normalize_think(payload.get("think")) in THINK_OFF_VALUES:
-        raise ValueError(
-            "think=off changes qwen4exp's injected reasoning-effort system prefix "
-            "and misses the frozen KV cache"
-        )
-    if isinstance(kwargs, dict) and kwargs.get("reasoning_effort") == "off":
-        raise ValueError(
-            "reasoning_effort=off changes qwen4exp's injected system prefix "
-            "and misses the frozen KV cache"
+            "frozen KV reuse requires chat_template_kwargs={'enable_thinking': False} "
+            "to match the no-thinking reasoning-effort prefix"
         )
 
 
@@ -262,7 +263,7 @@ def llama_server_payload(
     *,
     model: str,
     temperature: float | None,
-    think: Any,
+    think: Any = "off",
     id_slot: int = 0,
     cache_prompt: bool = True,
     frozen_prefix: bool = True,
@@ -277,21 +278,17 @@ def llama_server_payload(
     }
     if temperature is not None:
         payload["temperature"] = float(temperature)
-    value = normalize_think(think)
-    if frozen_prefix:
-        if not frozen_prefix_think_compatible(think):
-            raise ValueError(
-                "frozen qwen4 KV reuse requires the Stage 1 freeze template defaults; "
-                "think/enable_thinking must stay unset or high"
-            )
-        # Match freeze_qwen4_kv.py: omit think and chat_template_kwargs so the
-        # jinja default remains "Reasoning effort is set to high."
-        if value in {"high", "on", "true", True}:
-            payload["chat_template_kwargs"] = {"enable_thinking": True}
+    if frozen_prefix_think_compatible(think):
+        # Match freeze_qwen4_kv.py THINKING = {"enable_thinking": False} and
+        # never emit a top-level "think" key.
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    elif frozen_prefix:
+        raise ValueError(
+            "frozen qwen4 KV reuse requires the no-thinking freeze template; "
+            "think must be off/false/0/default/freeze/None"
+        )
     else:
-        normalized_think: Any = False if value in THINK_OFF_VALUES or value is None else think
-        payload["think"] = normalized_think
-        payload["chat_template_kwargs"] = {"enable_thinking": bool(normalized_think)}
+        payload["chat_template_kwargs"] = {"enable_thinking": True}
     if frozen_prefix:
         assert_frozen_kv_payload(payload)
     return payload
@@ -472,7 +469,7 @@ class LlamaServerClient:
         *,
         model: str = DEFAULT_TEACHER_MODEL,
         temperature: float | None = 0,
-        think: Any = "default",
+        think: Any = "off",
         id_slot: int = 0,
         timeout: int | None = None,
         post: Callable[..., Any] | None = None,
@@ -742,7 +739,7 @@ def cli(argv=None) -> int:
     parser.add_argument("--pilot-count", type=int)
     parser.add_argument("--llama-server-url", default=os.getenv("LLAMA_SERVER_URL", DEFAULT_LLAMA_SERVER_URL))
     parser.add_argument("--model", default=DEFAULT_TEACHER_MODEL)
-    parser.add_argument("--think", default="default")
+    parser.add_argument("--think", default="off")
     parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--id-slot", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=None, help="Read timeout in seconds (0 or omitted = unlimited)")

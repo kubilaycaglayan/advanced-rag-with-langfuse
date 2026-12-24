@@ -1,8 +1,8 @@
 {
   "llama_server_url": "http://127.0.0.1:11437",
   "model": "qwen4:35b-a3b",
-  "slot_filename": "qwen4-35b-a3b-corpus-slot0.bin",
-  "think": "default",
+  "slot_filename": "qwen4-35b-a3b-corpus-slot0-nothink.bin",
+  "think": "off",
   "temperature": 0,
   "id_slot": 0,
   "cache_prompt": true,
@@ -12,5 +12,5 @@
   "quote_match_gate": 0.9,
   "max_attempts": 3,
   "ledger_dir": "docs/experiments/2026-12-24-teacher-generated/stage2/run",
-  "notes": "Aligned with Stage 1 freeze_qwen4_kv.py. Omit think/enable_thinking so qwen4exp keeps the frozen reasoning-effort prefix. Live llama-server calls require --confirm-inference after the KV freeze."
+  "notes": "Aligned with Stage 1 no-thinking MTP KV freeze (enable_thinking=false, draft-mtp). Live llama-server calls require --confirm-inference."
 }

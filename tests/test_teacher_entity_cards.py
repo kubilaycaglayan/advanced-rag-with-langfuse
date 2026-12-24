@@ -20,6 +20,7 @@ from app.entity_cards.teacher_extract import (
     DEFAULT_LLAMA_SERVER_URL,
     DEFAULT_SLOT_FILENAME,
     DEFAULT_TEACHER_MODEL,
+    FREEZE_REASONING_EFFORT,
     LlamaServerClient,
     assert_frozen_kv_payload,
     corpus_system_prefix,
@@ -151,8 +152,10 @@ class TeacherEntityCardTests(unittest.TestCase):
 
     def test_llama_server_payload_keeps_cache_slot_and_prefix(self):
         messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
+        self.assertEqual(DEFAULT_SLOT_FILENAME, "qwen4-35b-a3b-corpus-slot0-nothink.bin")
+        self.assertEqual(FREEZE_REASONING_EFFORT, "off")
         payload = llama_server_payload(
-            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="default", id_slot=0
+            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, id_slot=0
         )
         self.assertTrue(payload["cache_prompt"])
         self.assertTrue(payload["stream"])
@@ -160,26 +163,52 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(payload["messages"][0]["content"], "SYSTEM PREFIX")
         self.assertEqual(payload["temperature"], 0)
         self.assertNotIn("think", payload)
-        self.assertNotIn("chat_template_kwargs", payload)
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertIs(payload["chat_template_kwargs"]["enable_thinking"], False)
         self.assertEqual(payload["model"], DEFAULT_TEACHER_MODEL)
+        for compatible_think in ("off", False, "false", "0", "default", "freeze", None):
+            aligned = llama_server_payload(
+                messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think=compatible_think, id_slot=0
+            )
+            self.assertNotIn("think", aligned)
+            self.assertEqual(aligned["chat_template_kwargs"], {"enable_thinking": False})
+            self.assertIs(aligned["chat_template_kwargs"]["enable_thinking"], False)
+            unfrozen = llama_server_payload(
+                messages,
+                model=DEFAULT_TEACHER_MODEL,
+                temperature=0,
+                think=compatible_think,
+                id_slot=0,
+                frozen_prefix=False,
+            )
+            self.assertNotIn("think", unfrozen)
+            self.assertEqual(unfrozen["chat_template_kwargs"], {"enable_thinking": False})
         non_stream = llama_server_payload(
-            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="default", id_slot=0, stream=False
+            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="off", id_slot=0, stream=False
         )
         self.assertFalse(non_stream["stream"])
 
-    def test_frozen_prefix_rejects_thinking_off(self):
+    def test_frozen_prefix_rejects_thinking_on(self):
         messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
-        with self.assertRaises(ValueError):
-            llama_server_payload(messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="off", id_slot=0)
-        with self.assertRaises(ValueError):
-            assert_frozen_kv_payload({
-                "cache_prompt": True,
-                "chat_template_kwargs": {"enable_thinking": False},
-            })
-        compatible = llama_server_payload(
-            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="high", id_slot=0
-        )
-        self.assertEqual(compatible["chat_template_kwargs"], {"enable_thinking": True})
+        for incompatible_think in ("high", "on", "true", True, "low"):
+            with self.assertRaises(ValueError):
+                llama_server_payload(
+                    messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think=incompatible_think, id_slot=0
+                )
+        for bad_payload in (
+            {"cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}},
+            {"cache_prompt": True},
+            {"cache_prompt": True, "chat_template_kwargs": {"enable_thinking": True}},
+            {"cache_prompt": True, "chat_template_kwargs": {"enable_thinking": 0}},
+            {"cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False, "reasoning_effort": "high"}},
+            {"cache_prompt": True, "think": False, "chat_template_kwargs": {"enable_thinking": False}},
+        ):
+            with self.assertRaises(ValueError):
+                assert_frozen_kv_payload(bad_payload)
+        assert_frozen_kv_payload({
+            "cache_prompt": True,
+            "chat_template_kwargs": {"enable_thinking": False},
+        })
 
     def test_pass1_and_pass2_resume_without_another_call(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -423,16 +452,18 @@ class TeacherEntityCardTests(unittest.TestCase):
             "http://llama.example:11437",
             model=DEFAULT_TEACHER_MODEL,
             temperature=0,
-            think="default",
             post=fake_post,
         )
+        self.assertEqual(client.think, "off")
+        self.assertEqual(client.slot_filename, "qwen4-35b-a3b-corpus-slot0-nothink.bin")
         client.complete(teacher_messages("SYSTEM PREFIX", "USER TASK"))
         self.assertEqual(captured["url"], "http://llama.example:11437/v1/chat/completions")
         self.assertEqual(captured["timeout"], (10, None))
         self.assertTrue(captured["json"]["cache_prompt"])
         self.assertEqual(captured["json"]["id_slot"], 0)
         self.assertEqual(captured["json"]["messages"][0]["content"], "SYSTEM PREFIX")
-        self.assertNotIn("chat_template_kwargs", captured["json"])
+        self.assertNotIn("think", captured["json"])
+        self.assertEqual(captured["json"]["chat_template_kwargs"], {"enable_thinking": False})
         self.assertEqual(DEFAULT_LLAMA_SERVER_URL, "http://127.0.0.1:11437")
 
     def test_client_timeout_defaults_unlimited_and_respects_explicit_values(self):
@@ -474,15 +505,15 @@ class TeacherEntityCardTests(unittest.TestCase):
         )
         restored = client.restore_slot()
         self.assertEqual(captured["url"], "http://llama.example:11437/slots/0?action=restore")
-        self.assertEqual(captured["json"]["filename"], "qwen4-35b-a3b-corpus-slot0.bin")
+        self.assertEqual(captured["json"]["filename"], "qwen4-35b-a3b-corpus-slot0-nothink.bin")
         self.assertEqual(restored["filename"], DEFAULT_SLOT_FILENAME)
 
     def test_stage2_config_matches_freeze(self):
         config = json.loads(Path("docs/experiments/2026-12-24-teacher-generated/stage2/config.json").read_text())
         self.assertEqual(config["llama_server_url"], "http://127.0.0.1:11437")
         self.assertEqual(config["model"], "qwen4:35b-a3b")
-        self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
-        self.assertEqual(config["think"], "default")
+        self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0-nothink.bin")
+        self.assertEqual(config["think"], "off")
         self.assertEqual(config["id_slot"], 0)
         self.assertTrue(config["stream"])
         self.assertIsNone(config["timeout"])
@@ -607,11 +638,15 @@ class TeacherEntityCardTests(unittest.TestCase):
         run_extract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(run_extract)
 
-        seen_stream_flags = []
+        seen_client_kwargs = []
 
         class RecordingClient:
-            def __init__(self, *args, stream=True, **kwargs):
-                seen_stream_flags.append(stream)
+            def __init__(self, *args, stream=True, think=None, slot_filename=None, **kwargs):
+                seen_client_kwargs.append({
+                    "stream": stream,
+                    "think": think,
+                    "slot_filename": slot_filename,
+                })
 
         def fake_run_pass1(*, corpus_dir, ledger_path, client, system_instruction=None):
             return {"system_prompt_sha256": "abc", "corpus": {}, "classes": [], "roster": []}
@@ -636,7 +671,13 @@ class TeacherEntityCardTests(unittest.TestCase):
                     "--no-stream",
                     "--confirm-inference",
                 ])
-        self.assertEqual(seen_stream_flags, [True, False])
+        self.assertEqual(
+            seen_client_kwargs,
+            [
+                {"stream": True, "think": "off", "slot_filename": "qwen4-35b-a3b-corpus-slot0-nothink.bin"},
+                {"stream": False, "think": "off", "slot_filename": "qwen4-35b-a3b-corpus-slot0-nothink.bin"},
+            ],
+        )
 
     def test_pass1_roster_preview_artifact_builds_and_projects_for_visualizer(self):
         roster = [

@@ -11,16 +11,17 @@ This directory holds Stage 2 configs and helper scripts only. Stage 1 files in t
 
 ## Alignment with the Stage 1 KV freeze
 
-`config.json` matches `freeze_qwen4_kv.py`:
+`config.json` matches the no-thinking MTP KV freeze created by `freeze_qwen4_kv.py`:
 
 - `llama_server_url`: `http://127.0.0.1:11437`
 - `model`: `qwen4:35b-a3b`
-- `slot_filename`: `qwen4-35b-a3b-corpus-slot0.bin`
+- `slot_filename`: `qwen4-35b-a3b-corpus-slot0-nothink.bin`
 - `id_slot`: `0`
 - `stream`: `true` (override with `--no-stream`)
-- `think`: `default` (omit `think` / `chat_template_kwargs`)
+- `think`: `off` (sends `chat_template_kwargs: {"enable_thinking": false}` and omits top-level `think`)
+- Speculative decoding: MTP (`--spec-type draft-mtp`, `--spec-draft-n-max 4`, `--spec-draft-backend-sampling`)
 
-qwen4exp's chat template injects `Reasoning effort is set to {effort}.` **before** the corpus system message. The initial freeze prefill omitted `enable_thinking`, so its cached prefix used effort `high`, and sending `enable_thinking=false` against that cache would miss the frozen prefix. Once `kv-speed` finishes and the no-thinking (`enable_thinking=false`) KV freeze is saved, Stage 2 will align its config and extraction calls to that no-thinking KV freeze so Pass 1/Pass 2 stay fast and deterministic. Until then, the extractor keeps freeze defaults and can restore slot 0 with `--restore-slot`.
+qwen4exp's chat template injects `Reasoning effort is set to {effort}.` **before** the corpus system message. The Stage 1 no-thinking MTP KV freeze prefills with `chat_template_kwargs: {"enable_thinking": false}` so the cached prefix uses reasoning effort `off`. Every Stage 2 extraction call always sends `chat_template_kwargs: {"enable_thinking": false}` (and rejects thinking-enabled requests on a frozen prefix) so Pass 1/Pass 2 hit the frozen KV cache with MTP speculative decoding enabled. Slot 0 can be restored from disk with `--restore-slot`.
 
 ## Bounded Pass 1 roster caps
 

@@ -160,10 +160,11 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             digest = hashlib.sha256(messages[0]["content"].encode("utf-8")).hexdigest()
             self.assertEqual(digest, summary["system_prompt_sha256"])
             self.assertEqual(reused_summary["system_prompt_sha256"], summary["system_prompt_sha256"])
-            payload = llama_server_payload(messages, model="qwen4:35b-a3b", temperature=0, think="default")
+            payload = llama_server_payload(messages, model="qwen4:35b-a3b", temperature=0, think="off")
             self.assertTrue(payload["cache_prompt"])
             self.assertEqual(payload["id_slot"], 0)
-            self.assertNotIn("chat_template_kwargs", payload)
+            self.assertNotIn("think", payload)
+            self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
 
     def test_timeline_resume_grounding_and_event_catalog(self):
         payload = validate_timeline_payload(self.fixture["timeline"])
@@ -248,8 +249,8 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         config = json.loads(Path("docs/experiments/2026-12-24-teacher-generated/stage4/config.json").read_text())
         self.assertEqual(config["llama_server_url"], "http://127.0.0.1:11437")
         self.assertEqual(config["model"], "qwen4:35b-a3b")
-        self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
-        self.assertEqual(config["think"], "default")
+        self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0-nothink.bin")
+        self.assertEqual(config["think"], "off")
 
 
 if __name__ == "__main__":
