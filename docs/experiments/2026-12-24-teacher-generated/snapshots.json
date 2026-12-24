@@ -1,0 +1,982 @@
+{
+  "pipeline": "v2.34",
+  "pipeline_id": "derived-v2.34-9cb8b36b",
+  "pipeline_status": "released",
+  "settings": {
+    "agent_model": "qwen3:4b-instruct-2507-q4_K_M"
+  },
+  "source": {
+    "git_revision": "9fd4dd952f6775e808c1520aff1ff5b75547ff6f",
+    "dirty": false,
+    "source_fingerprint": "c657a78e1cdf7b366587dc173e36fb3848ea2d3d5b85c477f5b0148b637a33d7",
+    "included_paths": [
+      "app",
+      "compose.yaml",
+      "pipelines.md",
+      "pipelines.sha256",
+      "app/requirements.txt",
+      "Dockerfile",
+      "compose.yaml",
+      ".dockerignore"
+    ],
+    "excluded_patterns": [
+      ".env and other dot-env files",
+      ".venv directories",
+      "data directories",
+      "outputs directories",
+      "__pycache__ directories and bytecode files"
+    ],
+    "files": [
+      {
+        "path": ".dockerignore",
+        "sha256": "a36e5257462ac0985218e36c741a5dac0b6e3deaa7fc664abf9072149c10b43d"
+      },
+      {
+        "path": "Dockerfile",
+        "sha256": "bcd079d63af0a2586adda900f0cf1c28405ca6fb8364d330ed02c5830bb7ecaa"
+      },
+      {
+        "path": "app/__init__.py",
+        "sha256": "9512debdb93eeca0aca20374d34ccebc945c7784d409263a9be4e96c9d85ce84"
+      },
+      {
+        "path": "app/agent/__init__.py",
+        "sha256": "8f5d6c2e3eb5e404498d2936cc3e451bfb327f989c59a08017dc08bfbe0631be"
+      },
+      {
+        "path": "app/agent/execution.py",
+        "sha256": "7182e8682d5acf79b60111868fd1be8775df9400c08a15ea01d1d10cc9b28cf0"
+      },
+      {
+        "path": "app/agent/graph.py",
+        "sha256": "f2191319344240a8b4b88990a9e2e67c6111ba45418d7b48d8b45c0b9f1874ce"
+      },
+      {
+        "path": "app/agent/graph_reference.py",
+        "sha256": "a279a04bed504cbb28ae2e378c67852281fb634ec8d91596f8054c918e3bdebe"
+      },
+      {
+        "path": "app/agent/instructions.py",
+        "sha256": "0b239d5f9ab5f66e991156887224688fc891930e19306965efa3fbbb54595f26"
+      },
+      {
+        "path": "app/agent/latency.py",
+        "sha256": "ac2a7ebaffe978673746459990a5739dcc6514479895b3ff73d6dccc3960ac3f"
+      },
+      {
+        "path": "app/agent/prechecks.py",
+        "sha256": "cc46a829a4ac34fc337da75dca0b5b85a009a8bc9a8bb204cd4ed53d005b9755"
+      },
+      {
+        "path": "app/agent/prompts.py",
+        "sha256": "d528eeed4d944113b290d943968a369dbbd11ce4af7533073090312003153250"
+      },
+      {
+        "path": "app/agent/protocol.py",
+        "sha256": "102b90cbab704bb14fef1ee2cf7b74328363d4daea679a2ae2f019495b9f62b6"
+      },
+      {
+        "path": "app/agent/schemas.py",
+        "sha256": "d9969b2ffb48c46502b6fc9b6f8deaea7a5d30bfb20068b1e2836e2be6e40892"
+      },
+      {
+        "path": "app/agent/state.py",
+        "sha256": "925db79d1ce634af184db6a60f929ee940f2669ff2fd8f5ed28b1447c281bd10"
+      },
+      {
+        "path": "app/agent/straightforward.py",
+        "sha256": "3343ea8d0bbe7c0e57f5fa5b2bee78ff329a77036a9d149df313a6b6d179418d"
+      },
+      {
+        "path": "app/agent/submission.py",
+        "sha256": "d1e119179e99f7def206c07b9d38624d58db50e093088c782c30ed4c64fc54a3"
+      },
+      {
+        "path": "app/agent/tools/__init__.py",
+        "sha256": "697f23de7926c4d3bcaee96ad7acba38d2f6717ba303506c36116b23d4b23657"
+      },
+      {
+        "path": "app/agent/tools/accounts.py",
+        "sha256": "f2a5d79dcba47cf86c37cff01ac8d49124d0b8ede62168e4829080f31678104c"
+      },
+      {
+        "path": "app/agent/tools/coverage.py",
+        "sha256": "413815c7183c4f2da0736424e59212f8638c609c055dfe7320974b69356d16fa"
+      },
+      {
+        "path": "app/agent/tools/dispatch.py",
+        "sha256": "73e47789608b905063e57eb20acc2be480b4fa1475b4d4f16f0d9a885a32401a"
+      },
+      {
+        "path": "app/agent/tools/entities.py",
+        "sha256": "15767ba18aa337b43d4bee3f8f0f8ddc5c6d48d09ff8b1ac52faa53655c65d3b"
+      },
+      {
+        "path": "app/agent/tools/reading.py",
+        "sha256": "f737d43316a88e1c77c331bb2bea0d9b12a7198bb802bc8aff278f5059a22509"
+      },
+      {
+        "path": "app/agent/tools/scenes.py",
+        "sha256": "1e42b7804e4d2d6fa10180bcb303b7584fcdd04f64aea8c43187ad805213d395"
+      },
+      {
+        "path": "app/agent/tools/search.py",
+        "sha256": "6a59b6d4c3194a11fa47e6b3da26012975140fb4c7dbbf2d5d1cb420bb0c6dcc"
+      },
+      {
+        "path": "app/agent/tools/submission.py",
+        "sha256": "493552576139e8d90dbeeb802f3b5614a4087b55ad385fcaf78f41b7eefdc999"
+      },
+      {
+        "path": "app/answer_facts.py",
+        "sha256": "be3b1ad817f1e015a6fe1e6eadec5b7e8373a8f6e16bb884d41ec82a14acfae4"
+      },
+      {
+        "path": "app/answering/__init__.py",
+        "sha256": "85e545540f0254dbcce6586a90793c105ab992917e5f6f5e33362212793eecce"
+      },
+      {
+        "path": "app/answering/cache_identity.py",
+        "sha256": "6003ec7211c9397f146202191de24bd4d601c8246d8e809b2fa61796750b1ef8"
+      },
+      {
+        "path": "app/answering/execution.py",
+        "sha256": "9dda3120770bf3a01b71be9f35ba2420c7e6ff043fd847813bbe72ae3086fb4a"
+      },
+      {
+        "path": "app/answering/interactive.py",
+        "sha256": "58a293c5f9b6ccd4bc37861e5d78dcc58ab135622a32f1ecf49629d91732ad15"
+      },
+      {
+        "path": "app/api/__init__.py",
+        "sha256": "a5f32b9232dc4c2943b702bd002b46ef78b7b0a4f025a4e11d049bce8b4853fa"
+      },
+      {
+        "path": "app/api/access.py",
+        "sha256": "a96a256c33affc4007746193ad4ffac2cf7cdbea3e0d0738433acb039bc81128"
+      },
+      {
+        "path": "app/api/application.py",
+        "sha256": "ae7efa3e6c2157067264f77af3c430fa77cb708398afb491fdaae59bf52b8830"
+      },
+      {
+        "path": "app/api/experiments.py",
+        "sha256": "45ec9020baaf8ad30a8608476dc1bf2508261ef97fb873813d9cc47b0bb2c5f8"
+      },
+      {
+        "path": "app/api/feedback.py",
+        "sha256": "cdd1b25eb5501380d9940e9f022600f9a5021643dd17569f86e43182dea8a54c"
+      },
+      {
+        "path": "app/api/health.py",
+        "sha256": "60b85caf325dbc76ede74e069ff85a21c4ac7239ddd811a810b2fcf2c18b7939"
+      },
+      {
+        "path": "app/api/indexing.py",
+        "sha256": "2fee18c6cdc7c46f7416127fbc07496b0e9b7233d80f26977bfe542b83f478a6"
+      },
+      {
+        "path": "app/api/proxy.py",
+        "sha256": "764324a0d4b5eaf527c3937e3be47de61bee874b0746561053b97fc69b6ac108"
+      },
+      {
+        "path": "app/api/questions.py",
+        "sha256": "f291f607e5a41ee1dc1561abc5a1ca142b90d0f00290dafe0216ef5b9010eeaa"
+      },
+      {
+        "path": "app/api/retrieval.py",
+        "sha256": "0978e4b3989b281aa9bbb3cba956dee47a796a8c7d7088e8d311cdc8609543e6"
+      },
+      {
+        "path": "app/api/schemas.py",
+        "sha256": "266085e734cb2c12295ae43e001736f02065bb368ca5d9c6f312c9c30ff1ea33"
+      },
+      {
+        "path": "app/cache/__init__.py",
+        "sha256": "644f13add65ca352f03b09bf34a318ec96537542d7ff9fba452a3f0580ec3eac"
+      },
+      {
+        "path": "app/cache/answers.py",
+        "sha256": "3367fd4d9861c790d5c461316ebd5baa0e692bd12f371de5b8c446bdd9fe30eb"
+      },
+      {
+        "path": "app/cache/intermediate.py",
+        "sha256": "921b8f6a8fd89f1604ccc76ac42856a3fbdf968e6e63ed01da8445a6786aae32"
+      },
+      {
+        "path": "app/codex_judge_server.py",
+        "sha256": "ed6f0a7a12d6c60e6e89a9993ff213f7913e5a8e18463472f565316ff73e2c95"
+      },
+      {
+        "path": "app/context/__init__.py",
+        "sha256": "a13946543dab3e6b49b17abe9cb34d21497de7c07cf34b3fe3853deeed6b75a6"
+      },
+      {
+        "path": "app/context/agent_final_handoff.py",
+        "sha256": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6"
+      },
+      {
+        "path": "app/context/citations.py",
+        "sha256": "f5ed7b03d378347dfcf5abcdd5dff3d476c6b0b1a7d172a08fed4eec412f25f6"
+      },
+      {
+        "path": "app/context/conversation.py",
+        "sha256": "9bac92fb247adc4d64acd90f947945cb1749c60efe2454ede5322a3b5b4f4ea4"
+      },
+      {
+        "path": "app/context/evidence.py",
+        "sha256": "c0af4ba3fc2f13b4ca09303ab49cb1cbd3226b498a0b5d9ec0bf5880d561c4ca"
+      },
+      {
+        "path": "app/corpus_config.py",
+        "sha256": "b3c3ac183b659058aab3f2906f4df24420d90799879be624eb19c0ecda036c09"
+      },
+      {
+        "path": "app/corpus_profiles/__init__.py",
+        "sha256": "c0df9e55575416992f7bae2557e700403727367c1dd8d11a64cce1bb74ff30c5"
+      },
+      {
+        "path": "app/corpus_profiles/millennium/__init__.py",
+        "sha256": "36213d09a22db4c9b0e99318ef375b98d19f90282bee46974da2effc84f21558"
+      },
+      {
+        "path": "app/corpus_profiles/millennium/agent-system.txt",
+        "sha256": "3932b2d13116107019fa3267fb8b98e71c3e9519ebca42d19ed6c7fcdf9f26b0"
+      },
+      {
+        "path": "app/corpus_profiles/millennium/profile.py",
+        "sha256": "6b001abc6b5aee3e30214321462d1fb5a0152fcf987931dd7b2179b484d00b89"
+      },
+      {
+        "path": "app/corpus_profiles/thealienist/__init__.py",
+        "sha256": "30e8a7f4a1975c2d97e3721779263f461fc1ba47e51368d46e50465179ed55ae"
+      },
+      {
+        "path": "app/corpus_profiles/thealienist/agent-system.txt",
+        "sha256": "33fe6f111e4e3061d0d95b1eed512cd30b1db0c513e85df9f86f1f713f808d5e"
+      },
+      {
+        "path": "app/corpus_profiles/thealienist/profile.py",
+        "sha256": "797dfecd39ac45a439c5e845e3401af78e14c1affbe2c61bd97249ec1212f243"
+      },
+      {
+        "path": "app/entity_cards/__init__.py",
+        "sha256": "812a56f709aa1a8f1ec5377c0fee9c4dffab35aaf160897b8e2e1230b8c6f4bb"
+      },
+      {
+        "path": "app/entity_cards/__main__.py",
+        "sha256": "0b688003be8cf8814f2288dbe2015e5307192f32f1cdd7303b963f69d154db45"
+      },
+      {
+        "path": "app/entity_cards/artifacts.py",
+        "sha256": "30599d61751e09e7203dcbb2185692616ce44a8eb23e61a7648fcd08494dfe31"
+      },
+      {
+        "path": "app/entity_cards/build.py",
+        "sha256": "5fef964132f7a879d365cff200e41fa2a6afd8fb0a5159c4df23df2d6b3c9bcf"
+      },
+      {
+        "path": "app/entity_cards/cli.py",
+        "sha256": "57e63c7d436736f7c3819a32c15e68175c65d4785cfb84b346f0af8dc0a95c7a"
+      },
+      {
+        "path": "app/entity_cards/contract.py",
+        "sha256": "53e7d489246a18e6a32d63f291e1da418a220f703e6831cdb4e122145dc4cae8"
+      },
+      {
+        "path": "app/entity_cards/extraction-system.txt",
+        "sha256": "7cb62fa68dd0bd3deb7308dfdaf0b7df3ee69f4d3ee9fb6b4462546e540e0a70"
+      },
+      {
+        "path": "app/entity_cards/identity.py",
+        "sha256": "9ac9e1b326876d144964ddab4ac5a908cc11e9709e44384b2fac5588519cbdcf"
+      },
+      {
+        "path": "app/entity_cards/inventory.py",
+        "sha256": "2a9d41eebc948cf7d64a4d37250d0946b5193e4145132194372ef20b84f5350c"
+      },
+      {
+        "path": "app/entity_cards/merge.py",
+        "sha256": "cccf501bccb1eab02dfe046834ff20601f8c4ca03eaf45eea1abe49b06d73cdf"
+      },
+      {
+        "path": "app/entity_cards/provider.py",
+        "sha256": "49a913be3f7e5b939287665a2116c09ca300c986e3e74b1c1fd9fc42fa88cc23"
+      },
+      {
+        "path": "app/entity_cards/readers.py",
+        "sha256": "aa3d1378efb0493cdbc1f0f6039b1afefca235ec15e22c26d67df49e93e630f8"
+      },
+      {
+        "path": "app/entity_cards/schema.json",
+        "sha256": "e14888e1e125ff1bcae82988f4e1e84035b82e6ee267e953190a557e483f18fd"
+      },
+      {
+        "path": "app/entity_cards/validation.py",
+        "sha256": "289128ad610f7094d361343e6c80be68d289ae75d85506113c2c8cfc60e03d9b"
+      },
+      {
+        "path": "app/evaluation/__init__.py",
+        "sha256": "1aff62347bf7e6ec329588329cc005e1be0bc0e8cf3295ac584e14ac4c342eaf"
+      },
+      {
+        "path": "app/evaluation/judges.py",
+        "sha256": "8dcaf00a3d9ccd5e110645e15f5dd99684a55dac7e1878978b9665b1c0457a0b"
+      },
+      {
+        "path": "app/evaluation/metrics.py",
+        "sha256": "46dd7d9760df432a306dcb3d52f31d13575310c2d6b2455d8f3df90f1cfc3b0f"
+      },
+      {
+        "path": "app/evaluation/review.py",
+        "sha256": "4eee71a0490ce480669b88b52ecccc3d5f75fc632a5e47d9736cbeb98b856825"
+      },
+      {
+        "path": "app/evaluation/specs.py",
+        "sha256": "fee7d69125cc0e2b9a757f9111728a5896382e8587abbc09dd8e872a930bc301"
+      },
+      {
+        "path": "app/experiments/__init__.py",
+        "sha256": "d0479acac957b3f696d519f377a48899470616e2147f0f5b7e10e762f9f9ac87"
+      },
+      {
+        "path": "app/experiments/__main__.py",
+        "sha256": "0d53064842315007b8cb1040eb3596e6a00d7724e5c11d388351fb85f4b7bbd1"
+      },
+      {
+        "path": "app/experiments/cli.py",
+        "sha256": "76fc5dca30bafa535424613a74b0187c3979f88df45956d4788b03c2548a5c9b"
+      },
+      {
+        "path": "app/experiments/datasets.py",
+        "sha256": "ae12b306e4cf993618e0bded73f20dacffb2a6c87d1c5df5da721d5105389243"
+      },
+      {
+        "path": "app/experiments/direct_baseline.py",
+        "sha256": "284007b2a261f2c5ab564268f45c7f907a326c32d4dd1857302ccf0db3421e3c"
+      },
+      {
+        "path": "app/experiments/execution.py",
+        "sha256": "ea4b7e167496b62d2867b64fb714075db79b07c80978d2188f7de5eb11f9f0fb"
+      },
+      {
+        "path": "app/experiments/full_corpus_baseline.py",
+        "sha256": "0d192385d66edb25d6a4753b6897a2c4e2b8af92a3975b04ca84b6473b1b436b"
+      },
+      {
+        "path": "app/experiments/index_report.py",
+        "sha256": "37976af3e74d16f0be178d796d358d44cbff1fff75a06257d9e6d4e063fa93bb"
+      },
+      {
+        "path": "app/experiments/metadata.py",
+        "sha256": "61d57a8db38c669d92ae47319c0481479110d024832069ec3cdd94421c774aa9"
+      },
+      {
+        "path": "app/experiments/queue.py",
+        "sha256": "2873676ecb33c18db80aa666e252e0ced335360d3e8586b6d957bb0c96167186"
+      },
+      {
+        "path": "app/experiments/store.py",
+        "sha256": "d394fdb9c491be8f8e0961af08d3a7aa96fd6bb160e3d0c4a88e733009bead58"
+      },
+      {
+        "path": "app/experiments/telemetry.py",
+        "sha256": "ac34a8cfa34f7161aaaeced91435e232cca8f2366855ac014f390910afc45004"
+      },
+      {
+        "path": "app/frontend_rate_limit.py",
+        "sha256": "cbbbb25d2cf64263d188311feae1db7756b40f18ba5a087bb03534ec9e5976f9"
+      },
+      {
+        "path": "app/identity.py",
+        "sha256": "7c3dc4c418af494d33a2e8e4fb9b95c6be7430eedb7274dbfa080794c072dc17"
+      },
+      {
+        "path": "app/index_observability.py",
+        "sha256": "fe632f2c2b7f4cac1e6ec5a8060d87ec88a3757ad78165166876cdb5f219f798"
+      },
+      {
+        "path": "app/indexing/__init__.py",
+        "sha256": "c2f2570b4b9740e7061c08e1f75a77f319f1714f772875ad96b81562d666d4aa"
+      },
+      {
+        "path": "app/indexing/entities.py",
+        "sha256": "1726ccf4bc4a8a08290a0079f5d705c39b031611ad6333c415667e2661026cbe"
+      },
+      {
+        "path": "app/indexing/manifests.py",
+        "sha256": "55ef8c3124c67b866595efb43271ac2a98a384640960d2389945c79fd3722c58"
+      },
+      {
+        "path": "app/indexing/passages.py",
+        "sha256": "bccfc1976b2d6d32a3939c7456460e5b51e4c5d926d03a3dec080bbbf4d91f3b"
+      },
+      {
+        "path": "app/indexing/scenes.py",
+        "sha256": "643a78da224e3552f25be2db76f044f69cceb2853673aea0e6b4b4e88265c756"
+      },
+      {
+        "path": "app/main.py",
+        "sha256": "34d5f31af8080fedf5ede2d92d7ac697fe4b078dc2a0983d642d74ab285234e6"
+      },
+      {
+        "path": "app/models/__init__.py",
+        "sha256": "f20d7be9367d025b503802e50704a2b9659a9f2731ba63f196b3dfee88f29774"
+      },
+      {
+        "path": "app/models/agent.py",
+        "sha256": "6b4259472a7303c5725f841a3f97064b4cbc740075119aaa1f50ecbc9c86bad6"
+      },
+      {
+        "path": "app/models/agent_context.py",
+        "sha256": "26ded656e8430a11dbcd3fd5776fcc11a32d3b7a159b55d9ece5975026adeceb"
+      },
+      {
+        "path": "app/models/local.py",
+        "sha256": "6d0b375b5028cc0173154d4b46e1c1d6ac96e79ba168ea8ea8cb44af317d9bfc"
+      },
+      {
+        "path": "app/models/onnx_retrieval.py",
+        "sha256": "a3c062e6080875b1be3793f8d39a9865b53eb22d27cb92b7f50ad91b9c8bd470"
+      },
+      {
+        "path": "app/models/retrieval.py",
+        "sha256": "e1f904b6cc04617c904f70b7559ad610e17965e830e910e94c241292fa4b254b"
+      },
+      {
+        "path": "app/observability.py",
+        "sha256": "ea4f9a112bc35ace5daad6de63cf9d58e286739a288fca3b83a12e3f7469709a"
+      },
+      {
+        "path": "app/pipelines/__init__.py",
+        "sha256": "d3e3ed3a5ea0acec39b52b148ed557ed875765cab159d816f97f1a6501c51b12"
+      },
+      {
+        "path": "app/pipelines/catalog.py",
+        "sha256": "8f94c29492ae449b50097f05d758ca8c2ff21e4dadaa8d17626f5f242b10d80d"
+      },
+      {
+        "path": "app/pipelines/config.py",
+        "sha256": "f0441da758169657df27f892771db29c4a7ea0926b9ef87bdc07bc4dd500cae0"
+      },
+      {
+        "path": "app/pipelines/execution_identity.py",
+        "sha256": "d9a640f3183721b630ccdc1aa51d304d10b78553de343cd8847f2b72110a5cac"
+      },
+      {
+        "path": "app/pipelines/resolver.py",
+        "sha256": "284301d1b17421ca171e5509ec489cc9c3f5c0909dae230b313dc37a2605b380"
+      },
+      {
+        "path": "app/prompt_assets.py",
+        "sha256": "33db1b635c813664a35d9437872bc4d9903daef622c3d89fc94c9787e097615c"
+      },
+      {
+        "path": "app/prompt_templates.py",
+        "sha256": "991ddcfdfa0cbe57d362049d819b5fff2e202ebacad40c3468a932d33caa76e6"
+      },
+      {
+        "path": "app/quality_evaluators/Modelfile.judge",
+        "sha256": "f636bfa28176d3114f77085401b94ec2ce44a5eb016dade751dbc608a26a561a"
+      },
+      {
+        "path": "app/quality_evaluators/README.md",
+        "sha256": "8c55cc955c232e6ccddae634e5f3c0a6c871bdf7e9f40537b6a5e1251887278d"
+      },
+      {
+        "path": "app/quality_evaluators/__init__.py",
+        "sha256": "6105ddb96309cd9bafce6d568ca3013cf5d96b71ec4745218ee340c5eeaef4f3"
+      },
+      {
+        "path": "app/quality_evaluators/__main__.py",
+        "sha256": "0f1d5fdfe21a9b5dcb37f31d1772a5890a72e3e7075cf3e6b5ea8821e8fcb95b"
+      },
+      {
+        "path": "app/quality_evaluators/client.py",
+        "sha256": "03e4b576aa68523502c3d913299c01c678e0b5ff7809e5e0407fccc2aff6d545"
+      },
+      {
+        "path": "app/quality_evaluators/config.py",
+        "sha256": "32967c4c35966f40d800d1e1e1f24d190427a296b785865acc638b70ef8bfc41"
+      },
+      {
+        "path": "app/quality_evaluators/retrieval.js",
+        "sha256": "9603f121c944899326dcab828565898a91d0a2af605a1a6cb8e4ecb1e14714e3"
+      },
+      {
+        "path": "app/quality_evaluators/rules.py",
+        "sha256": "9cca2db77d5790ba5eeee4399731ca44fbfaf60dca52f69bb01cd57932487d2d"
+      },
+      {
+        "path": "app/quality_evaluators/submit.py",
+        "sha256": "9b5525ae7519c7b90f3438a4cd179494840b74b9f570db0de401257903cc1ddd"
+      },
+      {
+        "path": "app/quality_evaluators/test_single.py",
+        "sha256": "43f7c48a37b849d2074fe9fd9b3cc0ac99602a38fbd5828168ea963b9faa0cbe"
+      },
+      {
+        "path": "app/requirements.txt",
+        "sha256": "0f4133a4fa1b560cd77db4a763563b3fae2d8129ffd339ad4c295b0a929719d1"
+      },
+      {
+        "path": "app/rescore_existing_experiment.py",
+        "sha256": "a0526992b0f65a8ecefdd16168e2e649e6d9f78f05f512ab04ad1ec60960e407"
+      },
+      {
+        "path": "app/rescore_separate_experiment.py",
+        "sha256": "9ab69c1a225316bbad0696ac35c0ce1afa3edef49c4da746e41c236142dab79c"
+      },
+      {
+        "path": "app/retrieval/__init__.py",
+        "sha256": "fe5c69ff674eb4c974b8da671b37168f15e1efafd96baf1422226c9d79748f29"
+      },
+      {
+        "path": "app/retrieval/entities.py",
+        "sha256": "69b5a78e0ff1b680ca8df308b8df260832347244519837694e107750c775e0c3"
+      },
+      {
+        "path": "app/retrieval/moments.py",
+        "sha256": "b6a2f9d98003c3d9f9f306e9484f2066a88b5730554304010aeed9194804cc29"
+      },
+      {
+        "path": "app/retrieval/passages.py",
+        "sha256": "99668a0df77f570da049c690372f8177e6b0f964d5809f3ebf4ff11321f4e39a"
+      },
+      {
+        "path": "app/retrieval/queries.py",
+        "sha256": "afeb3fcd7165935649fe99b71bde67596f55134132ff38b5335615b3f5c80652"
+      },
+      {
+        "path": "app/retrieval/scenes.py",
+        "sha256": "c1d25df1411634e8f32e2ffb0a7e2c1ee4049cacd7cc94759523ab3f012d87cc"
+      },
+      {
+        "path": "app/retrieval/search.py",
+        "sha256": "d61ebff2a1c4385a5755d1692387ae908bc8d94ea549f1eaa5071612b581c3d6"
+      },
+      {
+        "path": "app/retrieval/types.py",
+        "sha256": "9ff6189a5aa880069c861450892c1be5c8df5fcc6d872720210598d82a6da958"
+      },
+      {
+        "path": "app/seed_dataset.py",
+        "sha256": "3b3eb423b6cc769473bb3ed78ead0fa5fdcb2a1261e3b6d6c59df2c952785cf3"
+      },
+      {
+        "path": "app/settings_definitions.py",
+        "sha256": "e82013b6c362ff37b4ac02cc09a6716ecf1b1dc04b4abc8e586c18f19f5f19d6"
+      },
+      {
+        "path": "app/settings_reference.py",
+        "sha256": "af45e528a46f44ee2740924755aca8fb5a0cfa4ac16c7181d5dcbcae336a488c"
+      },
+      {
+        "path": "app/storage.py",
+        "sha256": "41d0e835db20d8f9f3bfb2d615304c9faa2ea272c1e5d2fb7872f97249d7c215"
+      },
+      {
+        "path": "compose.yaml",
+        "sha256": "040fe3504f80e11bf32fa6dbcbc221c47a2ae1f419efc4acf476a61f65e0bfe0"
+      },
+      {
+        "path": "pipelines.md",
+        "sha256": "e997e297326194a799e746748069ba839f2e36619ce1151afad22cae4058b99d"
+      },
+      {
+        "path": "pipelines.sha256",
+        "sha256": "a26f48a93e61572985981bcaece96da283d33f83628c8141e1d51d28c8c81d46"
+      }
+    ]
+  },
+  "datasets": [
+    {
+      "dataset_name": "QA.csv",
+      "dataset_id": "cmv7zo6nw0007pa7t55mno068",
+      "dataset_version": "2026-12-09T20:35:17.048000+00:00",
+      "items": [
+        {
+          "id": "fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952",
+          "question": "What Salander used when she was digging herself up?"
+        },
+        {
+          "id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
+          "question": "What is the importance of the ciggarrete case?"
+        },
+        {
+          "id": "5491526c-fa73-57bc-98c7-9bfc36fbf9a7",
+          "question": "Does Mikael have savior complex?"
+        },
+        {
+          "id": "f5ac54db-aea2-522f-a5b6-2c2823abae2b",
+          "question": "Harriet flees to what country?"
+        },
+        {
+          "id": "a65a73f6-d521-5670-acee-7269c2799314",
+          "question": "According to Cecilia, what event changed Harriet greatly?"
+        },
+        {
+          "id": "360a9ab2-e684-597d-97b7-fb7d239f02d9",
+          "question": "Berger holds what position at Millennium?"
+        },
+        {
+          "id": "785e319a-89a1-5950-96cf-f99a23162a87",
+          "question": "Did Salander and Mikael have affair?"
+        },
+        {
+          "id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
+          "question": "Who tried to shoot Mikael?"
+        },
+        {
+          "id": "c51aa2b1-bc66-5f9b-a323-23138d35675f",
+          "question": "Who gave the cigarette case to Salander?"
+        },
+        {
+          "id": "276fb010-6f69-5aef-9593-de095b841537",
+          "question": "What is armageddon?"
+        },
+        {
+          "id": "9cec0dd1-4ede-5f14-8162-8de3c76938a8",
+          "question": "when was she wearing the armageddon shirt?"
+        },
+        {
+          "id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+          "question": "what happened to martin vanger? who killed him?"
+        },
+        {
+          "id": "a6ee3143-428c-5d8e-8d8e-d131dc92ac54",
+          "question": "Who killed Harriet?"
+        },
+        {
+          "id": "c8154831-38ea-5acb-80fb-726086886e91",
+          "question": "For what crime is Blomkvist tried and convicted?"
+        },
+        {
+          "id": "60f9103e-ea08-57f5-983a-3b6ae7069feb",
+          "question": "How does Gottfried Vanger die?"
+        },
+        {
+          "id": "1f2db2c5-b52c-5442-907a-c2d64e3372e2",
+          "question": "Why does Salander first go to Bjurman for money?"
+        },
+        {
+          "id": "b6e2949b-a8e6-579a-a278-eef587eb89c8",
+          "question": "Henrik hires Blomkvist for what purpose?"
+        },
+        {
+          "id": "b24bb936-5f63-5762-9c38-b3a0e0dc1862",
+          "question": "Blomkvist is sentenced to how many months in prison?"
+        },
+        {
+          "id": "72d2d675-3064-51e5-afb2-47bb226b49f2",
+          "question": "What does Salander ultimately demand from Bjurman?"
+        },
+        {
+          "id": "d25ea938-52e0-5462-9bf8-c0150771c11a",
+          "question": "How does Henrik Vanger describe his own family?"
+        },
+        {
+          "id": "3206cb57-2291-5a0f-9a6e-cb2317dfc8db",
+          "question": "Why does Salander decide not to go to the police after her assault?"
+        },
+        {
+          "id": "a1915174-dbfd-530b-87d5-cc9795361340",
+          "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?"
+        },
+        {
+          "id": "e6604c3c-f0f8-59a9-aaa5-08af5cfc4c32",
+          "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?"
+        },
+        {
+          "id": "e02a591d-9ecc-53ff-9885-807890ade4bb",
+          "question": "What is the name of Lisbeth Salander's estranged twin sister?"
+        },
+        {
+          "id": "87adacdf-5695-5e07-9cf3-253888a777f8",
+          "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?"
+        },
+        {
+          "id": "ef0f75d1-1894-5c3e-810d-7fe27a5e4845",
+          "question": "Why is Ronald Niedermann unable to feel physical pain?"
+        },
+        {
+          "id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
+          "question": "What is the name of the secret rogue unit within Säpo responsible for protecting Zalachenko and persecuting Lisbeth?"
+        },
+        {
+          "id": "2b47ac9a-3e55-56e4-b0d2-58dbd9bbf6ee",
+          "question": "How does Lisbeth Salander acquire her massive personal fortune?"
+        },
+        {
+          "id": "ad6aba37-9261-56da-bf3b-713f0cf07851",
+          "question": "Who shoots and kills Alexander Zalachenko in Sahlgrenska Hospital?"
+        },
+        {
+          "id": "8e6b2339-a71e-56d2-9d02-1e079e40f3e4",
+          "question": "What false name appears on the doorplate of Lisbeth Salander's secret luxury apartment on Fiskargatan?"
+        },
+        {
+          "id": "02ad392b-b200-58ce-a96d-f7cd57a5a252",
+          "question": "What academic mathematics book does Lisbeth Salander carry around and memorize?"
+        },
+        {
+          "id": "8becb9a1-f9bc-5dae-8068-628617294f1e",
+          "question": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?"
+        },
+        {
+          "id": "b02fc4c3-53b3-5c8d-9e75-ee6c717bb165",
+          "question": "What causes a total solar eclipse?"
+        },
+        {
+          "id": "05939427-895d-5d1d-a1e8-a022cc60d2c7",
+          "question": "Who painted the Mona Lisa, and during which century was it created?"
+        },
+        {
+          "id": "08f5075a-61f3-531b-a483-0a11e4c86307",
+          "question": "What is the standard chemical formula for table salt?"
+        },
+        {
+          "id": "58343746-a482-480d-b6d4-3e86f468a95c",
+          "question": "What was the nickname of Mikael?"
+        }
+      ]
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "dataset_id": "cmv892lbn0005mj7u0q074bua",
+      "dataset_version": "2026-11-30T11:07:56.984000+00:00",
+      "items": [
+        {
+          "id": "8acd68c6-d285-42c3-b33b-ac2fb9833565",
+          "question": "How did Mikael found who was in the photo that Harriet was afraid of?"
+        },
+        {
+          "id": "923590b4-884d-4c40-b39e-05a8569025ef",
+          "question": "Who is Salander's mother?"
+        },
+        {
+          "id": "1e785ac0-34a9-4b22-95c1-dd83cfff1764",
+          "question": "What is \"no compromises\"?"
+        },
+        {
+          "id": "36c50723-3b65-49f6-9d9b-70574cc9471c",
+          "question": "What happened to Salander in the abandoned factory?"
+        },
+        {
+          "id": "e43e2f16-b8e6-4735-8179-9ebd7cfbd42f",
+          "question": "What did Salander said when she saw Mikael in the kitchen, when she was severely wounded?"
+        },
+        {
+          "id": "45d561b9-ca5e-4c5d-83cb-04b610da13dc",
+          "question": "When Mikael Blomkvist found Lisbeth Salander severely wounded on the kitchen bench at the Gosseberga farmhouse, he reached out to carefully loosen the gun from her hand. And then what Salander said to him?"
+        },
+        {
+          "id": "dece0abd-3214-459e-ae0a-ff5c4c75f38a",
+          "question": "What t-shirt was Salander wearing when they first met with Mikael in her house?"
+        },
+        {
+          "id": "74355fed-d6cb-401c-9a41-ee80faaf18cd",
+          "question": "How did Mikhail first know about Salander?"
+        },
+        {
+          "id": "ba2fffee-c82e-4029-9b0c-1c7a52bed602",
+          "question": "What is Salander's fake identity?"
+        },
+        {
+          "id": "2dc486ee-9bb0-442e-b0a5-85f928955bc1",
+          "question": "How did Mikael found who was in the photo that Harriet was afraid of? Who helped him, and how did he trace? Do not answer with only 1 specific detail, sum up the plot of this specific event"
+        },
+        {
+          "id": "832c526f-8c91-42df-8bd0-9a9a73ade474",
+          "question": "What fake identities did Salander use throughout the story?"
+        }
+      ]
+    },
+    {
+      "dataset_name": "set3",
+      "dataset_id": "cmvcgm11i0003mj7tbjygxtlr",
+      "dataset_version": "2026-11-30T14:14:59.843000+00:00",
+      "items": [
+        {
+          "id": "7e3cbf3d-3e08-52f2-a0c9-7ad276b0d9ae",
+          "question": "Who helped  Mikael solved the phone numbers mystery in Harriet's diary?"
+        },
+        {
+          "id": "47774e8e-840f-5f02-bd06-14de38f2f8cb",
+          "question": "Who is Lisbeth Salander?"
+        },
+        {
+          "id": "2df113f1-9330-53e8-b7dd-ddb4583a75c0",
+          "question": "What Bjurman did to Salander?"
+        },
+        {
+          "id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
+          "question": "How Gottfried really died?"
+        },
+        {
+          "id": "db4076fd-3812-5196-ac8d-5d436388f286",
+          "question": "How Gottfried died?"
+        },
+        {
+          "id": "ce841aab-a26b-512b-8fa9-ba28cf3b0f20",
+          "question": "Who are the top 10 most important characters?"
+        },
+        {
+          "id": "3fc5cd25-8333-56d6-8c81-136571fc84fe",
+          "question": "What present Salander bought for Mikael?"
+        },
+        {
+          "id": "6420cd1b-9adb-54ba-92ce-1c8a9d00435b",
+          "question": "Who killed Dag?"
+        },
+        {
+          "id": "569eb7d3-b4c5-5f6e-8adb-96ca33f1ed63",
+          "question": "How Mikael understood that the numbers in Harriet's diary aren't phone numbers but biblical references?"
+        },
+        {
+          "id": "63be7c48-978b-5327-b7b3-7961e60dfc22",
+          "question": "Why Mikael agreed to work for Henrik?"
+        },
+        {
+          "id": "15f283dc-73bd-559d-befe-a6b8b0ab485e",
+          "question": "What's in Salander's backpack found by Mikael?"
+        },
+        {
+          "id": "f469f451-9d95-5486-ae57-887054e9f03b",
+          "question": "Who drives Saab?"
+        },
+        {
+          "id": "f929c2a2-5d3b-57f1-a68a-710959e9049b",
+          "question": "Are there any police officers with nicknames?"
+        },
+        {
+          "id": "ed7d4adb-8663-5e81-916a-132374be26e5",
+          "question": "What are  the nicknames used in the book?"
+        },
+        {
+          "id": "229240f9-8db4-5030-a013-f045efbe5d41",
+          "question": "How Salander survived with a bullet in the head?"
+        }
+      ]
+    },
+    {
+      "dataset_name": "right-set-3",
+      "dataset_id": "cmvcgsorw0005mj7tu0turtdo",
+      "dataset_version": "2026-11-30T14:23:35.216000+00:00",
+      "items": [
+        {
+          "id": "8db24d50-f1d6-55b9-bee7-a3c7f99aa3a0",
+          "question": "what is the summary of the story?"
+        },
+        {
+          "id": "87382e52-ad6e-5336-9aa1-1b0d29cfc8ed",
+          "question": "what is the sumary of the first book?"
+        },
+        {
+          "id": "69df13bf-aadd-56b3-80d4-97522a6854ce",
+          "question": "What happened to Richard Forbes?"
+        },
+        {
+          "id": "4c4bec14-ae13-5bc8-a59d-974165fe1bd3",
+          "question": "What is the relationship between Berger and Mikael?"
+        },
+        {
+          "id": "c8687e69-1da6-5f24-8ce6-92835741c8a4",
+          "question": "Where was Gottfried's cabin located?"
+        },
+        {
+          "id": "0c118dcd-56c5-5a41-970f-1138fddfdd55",
+          "question": "Did ARmansky and Salander had an affair?"
+        },
+        {
+          "id": "d56c8075-e9d0-549c-801c-64233d45b3ed",
+          "question": "Why Harriet went to Australia?"
+        },
+        {
+          "id": "b2919027-a60a-5b43-935e-221b4d99df2a",
+          "question": "What Paolo Roberto was thinking when he was in a fight with Niederman?"
+        },
+        {
+          "id": "58f31047-d68c-5735-9bdc-26c7320f23a9",
+          "question": "How name Zala and Salander related?"
+        },
+        {
+          "id": "e66c3106-c81b-56b2-8732-7c2a52ce2843",
+          "question": "What happened to the cat in Hedeby cabin?"
+        },
+        {
+          "id": "84c345fd-c701-580e-88d7-4ea0bbf4b1d9",
+          "question": "Who was Andersson?"
+        },
+        {
+          "id": "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc",
+          "question": "What is Millennium?"
+        },
+        {
+          "id": "d26a8ea4-4665-5502-aa3b-7959c8a3e874",
+          "question": "What tattoos Salander had?"
+        },
+        {
+          "id": "9fd61c41-644e-5e6d-ba59-04d60bef23f7",
+          "question": "What computer equipments Salander is using? List all."
+        },
+        {
+          "id": "604151de-dce5-51ff-ae30-0b4fdc89adeb",
+          "question": "Why Salander didn't talk with shrinks?"
+        },
+        {
+          "id": "00e4a32f-7c35-513f-a71e-dda8ebe41233",
+          "question": "Does Salander have a good memory?"
+        },
+        {
+          "id": "7bc41830-1eea-5f09-9aba-2846b7ebd465",
+          "question": "What special abilities does Salander have?"
+        },
+        {
+          "id": "a385d39a-767a-514a-a858-573e337356ad",
+          "question": "How Mikale knows that Salander is a hacker?"
+        },
+        {
+          "id": "566f5c84-953b-5b8b-b042-ce7b1519dc35",
+          "question": "Is Salander a hacker?"
+        },
+        {
+          "id": "df0f4533-c695-59f0-8764-fca22d15cacc",
+          "question": "How did Salander learn hacking skills?"
+        },
+        {
+          "id": "16018f6b-e1ee-59c2-b564-fe3e07567c19",
+          "question": "What is the name of the girl with the dragon tattoo?"
+        },
+        {
+          "id": "a328f662-d3a1-53af-a4a1-326ffe49e972",
+          "question": "Who is Lisbeth Salander's father?"
+        },
+        {
+          "id": "10722a9f-1262-53ae-8f73-11ff27be91d2",
+          "question": "What happened to Teleborian in the end of the court?"
+        },
+        {
+          "id": "74117b4c-998b-580d-8b3c-8be9f9558f89",
+          "question": "Who is Plague?"
+        },
+        {
+          "id": "9f4dbacc-0496-5467-9277-baed795e4995",
+          "question": "How was Salander's attitude during the court?"
+        },
+        {
+          "id": "548b78a7-b772-527c-9f67-b76bfd7439bf",
+          "question": "Who is Bubble?"
+        },
+        {
+          "id": "5d14b8f3-5885-5fb0-9fde-992ccdefb860",
+          "question": "What is Lisbeth Salander known for?"
+        },
+        {
+          "id": "f1256259-2eb3-5e89-9b74-eca672a8a0f5",
+          "question": "Who is Mikael Blomkvist?"
+        }
+      ]
+    }
+  ]
+}

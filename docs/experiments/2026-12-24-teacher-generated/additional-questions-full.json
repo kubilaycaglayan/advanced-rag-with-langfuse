@@ -1,0 +1,61 @@
+{
+  "execution_id": "a87afa2e-7e69-4125-a95f-2dc63243ea7e",
+  "status": "completed",
+  "retry_of_execution_id": null,
+  "dataset_id": "cmv892lbn0005mj7u0q074bua",
+  "dataset_version": "2026-11-30T11:07:56.984000+00:00",
+  "dataset_snapshot_sha256": "7f2ebff6f3ddef5630b326566965de0d96cd65f9a60dc90d3751c832d786aef0",
+  "dataset_item_count": 11,
+  "completed_item_count": 11,
+  "failed_item_count": 0,
+  "evaluation_failure_count": 0,
+  "missing_correctness_score_count": 0,
+  "scores": {
+    "answer_correctness_v2": {
+      "mean": 0.5409090909090909,
+      "valid_count": 11
+    },
+    "citation_support_v1": {
+      "mean": 0.6363636363636364,
+      "valid_count": 11
+    }
+  },
+  "codex_usage": {
+    "input_tokens": 0,
+    "cached_input_tokens": 0,
+    "output_tokens": 0,
+    "question_count": 0,
+    "estimated_per_100_questions": {
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "output_tokens": null
+    }
+  },
+  "agent_usage": {
+    "provider": "ollama",
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "reasoning_effort": "none",
+    "endpoint": "ollama",
+    "question_count": 11,
+    "calls": 14,
+    "prompt_tokens": 36673,
+    "completion_tokens": 1403,
+    "total_tokens": 38076,
+    "cached_prompt_tokens": 0,
+    "reasoning_tokens": 0,
+    "estimated_cost_usd": 0.0
+  },
+  "abstention_count": 0,
+  "telemetry_failure_count": 0,
+  "telemetry_errors": [],
+  "pipeline_id": "derived-v2.34-9cb8b36b",
+  "pipeline_version": "v2.34",
+  "pipeline_derived": true,
+  "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+  "prompts": {},
+  "experiment_id": "3647c204c28dbeca",
+  "dataset_run_id": "3647c204c28dbeca",
+  "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv892lbn0005mj7u0q074bua/runs/3647c204c28dbeca",
+  "dataset_name": "Additional Questions",
+  "artifact_path": "/data/millennium/executions/a87afa2e-7e69-4125-a95f-2dc63243ea7e"
+}

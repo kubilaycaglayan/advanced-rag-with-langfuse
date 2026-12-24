@@ -1,0 +1,19 @@
+{
+  "old_collection": "millennium_books_6ceed065d4141e932cac",
+  "new_collection": "millennium_books_59b17360dd15df4153a1",
+  "old_passages": 5522,
+  "new_passages": 5525,
+  "mapped_passages": 5403,
+  "unmapped_new_passages": 122,
+  "ambiguous_new_passages": 0,
+  "scene_windows": 1787,
+  "scene_already_cached": 100,
+  "scene_remapped": 1618,
+  "scene_need_fresh": 69,
+  "entity_windows": 973,
+  "entity_already_cached": 0,
+  "entity_remapped": 935,
+  "entity_need_fresh": 38,
+  "entity_snapshot": "/data/millennium/entity-cards/millennium_books_59b17360dd15df4153a1_entities_9fc348581661.json",
+  "entity_snapshot_exists": false
+}
