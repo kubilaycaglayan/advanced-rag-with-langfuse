@@ -22,6 +22,8 @@ Always start by establishing your baselines if they don't exist. Be careful with
 
 A successful experiment means that correctness has not taken a significant hit and latency(or whatever the target metric) has decreased. Sometimes, differences in results could be due to random variations, in that case you can repeat the experiments.
 
+Sometimes you need to take a pre-baseline for an upcoming experiment, in those cases you can run the full dataset, if it was told so, after a successful warmup.
+
 ### 4. Gradual Dataset Expansion
 
 If correctness is fine and latency(targeted metric) has improved, you can gradually expand your dataset:
