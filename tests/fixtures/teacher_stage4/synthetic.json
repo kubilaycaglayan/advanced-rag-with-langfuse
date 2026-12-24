@@ -1,0 +1,135 @@
+{
+  "note": "Synthetic Stage 4 fixture. Names and documents are invented for offline tests.",
+  "collection": "fixture-teacher",
+  "corpus_checksum": "teacher-fixture-sha",
+  "passages": [
+    {
+      "id": "p-ledger-1",
+      "text": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+      "book": "Northwind Ledger",
+      "book_file": "northwind-ledger.txt",
+      "section": "s1",
+      "paragraph": 1,
+      "paragraph_end": 1,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-2",
+      "text": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 2,
+      "paragraph_end": 2,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-3",
+      "text": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 3,
+      "paragraph_end": 3,
+      "part": 1,
+      "part_end": 1
+    },
+    {
+      "id": "p-notes-4",
+      "text": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+      "book": "Harbor Notes",
+      "book_file": "harbor-notes.txt",
+      "section": "s1",
+      "paragraph": 4,
+      "paragraph_end": 4,
+      "part": 1,
+      "part_end": 1
+    }
+  ],
+  "timeline": {
+    "events": [
+      {
+        "fact": "Alex Rivera opened the brass key cabinet before dawn.",
+        "people": ["Alex Rivera"],
+        "document": "Northwind Ledger",
+        "chapter": "Opening",
+        "order": 1,
+        "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number."
+      },
+      {
+        "fact": "Mira Chen stored the brass key after the inventory count.",
+        "people": ["Mira Chen"],
+        "document": "Harbor Notes",
+        "chapter": "Inventory",
+        "order": 2,
+        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count."
+      },
+      {
+        "fact": "Harbor City closed the east pier during the winter storm.",
+        "people": [],
+        "document": "Harbor Notes",
+        "chapter": "Storm",
+        "order": 3,
+        "quote": "Harbor City closed the east pier during the winter storm and posted a public notice."
+      }
+    ]
+  },
+  "document_summary": {
+    "id": "harbor-notes",
+    "title": "Harbor Notes",
+    "summary": "Harbor Notes follows the archive key, the winter pier closure, and the later release of the key.",
+    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+    "main_plotline": {
+      "title": "Archive key custody",
+      "summary": "The brass key moves from storage to a signed release.",
+      "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form."
+    },
+    "subplots": [
+      {
+        "title": "Pier closure",
+        "summary": "The city closed the east pier during the winter storm.",
+        "quote": "Harbor City closed the east pier during the winter storm and posted a public notice."
+      }
+    ],
+    "reversals": [],
+    "chapters": [
+      {
+        "id": "harbor-notes-ch-1",
+        "title": "Inventory",
+        "summary": "Mira Chen stored the brass key after the inventory count.",
+        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+        "scenes": [
+          {
+            "id": "harbor-notes-sc-1",
+            "title": "Key storage",
+            "summary": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count."
+          },
+          {
+            "id": "harbor-notes-sc-2",
+            "title": "Key release",
+            "summary": "The brass key stayed locked until Mira Chen signed the release form.",
+            "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form."
+          }
+        ]
+      }
+    ]
+  },
+  "corpus_summary": {
+    "corpus_main_plotline": {
+      "title": "Archive custody",
+      "summary": "Clerks open, store, and later release the brass key.",
+      "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number."
+    },
+    "corpus_subplots": [
+      {
+        "title": "Winter closure",
+        "summary": "Harbor City closed the east pier during the winter storm.",
+        "quote": "Harbor City closed the east pier during the winter storm and posted a public notice."
+      }
+    ],
+    "corpus_reversals": []
+  }
+}

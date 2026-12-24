@@ -23,10 +23,18 @@ from app.entity_cards.validation import IncompleteWindow, parse_response
 from app.experiments.full_corpus_baseline import load_corpus_prompt
 from app.identity import canonical_json
 
-DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:8080"
+DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:11437"
+DEFAULT_TEACHER_MODEL = "qwen4:35b-a3b"
+DEFAULT_SLOT_FILENAME = "qwen4-35b-a3b-corpus-slot0.bin"
 MAX_ATTEMPTS = 3
 QUOTE_WORD_MIN = 8
 QUOTE_WORD_MAX = 25
+# qwen4exp's jinja template injects this system line BEFORE the caller system
+# message. Stage 1 freeze omitted think/chat_template_kwargs, so effort defaulted
+# to "high". enable_thinking=false rewrites that prefix to "off" and misses KV.
+FREEZE_REASONING_EFFORT = "high"
+FREEZE_THINK_DEFAULTS = (None, "", "default", "freeze", "high", "on", "true", True)
+THINK_OFF_VALUES = (False, "false", "off", "low", "none", "0")
 
 
 def sha256_text(text: str) -> str:
@@ -211,6 +219,42 @@ def parse_teacher_json(content: str) -> dict[str, Any]:
     return payload
 
 
+def normalize_think(think: Any) -> Any:
+    if isinstance(think, str):
+        return think.strip().casefold()
+    return think
+
+
+def frozen_prefix_think_compatible(think: Any) -> bool:
+    """Return True when think/enable_thinking keeps the freeze reasoning-effort prefix."""
+    value = normalize_think(think)
+    if value in THINK_OFF_VALUES:
+        return False
+    return value in FREEZE_THINK_DEFAULTS or value in {"medium", "xhigh"}
+
+
+def assert_frozen_kv_payload(payload: dict[str, Any]) -> None:
+    """Reject request fields that would rewrite qwen4exp's cached system prefix."""
+    if not payload.get("cache_prompt"):
+        raise ValueError("frozen KV reuse requires cache_prompt=true")
+    kwargs = payload.get("chat_template_kwargs")
+    if isinstance(kwargs, dict) and kwargs.get("enable_thinking") is False:
+        raise ValueError(
+            "enable_thinking=false changes qwen4exp's injected reasoning-effort "
+            "system prefix and misses the frozen KV cache"
+        )
+    if "think" in payload and normalize_think(payload.get("think")) in THINK_OFF_VALUES:
+        raise ValueError(
+            "think=off changes qwen4exp's injected reasoning-effort system prefix "
+            "and misses the frozen KV cache"
+        )
+    if isinstance(kwargs, dict) and kwargs.get("reasoning_effort") == "off":
+        raise ValueError(
+            "reasoning_effort=off changes qwen4exp's injected system prefix "
+            "and misses the frozen KV cache"
+        )
+
+
 def llama_server_payload(
     messages: list[dict[str, str]],
     *,
@@ -219,19 +263,34 @@ def llama_server_payload(
     think: Any,
     id_slot: int = 0,
     cache_prompt: bool = True,
+    frozen_prefix: bool = True,
 ) -> dict[str, Any]:
-    normalized_think: Any = False if think in (False, None, "false", "off") else think
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "stream": False,
         "cache_prompt": bool(cache_prompt),
         "id_slot": int(id_slot),
-        "think": normalized_think,
-        "chat_template_kwargs": {"enable_thinking": bool(normalized_think)},
     }
     if temperature is not None:
         payload["temperature"] = float(temperature)
+    value = normalize_think(think)
+    if frozen_prefix:
+        if not frozen_prefix_think_compatible(think):
+            raise ValueError(
+                "frozen qwen4 KV reuse requires the Stage 1 freeze template defaults; "
+                "think/enable_thinking must stay unset or high"
+            )
+        # Match freeze_qwen4_kv.py: omit think and chat_template_kwargs so the
+        # jinja default remains "Reasoning effort is set to high."
+        if value in {"high", "on", "true", True}:
+            payload["chat_template_kwargs"] = {"enable_thinking": True}
+    else:
+        normalized_think: Any = False if value in THINK_OFF_VALUES or value is None else think
+        payload["think"] = normalized_think
+        payload["chat_template_kwargs"] = {"enable_thinking": bool(normalized_think)}
+    if frozen_prefix:
+        assert_frozen_kv_payload(payload)
     return payload
 
 
@@ -264,12 +323,14 @@ class LlamaServerClient:
         self,
         base_url: str | None = None,
         *,
-        model: str = "teacher",
+        model: str = DEFAULT_TEACHER_MODEL,
         temperature: float | None = 0,
-        think: Any = "off",
+        think: Any = "default",
         id_slot: int = 0,
         timeout: int = 1800,
         post: Callable[..., Any] | None = None,
+        frozen_prefix: bool = True,
+        slot_filename: str = DEFAULT_SLOT_FILENAME,
     ):
         self.base_url = (base_url or os.getenv("LLAMA_SERVER_URL") or DEFAULT_LLAMA_SERVER_URL).rstrip("/")
         self.model = model
@@ -277,7 +338,24 @@ class LlamaServerClient:
         self.think = think
         self.id_slot = id_slot
         self.timeout = timeout
+        self.frozen_prefix = frozen_prefix
+        self.slot_filename = slot_filename
         self._post = post or requests.post
+
+    def restore_slot(self, filename: str | None = None) -> dict[str, Any]:
+        """Restore llama-server slot 0 from the Stage 1 freeze file."""
+        slot_name = filename or self.slot_filename
+        response = self._post(
+            f"{self.base_url}/slots/{int(self.id_slot)}?action=restore",
+            json={"filename": slot_name},
+            timeout=(10, 600),
+        )
+        response.raise_for_status()
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise IncompleteWindow("non-JSON llama-server restore response") from exc
+        return body if isinstance(body, dict) else {"response": body}
 
     def complete(self, messages: list[dict[str, str]]) -> dict[str, Any]:
         payload = llama_server_payload(
@@ -286,6 +364,7 @@ class LlamaServerClient:
             temperature=self.temperature,
             think=self.think,
             id_slot=self.id_slot,
+            frozen_prefix=self.frozen_prefix,
         )
         response = self._post(
             self.base_url + "/v1/chat/completions",
@@ -453,10 +532,12 @@ def cli(argv=None) -> int:
     parser.add_argument("--pass", dest="pass_name", choices=("1", "2", "both"), default="both")
     parser.add_argument("--pilot-count", type=int)
     parser.add_argument("--llama-server-url", default=os.getenv("LLAMA_SERVER_URL", DEFAULT_LLAMA_SERVER_URL))
-    parser.add_argument("--model", default="teacher")
-    parser.add_argument("--think", default="off")
+    parser.add_argument("--model", default=DEFAULT_TEACHER_MODEL)
+    parser.add_argument("--think", default="default")
     parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--id-slot", type=int, default=0)
+    parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
+    parser.add_argument("--restore-slot", action="store_true", help="POST /slots/0?action=restore before extraction")
     parser.add_argument("--roster", type=Path, help="Pass 1 roster JSON for Pass 2")
     parser.add_argument("--confirm-inference", action="store_true")
     args = parser.parse_args(argv)
@@ -468,7 +549,10 @@ def cli(argv=None) -> int:
         temperature=args.temperature,
         think=args.think,
         id_slot=args.id_slot,
+        slot_filename=args.slot_filename,
     )
+    if args.restore_slot:
+        client.restore_slot(args.slot_filename)
     args.ledger_dir.mkdir(parents=True, exist_ok=True)
     roster = None
     if args.pass_name in {"1", "both"}:

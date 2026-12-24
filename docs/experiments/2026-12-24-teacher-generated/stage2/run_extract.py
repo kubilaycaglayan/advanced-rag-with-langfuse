@@ -23,6 +23,7 @@ def main(argv=None) -> int:
         "--think", str(config["think"]),
         "--temperature", str(config["temperature"]),
         "--id-slot", str(config["id_slot"]),
+        "--slot-filename", config["slot_filename"],
         "--pilot-count", str(config["pilot_count"]),
         "--ledger-dir", str(ROOT / config["ledger_dir"]),
     ]

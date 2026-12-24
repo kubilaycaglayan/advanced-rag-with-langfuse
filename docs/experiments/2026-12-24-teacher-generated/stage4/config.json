@@ -1,0 +1,13 @@
+{
+  "llama_server_url": "http://127.0.0.1:11437",
+  "model": "qwen4:35b-a3b",
+  "slot_filename": "qwen4-35b-a3b-corpus-slot0.bin",
+  "think": "default",
+  "temperature": 0,
+  "id_slot": 0,
+  "cache_prompt": true,
+  "quote_match_gate": 0.9,
+  "ledger_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/run",
+  "output_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/out",
+  "notes": "CPU-only preparation. Reuse the Stage 1 frozen KV prefix. Do not write existing Qdrant collections. Live extraction requires --confirm-inference."
+}

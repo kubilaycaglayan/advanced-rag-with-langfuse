@@ -14,7 +14,11 @@ from app.entity_cards.artifacts import load_artifact, resolve_artifact, verify_s
 from app.entity_cards.contract import CLASSES
 from app.entity_cards.readers import project
 from app.entity_cards.teacher_extract import (
+    DEFAULT_LLAMA_SERVER_URL,
+    DEFAULT_SLOT_FILENAME,
+    DEFAULT_TEACHER_MODEL,
     LlamaServerClient,
+    assert_frozen_kv_payload,
     corpus_system_prefix,
     llama_server_payload,
     pass1_target_key,
@@ -97,12 +101,30 @@ class TeacherEntityCardTests(unittest.TestCase):
 
     def test_llama_server_payload_keeps_cache_slot_and_prefix(self):
         messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
-        payload = llama_server_payload(messages, model="teacher", temperature=0, think="off", id_slot=0)
+        payload = llama_server_payload(
+            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="default", id_slot=0
+        )
         self.assertTrue(payload["cache_prompt"])
         self.assertEqual(payload["id_slot"], 0)
         self.assertEqual(payload["messages"][0]["content"], "SYSTEM PREFIX")
         self.assertEqual(payload["temperature"], 0)
-        self.assertFalse(payload["think"])
+        self.assertNotIn("think", payload)
+        self.assertNotIn("chat_template_kwargs", payload)
+        self.assertEqual(payload["model"], DEFAULT_TEACHER_MODEL)
+
+    def test_frozen_prefix_rejects_thinking_off(self):
+        messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
+        with self.assertRaises(ValueError):
+            llama_server_payload(messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="off", id_slot=0)
+        with self.assertRaises(ValueError):
+            assert_frozen_kv_payload({
+                "cache_prompt": True,
+                "chat_template_kwargs": {"enable_thinking": False},
+            })
+        compatible = llama_server_payload(
+            messages, model=DEFAULT_TEACHER_MODEL, temperature=0, think="high", id_slot=0
+        )
+        self.assertEqual(compatible["chat_template_kwargs"], {"enable_thinking": True})
 
     def test_pass1_and_pass2_resume_without_another_call(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -300,12 +322,47 @@ class TeacherEntityCardTests(unittest.TestCase):
             captured["json"] = json
             return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
 
-        client = LlamaServerClient("http://llama.example:8080", model="teacher", temperature=0, think="off", post=fake_post)
+        client = LlamaServerClient(
+            "http://llama.example:11437",
+            model=DEFAULT_TEACHER_MODEL,
+            temperature=0,
+            think="default",
+            post=fake_post,
+        )
         client.complete(teacher_messages("SYSTEM PREFIX", "USER TASK"))
-        self.assertEqual(captured["url"], "http://llama.example:8080/v1/chat/completions")
+        self.assertEqual(captured["url"], "http://llama.example:11437/v1/chat/completions")
         self.assertTrue(captured["json"]["cache_prompt"])
         self.assertEqual(captured["json"]["id_slot"], 0)
         self.assertEqual(captured["json"]["messages"][0]["content"], "SYSTEM PREFIX")
+        self.assertNotIn("chat_template_kwargs", captured["json"])
+        self.assertEqual(DEFAULT_LLAMA_SERVER_URL, "http://127.0.0.1:11437")
+
+    def test_restore_slot_posts_freeze_filename(self):
+        captured = {}
+
+        def fake_post(url, json=None, timeout=None):
+            captured["url"] = url
+            captured["json"] = json
+            return FakeResponse({"id_slot": 0, "filename": json["filename"]})
+
+        client = LlamaServerClient(
+            "http://llama.example:11437",
+            model=DEFAULT_TEACHER_MODEL,
+            slot_filename=DEFAULT_SLOT_FILENAME,
+            post=fake_post,
+        )
+        restored = client.restore_slot()
+        self.assertEqual(captured["url"], "http://llama.example:11437/slots/0?action=restore")
+        self.assertEqual(captured["json"]["filename"], "qwen4-35b-a3b-corpus-slot0.bin")
+        self.assertEqual(restored["filename"], DEFAULT_SLOT_FILENAME)
+
+    def test_stage2_config_matches_freeze(self):
+        config = json.loads(Path("docs/experiments/2026-12-24-teacher-generated/stage2/config.json").read_text())
+        self.assertEqual(config["llama_server_url"], "http://127.0.0.1:11437")
+        self.assertEqual(config["model"], "qwen4:35b-a3b")
+        self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
+        self.assertEqual(config["think"], "default")
+        self.assertEqual(config["id_slot"], 0)
 
 
 if __name__ == "__main__":

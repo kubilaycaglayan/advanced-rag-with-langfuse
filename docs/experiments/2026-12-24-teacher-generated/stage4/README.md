@@ -1,0 +1,30 @@
+# Stage 4 — Timeline and Hierarchical Summaries (CPU preparation)
+
+These extractors reuse the Stage 1 frozen corpus prefix (`load_corpus_prompt`) and llama-server slot 0. They write local JSON/JSONL only.
+
+## Isolation
+
+- No GPU, Ollama, llama-server, Langfuse, or Qdrant writes during preparation.
+- Live extraction requires `--confirm-inference`.
+- Existing passage and scene collections stay untouched. Summary output is a new hierarchy JSON plus scene records ready for a later versioned collection.
+- Prompts, code, and tests stay corpus-agnostic.
+
+## Outputs
+
+- Timeline: quote-grounded chronological events formatted for `EventCatalog` as `{fact, people, members}` plus a `quote-spans-v6` gate report (`>= 0.90`).
+- Summaries: document/chapter/scene hierarchy JSON and `scenes.jsonl` for a future versioned scene collection.
+
+## Offline checks
+
+```bash
+python -m unittest tests.test_teacher_stage3_stage4
+```
+
+## Later live extraction (not started)
+
+```bash
+python docs/experiments/2026-12-24-teacher-generated/stage4/run_timeline.py \
+  --corpus-dir corpora/<corpus>/books --restore-slot --confirm-inference
+python docs/experiments/2026-12-24-teacher-generated/stage4/run_summaries.py \
+  --corpus-dir corpora/<corpus>/books --restore-slot --confirm-inference
+```
