@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +26,38 @@ from app.entity_cards.contract import (
 )
 from app.entity_cards.merge import merge_windows
 from app.entity_cards.readers import project
-from app.entity_cards.validation import TYPOGRAPHIC_QUOTES, locate, source_inventory
+from app.entity_cards.validation import TYPOGRAPHIC_QUOTES, source_inventory
 from app.identity import canonical_json
 
 AMBIGUOUS = "ambiguous quotation; need a longer unique quote"
 MISMATCH = "quotation mismatch"
+PARALLEL_QUOTE_THRESHOLD = 32
+TARGET_RESOLUTION_VERSION = "normalized-v1"
+_TITLE_PREFIXES = (
+    "detective superintendent",
+    "superintendent",
+    "commissioner",
+    "inspector",
+    "detective",
+    "professor",
+    "director",
+    "minister",
+    "captain",
+    "sergeant",
+    "doctor",
+    "judge",
+    "chief",
+    "prof.",
+    "mrs.",
+    "ms.",
+    "mr.",
+    "dr.",
+)
+_TRAILING_PAREN = re.compile(r"\s*\(([^)]*)\)\s*$")
+_INNER_PAREN = re.compile(r"\(([^)]*)\)")
+_DOTTED_INITIAL_SPACE = re.compile(r"\b([A-Za-z])\.\s+(?=[A-Za-z]\.)")
+_LEADING_ARTICLE = re.compile(r"^(the|a|an)\s+")
+_GROUND_INVENTORY: dict[str, dict[str, Any]] | None = None
 
 
 def _document_title(row: dict[str, Any]) -> str:
@@ -37,8 +68,160 @@ def _norm_title(value: str | None) -> str:
     return " ".join(str(value or "").casefold().split())
 
 
+def _fold_quotes(value: str) -> str:
+    return str(value).translate(TYPOGRAPHIC_QUOTES)
+
+
+def collapse_ws(value: str | None) -> str:
+    return " ".join(str(value or "").split())
+
+
+def normalize_initials(value: str) -> str:
+    text = value
+    previous = None
+    while previous != text:
+        previous = text
+        text = _DOTTED_INITIAL_SPACE.sub(r"\1.", text)
+    return text
+
+
+def strip_title_prefixes(value: str) -> str:
+    text = value
+    changed = True
+    while changed and text:
+        changed = False
+        for title in _TITLE_PREFIXES:
+            if text == title:
+                return text
+            spaced = title + " "
+            if text.startswith(spaced):
+                text = text[len(spaced):].strip()
+                changed = True
+                break
+            if title.endswith(".") and text.startswith(title) and len(text) > len(title) and text[len(title)].isalpha():
+                text = text[len(title):].strip()
+                changed = True
+                break
+    return text
+
+
+def normalize_entity_key(value: str | None) -> str:
+    """Corpus-agnostic identity key: case, articles, titles, initials, trailing qualifiers."""
+    text = collapse_ws(value).casefold()
+    if not text:
+        return ""
+    text = strip_title_prefixes(text)
+    text = normalize_initials(text)
+    text = _LEADING_ARTICLE.sub("", text).strip()
+    text = _TRAILING_PAREN.sub("", text).strip()
+    text = strip_title_prefixes(text)
+    text = _LEADING_ARTICLE.sub("", text).strip()
+    return text
+
+
+def entity_lookup_keys(value: str | None) -> list[str]:
+    raw = collapse_ws(value)
+    keys: list[str] = []
+    primary = normalize_entity_key(raw)
+    if primary:
+        keys.append(primary)
+    for inner in _INNER_PAREN.findall(raw):
+        inner_key = normalize_entity_key(inner)
+        if inner_key and inner_key not in keys:
+            keys.append(inner_key)
+    return keys
+
+
+def _label_rank(label: str) -> tuple:
+    raw = collapse_ws(label)
+    folded = raw.casefold()
+    noise = 0
+    if _LEADING_ARTICLE.match(folded):
+        noise += 1
+    if _TRAILING_PAREN.search(raw):
+        noise += 1
+    if strip_title_prefixes(folded) != folded:
+        noise += 1
+    if normalize_initials(raw) != raw:
+        noise += 1
+    return (noise, len(raw), folded, raw)
+
+
+def _alias_names(entity: dict[str, Any]) -> list[str]:
+    names = []
+    for alias in entity.get("aliases") or []:
+        if isinstance(alias, dict):
+            text = str(alias.get("name") or "").strip()
+        else:
+            text = str(alias or "").strip()
+        if text:
+            names.append(text)
+    return names
+
+
+class EntityResolver:
+    """Resolve relationship targets onto cards/roster without joining ambiguous names."""
+
+    def __init__(self, cards: list[dict[str, Any]], roster: list[dict[str, Any]] | None = None):
+        self.canonical: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        self.aliases: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        seen: set[tuple[str, str]] = set()
+        for entity in list(cards) + list(roster or []):
+            name = str(entity.get("canonical_name") or "").strip()
+            entity_class = str(entity.get("entity_class") or "").strip()
+            if not name or not entity_class:
+                continue
+            identity = (name, entity_class)
+            if identity not in seen:
+                seen.add(identity)
+                for key in entity_lookup_keys(name):
+                    self.canonical[key].add(identity)
+            for alias in _alias_names(entity):
+                for key in entity_lookup_keys(alias):
+                    self.aliases[key].add(identity)
+
+    def resolve(self, target: str | None) -> tuple[str, str] | None:
+        keys = entity_lookup_keys(target)
+        if not keys:
+            return None
+        canon_hits: set[tuple[str, str]] = set()
+        for key in keys:
+            canon_hits.update(self.canonical.get(key) or ())
+        if len(canon_hits) == 1:
+            return next(iter(canon_hits))
+        if len(canon_hits) > 1:
+            return None
+        alias_hits: set[tuple[str, str]] = set()
+        for key in keys:
+            alias_hits.update(self.aliases.get(key) or ())
+        if len(alias_hits) == 1:
+            return next(iter(alias_hits))
+        return None
+
+
+def prepare_inventory(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    prepared = {}
+    for passage_id, row in sources.items():
+        item = dict(row)
+        folded = _fold_quotes(item["text"])
+        item["_folded"] = folded
+        prepared[passage_id] = item
+    return prepared
+
+
+def _ensure_prepared(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    sample = next(iter(sources.values()), None)
+    if sample is not None and "_folded" in sample:
+        return sources
+    return prepare_inventory(sources)
+
+
 def occurrence_starts(text: str, quote: str) -> tuple[list[int], str | None]:
     """All exact offsets, else all typographic-equivalent offsets. No fuzzy matching."""
+    return _occurrence_starts(text, quote, _fold_quotes(text), _fold_quotes(quote))
+
+
+def _occurrence_starts(text: str, quote: str, folded_text: str, folded_quote: str) -> tuple[list[int], str | None]:
     starts = []
     pos = 0
     while True:
@@ -49,11 +232,9 @@ def occurrence_starts(text: str, quote: str) -> tuple[list[int], str | None]:
         pos = found + 1
     if starts:
         return starts, None
-    folded = quote.translate(TYPOGRAPHIC_QUOTES)
-    source = text.translate(TYPOGRAPHIC_QUOTES)
     pos = 0
     while True:
-        found = source.find(folded, pos)
+        found = folded_text.find(folded_quote, pos)
         if found < 0:
             break
         starts.append(found)
@@ -61,10 +242,6 @@ def occurrence_starts(text: str, quote: str) -> tuple[list[int], str | None]:
     if starts:
         return starts, "unicode_quotes"
     return [], MISMATCH
-
-
-def _fold_quotes(value: str) -> str:
-    return str(value).translate(TYPOGRAPHIC_QUOTES)
 
 
 def whitespace_spans(text: str, quote: str) -> list[tuple[int, int]]:
@@ -100,14 +277,42 @@ def token_spans(text: str, quote: str) -> list[tuple[int, int]]:
     return [(match.start(), match.end()) for match in re.finditer(pattern, _fold_quotes(text))]
 
 
-def _collect_quote_hits(
+def _compile_quote_patterns(quote: str) -> dict[str, Any]:
+    folded = _fold_quotes(quote)
+    parts = folded.split()
+    words = re.findall(r"\w+", folded)
+    return {
+        "folded": folded,
+        "whitespace": re.compile(r"\s+".join(re.escape(part) for part in parts)) if parts else None,
+        "casefold": re.compile(re.escape(folded), flags=re.IGNORECASE) if quote else None,
+        "token": re.compile(r"[^\w]{1,20}".join(re.escape(word) for word in words)) if len(words) >= 3 else None,
+    }
+
+
+def _locate_prepared(row: dict[str, Any], quote: str, folded_quote: str) -> tuple[int, str | None]:
+    text = row["text"]
+    start = text.find(quote)
+    if start >= 0:
+        if text.find(quote, start + 1) >= 0:
+            return -1, AMBIGUOUS
+        return start, None
+    source = row["_folded"]
+    start = source.find(folded_quote)
+    if start < 0:
+        return -1, MISMATCH
+    if source.find(folded_quote, start + 1) >= 0:
+        return -1, AMBIGUOUS
+    return start, None
+
+
+def _collect_prepared_hits(
     sources: dict[str, dict[str, Any]],
     quote: str,
     span_finder,
 ) -> list[dict[str, Any]]:
     hits = []
     for passage_id, row in sources.items():
-        for start, end, normalization in span_finder(row["text"], quote):
+        for start, end, normalization in span_finder(row, quote):
             hits.append({
                 "passage_id": passage_id,
                 "start": start,
@@ -118,33 +323,48 @@ def _collect_quote_hits(
     return hits
 
 
-def _exact_or_unicode_spans(text: str, quote: str) -> list[tuple[int, int, str | None]]:
-    start, error = locate(text, quote)
-    starts, normalization = occurrence_starts(text, quote)
-    if error is None:
-        return [(start, start + len(quote), None if text[start:start + len(quote)] == quote else "unicode_quotes")]
-    if error == AMBIGUOUS or len(starts) > 1:
-        return [(item, item + len(quote), normalization) for item in starts]
-    return []
-
-
-def _fallback_spans(finder, normalization: str):
-    def _find(text: str, quote: str) -> list[tuple[int, int, str | None]]:
-        return [(start, end, normalization) for start, end in finder(text, quote)]
-    return _find
-
-
 def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str | None = None) -> dict[str, Any]:
     """Match one verbatim quote. Never invents spans."""
     if not isinstance(quote, str) or not quote:
         return {"status": "mismatched", "error": MISMATCH, "quote": quote, "candidates": []}
-    hits = _collect_quote_hits(sources, quote, _exact_or_unicode_spans)
+    inventory = _ensure_prepared(sources)
+    patterns = _compile_quote_patterns(quote)
+
+    def exact_finder(row, _quote):
+        start, error = _locate_prepared(row, quote, patterns["folded"])
+        starts, normalization = _occurrence_starts(row["text"], quote, row["_folded"], patterns["folded"])
+        if error is None:
+            matched = row["text"][start:start + len(quote)]
+            return [(start, start + len(quote), None if matched == quote else "unicode_quotes")]
+        if error == AMBIGUOUS or len(starts) > 1:
+            return [(item, item + len(quote), normalization) for item in starts]
+        return []
+
+    def whitespace_finder(row, _quote):
+        pattern = patterns["whitespace"]
+        if pattern is None:
+            return []
+        return [(match.start(), match.end(), "whitespace") for match in pattern.finditer(row["_folded"])]
+
+    def casefold_finder(row, _quote):
+        pattern = patterns["casefold"]
+        if pattern is None:
+            return []
+        return [(match.start(), match.end(), "casefold") for match in pattern.finditer(row["_folded"])]
+
+    def token_finder(row, _quote):
+        pattern = patterns["token"]
+        if pattern is None:
+            return []
+        return [(match.start(), match.end(), "punctuation") for match in pattern.finditer(row["_folded"])]
+
+    hits = _collect_prepared_hits(inventory, quote, exact_finder)
     if not hits:
-        hits = _collect_quote_hits(sources, quote, _fallback_spans(whitespace_spans, "whitespace"))
+        hits = _collect_prepared_hits(inventory, quote, whitespace_finder)
     if not hits:
-        hits = _collect_quote_hits(sources, quote, _fallback_spans(casefold_spans, "casefold"))
+        hits = _collect_prepared_hits(inventory, quote, casefold_finder)
     if not hits:
-        hits = _collect_quote_hits(sources, quote, _fallback_spans(token_spans, "punctuation"))
+        hits = _collect_prepared_hits(inventory, quote, token_finder)
     candidates = [
         {
             "passage_id": item["passage_id"],
@@ -170,7 +390,7 @@ def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str |
     elif 2 <= len(filtered) <= 3 and len(quote.split()) >= 4:
         chosen = min(filtered, key=lambda item: (item["passage_id"], item["start"]))
     if chosen is not None:
-        row = sources[chosen["passage_id"]]
+        row = inventory[chosen["passage_id"]]
         exact = row["text"][chosen["start"]:chosen["end"]]
         span = {
             "passage_id": row["id"],
@@ -246,18 +466,64 @@ def collect_card_quotes(card: dict[str, Any]) -> list[dict[str, Any]]:
     return quotes
 
 
-def ground_cards(cards: list[dict[str, Any]], sources: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
-    results = []
+def _init_ground_worker(inventory: dict[str, dict[str, Any]]) -> None:
+    global _GROUND_INVENTORY
+    _GROUND_INVENTORY = inventory
+
+
+def _ground_quote_item(item: dict[str, Any]) -> dict[str, Any]:
+    inventory = _GROUND_INVENTORY
+    if inventory is None:
+        raise RuntimeError("grounding worker inventory is not initialized")
+    grounded = ground_quote(item["quote"], inventory, item.get("document"))
+    return {**item, **grounded}
+
+
+def _ground_quote_items(
+    items: list[dict[str, Any]],
+    inventory: dict[str, dict[str, Any]],
+    workers: int | None = None,
+) -> list[dict[str, Any]]:
+    if not items:
+        return []
+    cpu = os.cpu_count() or 1
+    worker_count = cpu if workers is None else max(1, workers)
+    use_pool = worker_count > 1 and (workers is not None or len(items) >= PARALLEL_QUOTE_THRESHOLD)
+    if not use_pool:
+        return [{**item, **ground_quote(item["quote"], inventory, item.get("document"))} for item in items]
+    worker_count = min(worker_count, len(items))
+    try:
+        with ProcessPoolExecutor(
+            max_workers=worker_count,
+            initializer=_init_ground_worker,
+            initargs=(inventory,),
+            mp_context=get_context("fork"),
+        ) as pool:
+            return list(pool.map(_ground_quote_item, items, chunksize=max(1, len(items) // (worker_count * 4))))
+    except Exception:
+        return [{**item, **ground_quote(item["quote"], inventory, item.get("document"))} for item in items]
+
+
+def ground_cards(
+    cards: list[dict[str, Any]],
+    sources: dict[str, dict[str, Any]],
+    *,
+    workers: int | None = None,
+) -> dict[str, Any]:
+    inventory = prepare_inventory(source_inventory(sources.values() if isinstance(sources, dict) else sources))
+    items = []
     for card in cards:
-        for item in collect_card_quotes(card):
-            grounded = ground_quote(item["quote"], inventory, item.get("document"))
-            results.append({**item, **grounded})
+        items.extend(collect_card_quotes(card))
+    results = _ground_quote_items(items, inventory, workers=workers)
     matched = [row for row in results if row["status"] == "matched"]
     ambiguous = [row for row in results if row["status"] == "ambiguous"]
     mismatched = [row for row in results if row["status"] == "mismatched"]
+    public_sources = {
+        passage_id: {key: value for key, value in row.items() if not key.startswith("_")}
+        for passage_id, row in inventory.items()
+    }
     return {
-        "sources": inventory,
+        "sources": public_sources,
         "quotes": results,
         "total_quotes": len(results),
         "matched_quotes": len(matched),
@@ -265,6 +531,124 @@ def ground_cards(cards: list[dict[str, Any]], sources: dict[str, dict[str, Any]]
         "mismatched_quotes": len(mismatched),
         "quote_match_rate": (len(matched) / len(results)) if results else 0.0,
     }
+
+
+def _claim_dedup_key(claim: dict[str, Any]) -> tuple:
+    value = claim.get("value")
+    if isinstance(value, str):
+        value = " ".join(value.casefold().split())
+    return (
+        claim.get("subject"),
+        claim.get("kind"),
+        claim.get("predicate"),
+        claim.get("object"),
+        claim.get("property"),
+        value,
+        bool(claim.get("negated")),
+    )
+
+
+def _merge_claim_support(kept: dict[str, Any], extra: dict[str, Any]) -> None:
+    for field in ("support", "extraction_context", "context_passage_ids", "previous_relationships"):
+        if field in kept or field in extra:
+            kept[field] = sorted(set((kept.get(field) or []) + (extra.get(field) or [])))
+    kept["provenance"] = list(kept.get("provenance") or []) + list(extra.get("provenance") or [])
+
+
+def dedupe_claims(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    kept: dict[tuple, dict[str, Any]] = {}
+    order: list[tuple] = []
+    for claim in claims:
+        key = _claim_dedup_key(claim)
+        if key not in kept:
+            kept[key] = claim
+            order.append(key)
+        else:
+            _merge_claim_support(kept[key], claim)
+    return [kept[key] for key in order]
+
+
+def dedupe_merged_claims(data: dict[str, Any]) -> dict[str, Any]:
+    """Collapse identical claims after target resolution, keeping the first claim id."""
+    kept: dict[tuple, dict[str, Any]] = {}
+    order: list[tuple] = []
+    redirects = dict(data.get("redirects") or {})
+    for claim in data.get("claims") or []:
+        key = _claim_dedup_key(claim)
+        if key not in kept:
+            kept[key] = claim
+            order.append(key)
+            continue
+        winner = kept[key]
+        _merge_claim_support(winner, claim)
+        if claim.get("id") and winner.get("id") and claim["id"] != winner["id"]:
+            redirects[claim["id"]] = winner["id"]
+    data["claims"] = [kept[key] for key in order]
+    id_map = {old: new for old, new in redirects.items()}
+    claim_ids = {claim["id"] for claim in data["claims"] if claim.get("id")}
+    relationships = []
+    for relation in data.get("relationships") or []:
+        mapped = []
+        for cid in relation.get("claims") or []:
+            mapped.append(id_map.get(cid, cid))
+        relation["claims"] = [cid for cid in dict.fromkeys(mapped) if cid in claim_ids]
+        if relation["claims"]:
+            relationships.append(relation)
+    data["relationships"] = relationships
+    names = []
+    for name in data.get("names") or []:
+        claim_id = id_map.get(name.get("claim_id"), name.get("claim_id"))
+        if claim_id in claim_ids:
+            names.append({**name, "claim_id": claim_id})
+    data["names"] = names
+    for view in (data.get("views") or {}).values():
+        for topic in view.get("topics") or []:
+            topic["claims"] = [id_map.get(cid, cid) for cid in topic.get("claims") or [] if id_map.get(cid, cid) in claim_ids]
+            rel_ids = {relation["id"] for relation in relationships}
+            topic["relationships"] = [rid for rid in topic.get("relationships") or [] if rid in rel_ids]
+    data["redirects"] = redirects
+    return data
+
+
+def collapse_unknown_entities(windows: list[dict[str, Any]], reserved_ids: set[str]) -> list[dict[str, Any]]:
+    clusters: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for window in windows:
+        for entity in window["entities"]:
+            if entity.get("class") == "unknown" and entity["id"] not in reserved_ids:
+                clusters[normalize_entity_key(entity["label"]) or collapse_ws(entity["label"]).casefold()].append(entity)
+    remap: dict[str, tuple[str, str]] = {}
+    for members in clusters.values():
+        label = min((member["label"] for member in members), key=_label_rank)
+        new_id = _entity_id(label, "unknown")
+        for member in members:
+            remap[member["id"]] = (new_id, label)
+    if not remap:
+        return windows
+    rewritten = []
+    for window in windows:
+        entities = []
+        seen = {}
+        for entity in window["entities"]:
+            new_id, label = remap.get(entity["id"], (entity["id"], entity["label"]))
+            current = seen.get(new_id)
+            if current is None:
+                stored = dict(entity)
+                stored["id"] = new_id
+                stored["label"] = label if entity["id"] in remap else entity["label"]
+                seen[new_id] = stored
+                entities.append(stored)
+            else:
+                current["mention_evidence"] = sorted(set(current["mention_evidence"] + entity["mention_evidence"]))
+        claims = []
+        for claim in window["claims"]:
+            updated = dict(claim)
+            if updated.get("object") in remap:
+                updated["object"] = remap[updated["object"]][0]
+            if updated.get("subject") in remap:
+                updated["subject"] = remap[updated["subject"]][0]
+            claims.append(updated)
+        rewritten.append({**window, "entities": entities, "claims": dedupe_claims(claims)})
+    return rewritten
 
 
 def _slug(value: str) -> str:
@@ -305,15 +689,8 @@ def _lookup_grounding(grounding_index, owner, kind, index):
 def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], roster: list[dict[str, Any]] | None = None):
     sources = grounding["sources"]
     grounding_index = {(row["owner"], row["kind"], row["index"]): row for row in grounding["quotes"]}
-    roster_by_name = {}
-    for entity in roster or []:
-        roster_by_name.setdefault(entity["canonical_name"].casefold(), entity)
-    known_entities = {}
-    for card in cards:
-        known_entities[card["canonical_name"].casefold()] = {
-            "canonical_name": card["canonical_name"],
-            "entity_class": card["entity_class"],
-        }
+    resolver = EntityResolver(cards, roster)
+    reserved_ids = {_entity_id(card["canonical_name"], card["entity_class"]) for card in cards}
     windows = []
     dropped = []
     for card in cards:
@@ -407,12 +784,15 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
                 continue
             mention.append(eid)
             target_name = relation["target"]
-            target_meta = known_entities.get(target_name.casefold()) or roster_by_name.get(target_name.casefold())
-            target_class = (target_meta or {}).get("entity_class") or "unknown"
-            target_id = _entity_id(target_name, target_class)
+            resolved = resolver.resolve(target_name)
+            if resolved:
+                target_label, target_class = resolved
+            else:
+                target_label, target_class = target_name, "unknown"
+            target_id = _entity_id(target_label, target_class)
             extra_entities[target_id] = {
                 "id": target_id,
-                "label": target_name,
+                "label": target_label,
                 "class": target_class,
                 "mention_evidence": [eid],
                 "identity_match": None,
@@ -456,12 +836,12 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
             "window_id": window_id,
             "entities": entities,
             "references": [],
-            "claims": claims,
+            "claims": dedupe_claims(claims),
             "evidence": list(evidence.values()),
             "invalid": [],
             "context": list(sources),
         })
-    return windows, dropped
+    return collapse_unknown_entities(windows, reserved_ids), dropped
 
 
 def build_teacher_artifact(
@@ -482,6 +862,7 @@ def build_teacher_artifact(
     if not windows:
         raise ValueError("no grounded teacher entities")
     data = merge_windows(windows)
+    data = dedupe_merged_claims(data)
     data["failed_windows"] = []
     data["sources"] = inventory
     data["teacher_grounding"] = {
@@ -500,7 +881,10 @@ def build_teacher_artifact(
         "merge": MERGE_VERSION,
         "views": VIEW_VERSION,
         "topics": TOPICS,
-        "teacher": extra_contract or {"kind": "teacher-generated-entity-cards"},
+        "teacher": {
+            **(extra_contract or {"kind": "teacher-generated-entity-cards"}),
+            "target_resolution": TARGET_RESOLUTION_VERSION,
+        },
         "model": model or {"provider": "llama-server", "name": "teacher"},
         "collection": collection,
         "corpus": corpus or corpus_id(),
@@ -789,8 +1173,8 @@ def cli(argv=None) -> int:
     else:
         inventory = load_readonly_passages(args.pipeline)
         inventory["sources"] = source_inventory(inventory["passages"])
-    grounding = ground_cards(cards, inventory["sources"])
     if args.dry_run:
+        grounding = ground_cards(cards, inventory["sources"])
         print(canonical_json({
             "total_quotes": grounding["total_quotes"],
             "matched_quotes": grounding["matched_quotes"],
@@ -799,10 +1183,7 @@ def cli(argv=None) -> int:
             "quote_match_rate": grounding["quote_match_rate"],
         }))
         return 0
-    roster = None
-    if args.roster:
-        roster_payload = json.loads(args.roster.read_text())
-        roster = roster_payload["roster"] if isinstance(roster_payload, dict) and "roster" in roster_payload else roster_payload
+    roster = load_pass1_roster(args.roster) if args.roster else None
     built = build_teacher_artifact(
         cards=cards,
         sources=inventory["sources"],

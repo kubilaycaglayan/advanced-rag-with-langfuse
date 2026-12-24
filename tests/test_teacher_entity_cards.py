@@ -41,12 +41,15 @@ from app.entity_cards.teacher_extract import (
 )
 from app.entity_cards.teacher_gate import QUOTE_MATCH_GATE, score_pilot
 from app.entity_cards.teacher_ground import (
+    EntityResolver,
     build_roster_preview_artifact,
     build_teacher_artifact,
+    cards_to_windows,
     ground_cards,
     ground_quote,
     load_pass1_roster,
     load_passages_file,
+    normalize_entity_key,
 )
 from app.entity_cards.teacher_prompts import (
     PASS1_CLASS_LIMITS,
@@ -1472,6 +1475,258 @@ class TeacherEntityCardTests(unittest.TestCase):
         )
         self.assertEqual(many["status"], "ambiguous")
         self.assertEqual(len(many["candidates"]), 4)
+
+    def test_relationship_target_resolution_and_unknown_dedup(self):
+        passages = [
+            {
+                "id": "p-rel-1",
+                "text": "Elena Vance briefed the Harbor Guild before dawn.",
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": 1,
+                "paragraph_end": 1,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-rel-2",
+                "text": "Mira Chen filed the night ledger with P. G. Hale after the inventory count.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 2,
+                "paragraph_end": 2,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-rel-3",
+                "text": "Inspector Rowan Hale closed the Night Desk at midnight.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 3,
+                "paragraph_end": 3,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-rel-4",
+                "text": "The clerk left a sealed envelope for the Night Desk courier.",
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": 4,
+                "paragraph_end": 4,
+                "part": 1,
+                "part_end": 1,
+            },
+        ]
+        sources = source_inventory(passages)
+        roster = [
+            {
+                "canonical_name": "Harbor Guild",
+                "entity_class": "organization",
+                "aliases": ["the Guild", "HBG"],
+            },
+            {
+                "canonical_name": "Elena Vance",
+                "entity_class": "person",
+                "aliases": ["Vance"],
+            },
+            {
+                "canonical_name": "Mira Chen",
+                "entity_class": "person",
+                "aliases": [],
+            },
+        ]
+        cards = [
+            {
+                "canonical_name": "Elena Vance",
+                "entity_class": "person",
+                "aliases": [],
+                "claims": [{
+                    "topic": "Work",
+                    "fact": "Briefed the Harbor Guild before dawn.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Northwind Ledger",
+                    "quote": "Elena Vance briefed the Harbor Guild before dawn.",
+                    "resolution_quote": "",
+                }],
+                "relationships": [
+                    {
+                        "target": "the Guild",
+                        "relation": "briefed",
+                        "qualification": "",
+                        "document": "Northwind Ledger",
+                        "quote": "Elena Vance briefed the Harbor Guild before dawn.",
+                    },
+                    {
+                        "target": "Harbor Guild (HBG)",
+                        "relation": "briefed",
+                        "qualification": "",
+                        "document": "Northwind Ledger",
+                        "quote": "Elena Vance briefed the Harbor Guild before dawn.",
+                    },
+                ],
+            },
+            {
+                "canonical_name": "Mira Chen",
+                "entity_class": "person",
+                "aliases": [],
+                "claims": [{
+                    "topic": "Work",
+                    "fact": "Filed the night ledger with P. G. Hale.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "Mira Chen filed the night ledger with P. G. Hale after the inventory count.",
+                    "resolution_quote": "",
+                }],
+                "relationships": [
+                    {
+                        "target": "P. G. Hale",
+                        "relation": "filed_with",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Mira Chen filed the night ledger with P. G. Hale after the inventory count.",
+                    },
+                    {
+                        "target": "Inspector Rowan Hale",
+                        "relation": "notified",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Inspector Rowan Hale closed the Night Desk at midnight.",
+                    },
+                    {
+                        "target": "the Night Desk",
+                        "relation": "left_for",
+                        "qualification": "",
+                        "document": "Northwind Ledger",
+                        "quote": "The clerk left a sealed envelope for the Night Desk courier.",
+                    },
+                ],
+            },
+            {
+                "canonical_name": "Harbor Guild",
+                "entity_class": "organization",
+                "aliases": [{"name": "the Guild", "context": "short name", "quote": "Elena Vance briefed the Harbor Guild before dawn."}],
+                "claims": [{
+                    "topic": "People",
+                    "fact": "Received a dawn briefing from Elena Vance.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Northwind Ledger",
+                    "quote": "Elena Vance briefed the Harbor Guild before dawn.",
+                    "resolution_quote": "",
+                }],
+                "relationships": [
+                    {
+                        "target": "P.G. Hale",
+                        "relation": "consulted",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Mira Chen filed the night ledger with P. G. Hale after the inventory count.",
+                    },
+                    {
+                        "target": "Rowan Hale",
+                        "relation": "contacted",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Inspector Rowan Hale closed the Night Desk at midnight.",
+                    },
+                    {
+                        "target": "Night Desk",
+                        "relation": "used",
+                        "qualification": "",
+                        "document": "Northwind Ledger",
+                        "quote": "The clerk left a sealed envelope for the Night Desk courier.",
+                    },
+                ],
+            },
+        ]
+        self.assertEqual(normalize_entity_key("P. G. Hale"), normalize_entity_key("P.G. Hale"))
+        self.assertEqual(normalize_entity_key("the Night Desk"), normalize_entity_key("Night Desk"))
+        self.assertEqual(normalize_entity_key("Inspector Rowan Hale"), normalize_entity_key("Rowan Hale"))
+        resolver = EntityResolver(cards, roster)
+        self.assertEqual(resolver.resolve("the Guild"), ("Harbor Guild", "organization"))
+        self.assertEqual(resolver.resolve("Harbor Guild (HBG)"), ("Harbor Guild", "organization"))
+        self.assertEqual(resolver.resolve("HBG"), ("Harbor Guild", "organization"))
+        grounding = ground_cards(cards, sources, workers=1)
+        windows, _dropped = cards_to_windows(cards, grounding, roster)
+        labels = [entity["label"] for window in windows for entity in window["entities"]]
+        unknown_labels = {
+            entity["label"]
+            for window in windows
+            for entity in window["entities"]
+            if entity["class"] == "unknown"
+        }
+        unknown_ids = {
+            entity["id"]
+            for window in windows
+            for entity in window["entities"]
+            if entity["class"] == "unknown"
+        }
+        self.assertNotIn("the Guild", labels)
+        self.assertNotIn("Harbor Guild (HBG)", labels)
+        self.assertEqual(len([label for label in unknown_labels if normalize_entity_key(label) == "p.g. hale"]), 1)
+        self.assertEqual(len([label for label in unknown_labels if normalize_entity_key(label) == "rowan hale"]), 1)
+        self.assertEqual(len([label for label in unknown_labels if normalize_entity_key(label) == "night desk"]), 1)
+        self.assertEqual(len(unknown_ids), len(unknown_labels))
+        folded = json.dumps({"cards": cards, "roster": roster}).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            built = build_teacher_artifact(
+                cards=cards,
+                sources=sources,
+                root=Path(tmp),
+                collection="fixture-teacher",
+                corpus=corpus_id(),
+                corpus_checksum="teacher-fixture-sha",
+                roster=roster,
+            )
+            entities = built["data"]["entities"]
+            names = [entity["label"] for entity in entities]
+            self.assertEqual(len(names), len(set(name.casefold() for name in names)))
+            unknown = [entity for entity in entities if entity["class"] == "unknown"]
+            unknown_keys = [normalize_entity_key(entity["label"]) for entity in unknown]
+            self.assertEqual(len(unknown_keys), len(set(unknown_keys)))
+            claim_keys = []
+            for claim in built["data"]["claims"]:
+                value = claim["value"]
+                if isinstance(value, str):
+                    value = " ".join(value.casefold().split())
+                claim_keys.append((
+                    claim["subject"], claim["kind"], claim["predicate"], claim["object"],
+                    claim["property"], value, claim["negated"],
+                ))
+            self.assertEqual(len(claim_keys), len(set(claim_keys)))
+
+        ambiguous_roster = roster + [
+            {"canonical_name": "Northwind Bureau", "entity_class": "organization", "aliases": ["Shared Desk"]},
+            {"canonical_name": "Southwind Bureau", "entity_class": "organization", "aliases": ["Shared Desk"]},
+        ]
+        ambiguous = EntityResolver(cards, ambiguous_roster)
+        self.assertIsNone(ambiguous.resolve("Shared Desk"))
+
+    def test_multicore_grounding_matches_sequential(self):
+        sequential = ground_cards(self.fixture["cards"], self.sources, workers=1)
+        parallel = ground_cards(self.fixture["cards"], self.sources, workers=2)
+        self.assertEqual(sequential["quote_match_rate"], parallel["quote_match_rate"])
+        self.assertEqual(sequential["matched_quotes"], parallel["matched_quotes"])
+        self.assertEqual(sequential["ambiguous_quotes"], parallel["ambiguous_quotes"])
+        self.assertEqual(sequential["mismatched_quotes"], parallel["mismatched_quotes"])
+        self.assertEqual(
+            [(row["owner"], row["kind"], row["index"], row["status"], row.get("span")) for row in sequential["quotes"]],
+            [(row["owner"], row["kind"], row["index"], row["status"], row.get("span")) for row in parallel["quotes"]],
+        )
 
 
 if __name__ == "__main__":
