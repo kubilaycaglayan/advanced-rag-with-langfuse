@@ -27,6 +27,8 @@ def main(argv=None) -> int:
         "--pilot-count", str(config["pilot_count"]),
         "--ledger-dir", str(ROOT / config["ledger_dir"]),
     ]
+    if config.get("timeout") is not None:
+        defaults.extend(["--timeout", str(config["timeout"])])
     return cli(defaults + argv)
 
 

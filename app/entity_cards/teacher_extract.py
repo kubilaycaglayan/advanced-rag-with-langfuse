@@ -327,7 +327,7 @@ class LlamaServerClient:
         temperature: float | None = 0,
         think: Any = "default",
         id_slot: int = 0,
-        timeout: int = 1800,
+        timeout: int | None = None,
         post: Callable[..., Any] | None = None,
         frozen_prefix: bool = True,
         slot_filename: str = DEFAULT_SLOT_FILENAME,
@@ -337,7 +337,7 @@ class LlamaServerClient:
         self.temperature = temperature
         self.think = think
         self.id_slot = id_slot
-        self.timeout = timeout
+        self.timeout = None if timeout is None or timeout == 0 else timeout
         self.frozen_prefix = frozen_prefix
         self.slot_filename = slot_filename
         self._post = post or requests.post
@@ -536,6 +536,7 @@ def cli(argv=None) -> int:
     parser.add_argument("--think", default="default")
     parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--id-slot", type=int, default=0)
+    parser.add_argument("--timeout", type=int, default=None, help="Read timeout in seconds (0 or omitted = unlimited)")
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
     parser.add_argument("--restore-slot", action="store_true", help="POST /slots/0?action=restore before extraction")
     parser.add_argument("--roster", type=Path, help="Pass 1 roster JSON for Pass 2")
@@ -549,6 +550,7 @@ def cli(argv=None) -> int:
         temperature=args.temperature,
         think=args.think,
         id_slot=args.id_slot,
+        timeout=args.timeout,
         slot_filename=args.slot_filename,
     )
     if args.restore_slot:

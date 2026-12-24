@@ -327,6 +327,7 @@ class TeacherEntityCardTests(unittest.TestCase):
         def fake_post(url, json=None, timeout=None):
             captured["url"] = url
             captured["json"] = json
+            captured["timeout"] = timeout
             return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
 
         client = LlamaServerClient(
@@ -338,11 +339,35 @@ class TeacherEntityCardTests(unittest.TestCase):
         )
         client.complete(teacher_messages("SYSTEM PREFIX", "USER TASK"))
         self.assertEqual(captured["url"], "http://llama.example:11437/v1/chat/completions")
+        self.assertEqual(captured["timeout"], (10, None))
         self.assertTrue(captured["json"]["cache_prompt"])
         self.assertEqual(captured["json"]["id_slot"], 0)
         self.assertEqual(captured["json"]["messages"][0]["content"], "SYSTEM PREFIX")
         self.assertNotIn("chat_template_kwargs", captured["json"])
         self.assertEqual(DEFAULT_LLAMA_SERVER_URL, "http://127.0.0.1:11437")
+
+    def test_client_timeout_defaults_unlimited_and_respects_explicit_values(self):
+        timeouts = []
+
+        def fake_post(url, json=None, timeout=None):
+            timeouts.append(timeout)
+            return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
+
+        messages = teacher_messages("SYSTEM PREFIX", "USER TASK")
+
+        default_client = LlamaServerClient("http://llama.example:11437", post=fake_post)
+        self.assertIsNone(default_client.timeout)
+        default_client.complete(messages)
+
+        zero_client = LlamaServerClient("http://llama.example:11437", timeout=0, post=fake_post)
+        self.assertIsNone(zero_client.timeout)
+        zero_client.complete(messages)
+
+        bounded_client = LlamaServerClient("http://llama.example:11437", timeout=600, post=fake_post)
+        self.assertEqual(bounded_client.timeout, 600)
+        bounded_client.complete(messages)
+
+        self.assertEqual(timeouts, [(10, None), (10, None), (10, 600)])
 
     def test_restore_slot_posts_freeze_filename(self):
         captured = {}
@@ -370,6 +395,7 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(config["slot_filename"], "qwen4-35b-a3b-corpus-slot0.bin")
         self.assertEqual(config["think"], "default")
         self.assertEqual(config["id_slot"], 0)
+        self.assertIsNone(config["timeout"])
 
     def test_pass1_roster_preview_artifact_builds_and_projects_for_visualizer(self):
         roster = [
