@@ -431,7 +431,7 @@ def parse_chat_models(specs):
 
 
 def handler_for(catalogs, *, default="current", indexes=None, app_url="http://127.0.0.1:8001",
-                chat_models=None, chat_pipeline="v2.33"):
+                chat_models=None, chat_pipeline="v2.33", chat_app_url=None):
     chat_models = chat_models or DEFAULT_CHAT_MODELS
     chat_models_by_id = {model["id"]: model for model in chat_models}
     class Handler(BaseHTTPRequestHandler):
@@ -492,7 +492,7 @@ def handler_for(catalogs, *, default="current", indexes=None, app_url="http://12
                     "cache_mode": "bypass",
                 }
                 request = Request(
-                    f"{app_url.rstrip('/')}/ask/stream", json.dumps(payload).encode(),
+                    f"{(chat_app_url or app_url).rstrip('/')}/ask/stream", json.dumps(payload).encode(),
                     {"Content-Type": "application/json", "Accept": "application/x-ndjson"},
                 )
                 try:
@@ -650,6 +650,7 @@ def main():
     parser.add_argument("--books", type=Path, default=BOOKS)
     parser.add_argument("--qdrant", default="http://127.0.0.1:6334")
     parser.add_argument("--app-url", default="http://127.0.0.1:8001")
+    parser.add_argument("--chat-app-url", help="Optional dedicated Model Chat backend URL")
     parser.add_argument("--chat-pipeline", default="v2.33")
     parser.add_argument("--chat-model", action="append", default=[], metavar="ID=LABEL=OLLAMA_TAG",
                         help="Model available to Model Chat; repeat to register additional models")
@@ -678,7 +679,8 @@ def main():
                 indexes.append(describe_index(args.compare_entity_index, compared,
                                               f"{compared.model} (new)"))
         handler = handler_for(catalogs, default=default, indexes=indexes, app_url=args.app_url,
-                              chat_models=parse_chat_models(args.chat_model), chat_pipeline=args.chat_pipeline)
+                              chat_models=parse_chat_models(args.chat_model), chat_pipeline=args.chat_pipeline,
+                              chat_app_url=args.chat_app_url)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             print(f"Millennium Index Visualization at http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
