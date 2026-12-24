@@ -1,0 +1,851 @@
+{
+  "pipeline_version": "v2.34",
+  "status_at_measurement": "draft",
+  "datasets": [
+    {
+      "dataset_name": "QA.csv",
+      "execution_id": "42bebcee-78fe-49cd-a1f6-036e86c6cafd",
+      "dataset_item_count": 36,
+      "completed_item_count": 36,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "missing_correctness_score_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.8972222222222221,
+          "valid_count": 36
+        },
+        "citation_support_v1": {
+          "mean": 0.7777777777777778,
+          "valid_count": 36
+        }
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv7zo6nw0007pa7t55mno068/runs/ed8b585294a30397",
+      "dataset_version": "2026-12-09T20:35:17.048000+00:00",
+      "pipeline_id": "draft-v2.34-d01313ae",
+      "mean_latency_seconds": 10.444722222222222,
+      "median_latency_seconds": 8.315000000000001,
+      "abstention_count": 1,
+      "low_correctness_count": 5
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "execution_id": "968d8f49-68db-4efd-89a0-6ba557a8c25f",
+      "dataset_item_count": 11,
+      "completed_item_count": 11,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "missing_correctness_score_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.7378818181818182,
+          "valid_count": 11
+        },
+        "citation_support_v1": {
+          "mean": 0.8181818181818182,
+          "valid_count": 11
+        }
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv892lbn0005mj7u0q074bua/runs/3d6aaa4056fcd264",
+      "dataset_version": "2026-11-30T11:07:56.984000+00:00",
+      "pipeline_id": "draft-v2.34-d01313ae",
+      "mean_latency_seconds": 17.046363636363637,
+      "median_latency_seconds": 15.21,
+      "abstention_count": 0,
+      "low_correctness_count": 5
+    },
+    {
+      "dataset_name": "set3",
+      "execution_id": "fa3b6706-2df7-4d54-b06b-45630b0bccc9",
+      "dataset_item_count": 15,
+      "completed_item_count": 15,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "missing_correctness_score_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.9575,
+          "valid_count": 15
+        },
+        "citation_support_v1": {
+          "mean": 0.7333333333333333,
+          "valid_count": 15
+        }
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgm11i0003mj7tbjygxtlr/runs/ceec1852a2982557",
+      "dataset_version": "2026-11-30T14:14:59.843000+00:00",
+      "pipeline_id": "draft-v2.34-d01313ae",
+      "mean_latency_seconds": 16.572,
+      "median_latency_seconds": 17.23,
+      "abstention_count": 0,
+      "low_correctness_count": 1
+    },
+    {
+      "dataset_name": "right-set-3",
+      "execution_id": "ca64531c-774a-4a58-a286-66d8e3c2e22a",
+      "dataset_item_count": 28,
+      "completed_item_count": 28,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "missing_correctness_score_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.9380928571428572,
+          "valid_count": 28
+        },
+        "citation_support_v1": {
+          "mean": 0.7142857142857143,
+          "valid_count": 28
+        }
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgsorw0005mj7tu0turtdo/runs/b107a34ecd28d29a",
+      "dataset_version": "2026-11-30T14:23:35.216000+00:00",
+      "pipeline_id": "draft-v2.34-d01313ae",
+      "mean_latency_seconds": 13.666785714285714,
+      "median_latency_seconds": 15.830000000000002,
+      "abstention_count": 0,
+      "low_correctness_count": 3
+    }
+  ],
+  "aggregate": {
+    "count": 90,
+    "mean_correctness": 0.9005088888888889,
+    "mean_citation_support": 0.7555555555555555,
+    "mean_latency_seconds": 13.275222222222222,
+    "median_latency_seconds": 14.57,
+    "failed_items": 0,
+    "abstentions": 1,
+    "low_correctness_count": 14,
+    "model_purposes": {
+      "tool selection and answer": 308,
+      "answer synthesis": 3,
+      "forced answer": 2
+    }
+  },
+  "items": [
+    {
+      "item_id": "fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952",
+      "trace_id": "95f2e0fa4cc16bb03ddb2c5a8469e119",
+      "question": "What Salander used when she was digging herself up?",
+      "correctness": 1.0,
+      "latency_seconds": 3.2,
+      "stopped": "content"
+    },
+    {
+      "item_id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
+      "trace_id": "d18323cb1412e203002d939db89462c9",
+      "question": "What is the importance of the ciggarrete case?",
+      "correctness": 1.0,
+      "latency_seconds": 18.05,
+      "stopped": "content"
+    },
+    {
+      "item_id": "5491526c-fa73-57bc-98c7-9bfc36fbf9a7",
+      "trace_id": "0eac340ce153d27bf4aa8054855ca712",
+      "question": "Does Mikael have savior complex?",
+      "correctness": 1.0,
+      "latency_seconds": 16.61,
+      "stopped": "content"
+    },
+    {
+      "item_id": "f5ac54db-aea2-522f-a5b6-2c2823abae2b",
+      "trace_id": "638a09cca30cf770abc47a07b587fb01",
+      "question": "Harriet flees to what country?",
+      "correctness": 1.0,
+      "latency_seconds": 4.83,
+      "stopped": "content"
+    },
+    {
+      "item_id": "a65a73f6-d521-5670-acee-7269c2799314",
+      "trace_id": "11e137a448488bb7902c8c02ace4cac5",
+      "question": "According to Cecilia, what event changed Harriet greatly?",
+      "correctness": 1.0,
+      "latency_seconds": 19.13,
+      "stopped": "content+synthesis"
+    },
+    {
+      "item_id": "360a9ab2-e684-597d-97b7-fb7d239f02d9",
+      "trace_id": "c293c4fc0939e7d21f3dafdabf664f8b",
+      "question": "Berger holds what position at Millennium?",
+      "correctness": 0.9,
+      "latency_seconds": 8.4,
+      "stopped": "content"
+    },
+    {
+      "item_id": "785e319a-89a1-5950-96cf-f99a23162a87",
+      "trace_id": "0fe34bc65f228da53fbfd34d5f84c35e",
+      "question": "Did Salander and Mikael have affair?",
+      "correctness": 1.0,
+      "latency_seconds": 19.7,
+      "stopped": "content"
+    },
+    {
+      "item_id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
+      "trace_id": "bb3cacb7a38666e3b4e70b0a36ba2d34",
+      "question": "Who tried to shoot Mikael?",
+      "correctness": 0.5,
+      "latency_seconds": 12.42,
+      "stopped": "content"
+    },
+    {
+      "item_id": "c51aa2b1-bc66-5f9b-a323-23138d35675f",
+      "trace_id": "bc7a55f75ea5ff836ab53054517a6820",
+      "question": "Who gave the cigarette case to Salander?",
+      "correctness": 0.9,
+      "latency_seconds": 5.15,
+      "stopped": "content"
+    },
+    {
+      "item_id": "276fb010-6f69-5aef-9593-de095b841537",
+      "trace_id": "a25a7568ee1c8d776fbd581ae8f3e2a3",
+      "question": "What is armageddon?",
+      "correctness": 0.95,
+      "latency_seconds": 8.23,
+      "stopped": "content+synthesis"
+    },
+    {
+      "item_id": "9cec0dd1-4ede-5f14-8162-8de3c76938a8",
+      "trace_id": "3ab0dcd0545d1a4fb8f58a5fb08bc008",
+      "question": "when was she wearing the armageddon shirt?",
+      "correctness": 0.05,
+      "latency_seconds": 6.33,
+      "stopped": "content"
+    },
+    {
+      "item_id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+      "trace_id": "6c915986ca538fe94728d86fb8893d02",
+      "question": "what happened to martin vanger? who killed him?",
+      "correctness": 1.0,
+      "latency_seconds": 19.28,
+      "stopped": "content"
+    },
+    {
+      "item_id": "a6ee3143-428c-5d8e-8d8e-d131dc92ac54",
+      "trace_id": "53f1fd3ea084d39eb56ceb64d930f45e",
+      "question": "Who killed Harriet?",
+      "correctness": 0.9,
+      "latency_seconds": 0.93,
+      "stopped": "premise"
+    },
+    {
+      "item_id": "c8154831-38ea-5acb-80fb-726086886e91",
+      "trace_id": "8b503bc84b49479337f39d60e5049fe1",
+      "question": "For what crime is Blomkvist tried and convicted?",
+      "correctness": 1.0,
+      "latency_seconds": 17.38,
+      "stopped": "content"
+    },
+    {
+      "item_id": "60f9103e-ea08-57f5-983a-3b6ae7069feb",
+      "trace_id": "0c7676f82530daf25f331a63a0cb038d",
+      "question": "How does Gottfried Vanger die?",
+      "correctness": 1.0,
+      "latency_seconds": 6.58,
+      "stopped": "content"
+    },
+    {
+      "item_id": "1f2db2c5-b52c-5442-907a-c2d64e3372e2",
+      "trace_id": "0df4ca919c8447ca175c4fba5c6594c2",
+      "question": "Why does Salander first go to Bjurman for money?",
+      "correctness": 0.75,
+      "latency_seconds": 12.31,
+      "stopped": "content"
+    },
+    {
+      "item_id": "b6e2949b-a8e6-579a-a278-eef587eb89c8",
+      "trace_id": "5804d5bd32b40ae0a3c13ce376b4469f",
+      "question": "Henrik hires Blomkvist for what purpose?",
+      "correctness": 1.0,
+      "latency_seconds": 3.85,
+      "stopped": "content"
+    },
+    {
+      "item_id": "b24bb936-5f63-5762-9c38-b3a0e0dc1862",
+      "trace_id": "ab3abbffe05ade3cecfceeb234f04985",
+      "question": "Blomkvist is sentenced to how many months in prison?",
+      "correctness": 1.0,
+      "latency_seconds": 2.76,
+      "stopped": "content"
+    },
+    {
+      "item_id": "72d2d675-3064-51e5-afb2-47bb226b49f2",
+      "trace_id": "7dd6b1ea70f022cfd66fa90cb66727b0",
+      "question": "What does Salander ultimately demand from Bjurman?",
+      "correctness": 1.0,
+      "latency_seconds": 10.9,
+      "stopped": "content"
+    },
+    {
+      "item_id": "d25ea938-52e0-5462-9bf8-c0150771c11a",
+      "trace_id": "35b80ad9ff79da442e14a90583dc1045",
+      "question": "How does Henrik Vanger describe his own family?",
+      "correctness": 1.0,
+      "latency_seconds": 16.15,
+      "stopped": "content"
+    },
+    {
+      "item_id": "3206cb57-2291-5a0f-9a6e-cb2317dfc8db",
+      "trace_id": "3a71dcb1747840c06af5eafd5344820f",
+      "question": "Why does Salander decide not to go to the police after her assault?",
+      "correctness": 0.975,
+      "latency_seconds": 17.48,
+      "stopped": "content"
+    },
+    {
+      "item_id": "a1915174-dbfd-530b-87d5-cc9795361340",
+      "trace_id": "b56345740740e319a64636b8f50c587d",
+      "question": "What media nickname is given to Mikael Blomkvist that he intensely dislikes?",
+      "correctness": 1.0,
+      "latency_seconds": 5.6,
+      "stopped": "content"
+    },
+    {
+      "item_id": "e6604c3c-f0f8-59a9-aaa5-08af5cfc4c32",
+      "trace_id": "dff1b94108e423cfb7686761f97a8508",
+      "question": "What medical condition leaves Lisbeth Salander's former guardian, Holger Palmgren, hospitalized?",
+      "correctness": 1.0,
+      "latency_seconds": 7.02,
+      "stopped": "content"
+    },
+    {
+      "item_id": "e02a591d-9ecc-53ff-9885-807890ade4bb",
+      "trace_id": "4ba1f5835440cb559c1b2fdc1cf6e9dc",
+      "question": "What is the name of Lisbeth Salander's estranged twin sister?",
+      "correctness": 1.0,
+      "latency_seconds": 6.54,
+      "stopped": "content"
+    },
+    {
+      "item_id": "87adacdf-5695-5e07-9cf3-253888a777f8",
+      "trace_id": "5a911530f0fa77bbf5a1c07c3bc290db",
+      "question": "Who murdered journalist Dag Svensson and his partner Mia Johansson?",
+      "correctness": 1.0,
+      "latency_seconds": 22.46,
+      "stopped": "content"
+    },
+    {
+      "item_id": "ef0f75d1-1894-5c3e-810d-7fe27a5e4845",
+      "trace_id": "f05f54684aa602a643ae1b7cb1e8d819",
+      "question": "Why is Ronald Niedermann unable to feel physical pain?",
+      "correctness": 1.0,
+      "latency_seconds": 7.51,
+      "stopped": "content"
+    },
+    {
+      "item_id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
+      "trace_id": "88d4f9b3720415cff592d4cde35c002d",
+      "question": "What is the name of the secret rogue unit within Säpo responsible for protecting Zalachenko and persecuting Lisbeth?",
+      "correctness": 0.95,
+      "latency_seconds": 18.59,
+      "stopped": "content"
+    },
+    {
+      "item_id": "2b47ac9a-3e55-56e4-b0d2-58dbd9bbf6ee",
+      "trace_id": "61f574e1fc7a8e8acebbbcf52dd5841b",
+      "question": "How does Lisbeth Salander acquire her massive personal fortune?",
+      "correctness": 0.525,
+      "latency_seconds": 18.8,
+      "stopped": "content"
+    },
+    {
+      "item_id": "ad6aba37-9261-56da-bf3b-713f0cf07851",
+      "trace_id": "f6f6b1d0b1ce9020afcaf0ca90f41a7f",
+      "question": "Who shoots and kills Alexander Zalachenko in Sahlgrenska Hospital?",
+      "correctness": 0.0,
+      "latency_seconds": 16.92,
+      "stopped": "content"
+    },
+    {
+      "item_id": "8e6b2339-a71e-56d2-9d02-1e079e40f3e4",
+      "trace_id": "19e19d150cb13452bfb1f3e36f99297b",
+      "question": "What false name appears on the doorplate of Lisbeth Salander's secret luxury apartment on Fiskargatan?",
+      "correctness": 1.0,
+      "latency_seconds": 9.1,
+      "stopped": "content"
+    },
+    {
+      "item_id": "02ad392b-b200-58ce-a96d-f7cd57a5a252",
+      "trace_id": "fd4bacca644ae31c0c96c1d7c2ecbbd2",
+      "question": "What academic mathematics book does Lisbeth Salander carry around and memorize?",
+      "correctness": 0.9,
+      "latency_seconds": 4.52,
+      "stopped": "content"
+    },
+    {
+      "item_id": "8becb9a1-f9bc-5dae-8068-628617294f1e",
+      "trace_id": "d217b6e2c7a879cac13f550e0b3bd0f7",
+      "question": "Why did Amazon women allegedly cut off one of their breasts, and where did they live?",
+      "correctness": 1.0,
+      "latency_seconds": 14.47,
+      "stopped": "content"
+    },
+    {
+      "item_id": "b02fc4c3-53b3-5c8d-9e75-ee6c717bb165",
+      "trace_id": "214a2213de3e8005dbfb431a1597a438",
+      "question": "What causes a total solar eclipse?",
+      "correctness": 1.0,
+      "latency_seconds": 1.95,
+      "stopped": "content"
+    },
+    {
+      "item_id": "05939427-895d-5d1d-a1e8-a022cc60d2c7",
+      "trace_id": "7657d11e1580784ef875099629f42752",
+      "question": "Who painted the Mona Lisa, and during which century was it created?",
+      "correctness": 1.0,
+      "latency_seconds": 4.99,
+      "stopped": "content"
+    },
+    {
+      "item_id": "08f5075a-61f3-531b-a483-0a11e4c86307",
+      "trace_id": "4c406fbbdb72d4c213ee718090d8afaa",
+      "question": "What is the standard chemical formula for table salt?",
+      "correctness": 1.0,
+      "latency_seconds": 1.51,
+      "stopped": "content"
+    },
+    {
+      "item_id": "58343746-a482-480d-b6d4-3e86f468a95c",
+      "trace_id": "6de3378b729f94d90cf06d24ddf73288",
+      "question": "What was the nickname of Mikael?",
+      "correctness": 1.0,
+      "latency_seconds": 6.36,
+      "stopped": "content"
+    },
+    {
+      "item_id": "8acd68c6-d285-42c3-b33b-ac2fb9833565",
+      "trace_id": "9bab9e76bf39d81035b041289d4faade",
+      "question": "How did Mikael found who was in the photo that Harriet was afraid of?",
+      "correctness": 0.5,
+      "latency_seconds": 23.92,
+      "stopped": "budget"
+    },
+    {
+      "item_id": "923590b4-884d-4c40-b39e-05a8569025ef",
+      "trace_id": "f706c6e9f9d6413da48eae5dc34fdf95",
+      "question": "Who is Salander's mother?",
+      "correctness": 1.0,
+      "latency_seconds": 7.21,
+      "stopped": "content"
+    },
+    {
+      "item_id": "1e785ac0-34a9-4b22-95c1-dd83cfff1764",
+      "trace_id": "842443c55bb241148ae9fa6220b4f642",
+      "question": "What is \"no compromises\"?",
+      "correctness": 1.0,
+      "latency_seconds": 11.87,
+      "stopped": "content"
+    },
+    {
+      "item_id": "36c50723-3b65-49f6-9d9b-70574cc9471c",
+      "trace_id": "2adfded6c8a830692740dcbe43a1198f",
+      "question": "What happened to Salander in the abandoned factory?",
+      "correctness": 0.6667,
+      "latency_seconds": 22.51,
+      "stopped": "content"
+    },
+    {
+      "item_id": "e43e2f16-b8e6-4735-8179-9ebd7cfbd42f",
+      "trace_id": "d76e7a67a5130b73765e9eed9a1752b3",
+      "question": "What did Salander said when she saw Mikael in the kitchen, when she was severely wounded?",
+      "correctness": 1.0,
+      "latency_seconds": 14.67,
+      "stopped": "content"
+    },
+    {
+      "item_id": "45d561b9-ca5e-4c5d-83cb-04b610da13dc",
+      "trace_id": "e1af879433f25fc2b0aa6049895bcea1",
+      "question": "When Mikael Blomkvist found Lisbeth Salander severely wounded on the kitchen bench at the Gosseberga farmhouse, he reached out to carefully loosen the gun from her hand. And then what Salander said to him?",
+      "correctness": 1.0,
+      "latency_seconds": 6.95,
+      "stopped": "content"
+    },
+    {
+      "item_id": "dece0abd-3214-459e-ae0a-ff5c4c75f38a",
+      "trace_id": "e29d7ef87b56b5008cbfe0b21694b72d",
+      "question": "What t-shirt was Salander wearing when they first met with Mikael in her house?",
+      "correctness": 0.0,
+      "latency_seconds": 23.45,
+      "stopped": "content+synthesis"
+    },
+    {
+      "item_id": "74355fed-d6cb-401c-9a41-ee80faaf18cd",
+      "trace_id": "e1eb9bf781f7e9e0be2cda816408c893",
+      "question": "How did Mikhail first know about Salander?",
+      "correctness": 0.5,
+      "latency_seconds": 15.21,
+      "stopped": "content"
+    },
+    {
+      "item_id": "ba2fffee-c82e-4029-9b0c-1c7a52bed602",
+      "trace_id": "d8f0cdc576b62f823d5853266a89f1cc",
+      "question": "What is Salander's fake identity?",
+      "correctness": 1.0,
+      "latency_seconds": 13.31,
+      "stopped": "content"
+    },
+    {
+      "item_id": "2dc486ee-9bb0-442e-b0a5-85f928955bc1",
+      "trace_id": "67fe5881a30aa6c6b79c43cab47766c2",
+      "question": "How did Mikael found who was in the photo that Harriet was afraid of? Who helped him, and how did he trace? Do not answer with only 1 specific detail, sum up the plot of this specific event",
+      "correctness": 0.45,
+      "latency_seconds": 26.58,
+      "stopped": "content"
+    },
+    {
+      "item_id": "832c526f-8c91-42df-8bd0-9a9a73ade474",
+      "trace_id": "4fbb84f433545c1aef876620b954e800",
+      "question": "What fake identities did Salander use throughout the story?",
+      "correctness": 1.0,
+      "latency_seconds": 21.83,
+      "stopped": "content"
+    },
+    {
+      "item_id": "7e3cbf3d-3e08-52f2-a0c9-7ad276b0d9ae",
+      "trace_id": "f7b968f6a924b4b92ed8ae462716ee1e",
+      "question": "Who helped  Mikael solved the phone numbers mystery in Harriet's diary?",
+      "correctness": 0.5,
+      "latency_seconds": 18.2,
+      "stopped": "content"
+    },
+    {
+      "item_id": "47774e8e-840f-5f02-bd06-14de38f2f8cb",
+      "trace_id": "34d2dbff27ee22e4ec737bca91728785",
+      "question": "Who is Lisbeth Salander?",
+      "correctness": 1.0,
+      "latency_seconds": 21.32,
+      "stopped": "content"
+    },
+    {
+      "item_id": "2df113f1-9330-53e8-b7dd-ddb4583a75c0",
+      "trace_id": "d09fd957f9cb21d29a5244565f3af171",
+      "question": "What Bjurman did to Salander?",
+      "correctness": 1.0,
+      "latency_seconds": 18.0,
+      "stopped": "content"
+    },
+    {
+      "item_id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
+      "trace_id": "ceb7217fcf717260ec21fda7ada849fa",
+      "question": "How Gottfried really died?",
+      "correctness": 0.9875,
+      "latency_seconds": 8.07,
+      "stopped": "content"
+    },
+    {
+      "item_id": "db4076fd-3812-5196-ac8d-5d436388f286",
+      "trace_id": "b4cef3b98cef170aa9e3bc3652643c65",
+      "question": "How Gottfried died?",
+      "correctness": 1.0,
+      "latency_seconds": 8.61,
+      "stopped": "content"
+    },
+    {
+      "item_id": "ce841aab-a26b-512b-8fa9-ba28cf3b0f20",
+      "trace_id": "5c5aaa62c4404d420db3f9fd6f8ef42f",
+      "question": "Who are the top 10 most important characters?",
+      "correctness": 1.0,
+      "latency_seconds": 28.86,
+      "stopped": "content"
+    },
+    {
+      "item_id": "3fc5cd25-8333-56d6-8c81-136571fc84fe",
+      "trace_id": "15cc85bb7ea3c6e573bf7c8a1836d3d1",
+      "question": "What present Salander bought for Mikael?",
+      "correctness": 0.95,
+      "latency_seconds": 5.33,
+      "stopped": "content"
+    },
+    {
+      "item_id": "6420cd1b-9adb-54ba-92ce-1c8a9d00435b",
+      "trace_id": "f725d653f40e6d442f6296c08cb47ea4",
+      "question": "Who killed Dag?",
+      "correctness": 0.95,
+      "latency_seconds": 15.91,
+      "stopped": "content"
+    },
+    {
+      "item_id": "569eb7d3-b4c5-5f6e-8adb-96ca33f1ed63",
+      "trace_id": "551af3778ce099dd076a1dc6cde3256b",
+      "question": "How Mikael understood that the numbers in Harriet's diary aren't phone numbers but biblical references?",
+      "correctness": 1.0,
+      "latency_seconds": 16.87,
+      "stopped": "content"
+    },
+    {
+      "item_id": "63be7c48-978b-5327-b7b3-7961e60dfc22",
+      "trace_id": "c2da55c1c9e87e5a20d3049d724be682",
+      "question": "Why Mikael agreed to work for Henrik?",
+      "correctness": 1.0,
+      "latency_seconds": 23.14,
+      "stopped": "content"
+    },
+    {
+      "item_id": "15f283dc-73bd-559d-befe-a6b8b0ab485e",
+      "trace_id": "a6aa08fc34c4ec49ad3199322b4654bd",
+      "question": "What's in Salander's backpack found by Mikael?",
+      "correctness": 0.975,
+      "latency_seconds": 24.38,
+      "stopped": "budget"
+    },
+    {
+      "item_id": "f469f451-9d95-5486-ae57-887054e9f03b",
+      "trace_id": "86a630778cccdd69847e992de0684448",
+      "question": "Who drives Saab?",
+      "correctness": 1.0,
+      "latency_seconds": 7.77,
+      "stopped": "content"
+    },
+    {
+      "item_id": "f929c2a2-5d3b-57f1-a68a-710959e9049b",
+      "trace_id": "be7d2ff566311d097dc5cb0f3e813009",
+      "question": "Are there any police officers with nicknames?",
+      "correctness": 1.0,
+      "latency_seconds": 14.75,
+      "stopped": "content"
+    },
+    {
+      "item_id": "ed7d4adb-8663-5e81-916a-132374be26e5",
+      "trace_id": "0aca1814cc11bc09ef2fb876d6d092a3",
+      "question": "What are  the nicknames used in the book?",
+      "correctness": 1.0,
+      "latency_seconds": 20.14,
+      "stopped": "content"
+    },
+    {
+      "item_id": "229240f9-8db4-5030-a013-f045efbe5d41",
+      "trace_id": "c4a25bbf5e971d13cfb23f25d7cad740",
+      "question": "How Salander survived with a bullet in the head?",
+      "correctness": 1.0,
+      "latency_seconds": 17.23,
+      "stopped": "content"
+    },
+    {
+      "item_id": "8db24d50-f1d6-55b9-bee7-a3c7f99aa3a0",
+      "trace_id": "42e857928ca436f650803897611904de",
+      "question": "what is the summary of the story?",
+      "correctness": 1.0,
+      "latency_seconds": 26.83,
+      "stopped": "content"
+    },
+    {
+      "item_id": "87382e52-ad6e-5336-9aa1-1b0d29cfc8ed",
+      "trace_id": "780b2d5c45b7c2b6180892c87242d638",
+      "question": "what is the sumary of the first book?",
+      "correctness": 1.0,
+      "latency_seconds": 33.45,
+      "stopped": "content"
+    },
+    {
+      "item_id": "69df13bf-aadd-56b3-80d4-97522a6854ce",
+      "trace_id": "581bb00d6ddccdbc3b008fc11c2389b6",
+      "question": "What happened to Richard Forbes?",
+      "correctness": 0.9833,
+      "latency_seconds": 16.1,
+      "stopped": "content"
+    },
+    {
+      "item_id": "4c4bec14-ae13-5bc8-a59d-974165fe1bd3",
+      "trace_id": "b21c56da1be12aaa6995a477b8cf513a",
+      "question": "What is the relationship between Berger and Mikael?",
+      "correctness": 0.4833,
+      "latency_seconds": 5.14,
+      "stopped": "content"
+    },
+    {
+      "item_id": "c8687e69-1da6-5f24-8ce6-92835741c8a4",
+      "trace_id": "5ccdc9de6fc58dd23b6c2a1cdb2ec07f",
+      "question": "Where was Gottfried's cabin located?",
+      "correctness": 1.0,
+      "latency_seconds": 4.17,
+      "stopped": "content"
+    },
+    {
+      "item_id": "0c118dcd-56c5-5a41-970f-1138fddfdd55",
+      "trace_id": "ea7d6446279489be85df4a0eb3cb31df",
+      "question": "Did ARmansky and Salander had an affair?",
+      "correctness": 0.975,
+      "latency_seconds": 18.01,
+      "stopped": "content"
+    },
+    {
+      "item_id": "d56c8075-e9d0-549c-801c-64233d45b3ed",
+      "trace_id": "498e562c3a126a17e8733f7e10003b02",
+      "question": "Why Harriet went to Australia?",
+      "correctness": 1.0,
+      "latency_seconds": 8.24,
+      "stopped": "content"
+    },
+    {
+      "item_id": "b2919027-a60a-5b43-935e-221b4d99df2a",
+      "trace_id": "5c8fb422eb1a043613c1d55bec535a7b",
+      "question": "What Paolo Roberto was thinking when he was in a fight with Niederman?",
+      "correctness": 1.0,
+      "latency_seconds": 15.56,
+      "stopped": "content"
+    },
+    {
+      "item_id": "58f31047-d68c-5735-9bdc-26c7320f23a9",
+      "trace_id": "fafd46c56fea68be254201336259ad89",
+      "question": "How name Zala and Salander related?",
+      "correctness": 0.675,
+      "latency_seconds": 7.21,
+      "stopped": "content"
+    },
+    {
+      "item_id": "e66c3106-c81b-56b2-8732-7c2a52ce2843",
+      "trace_id": "bf31fc5c1d41a5a8688a69d7c0f53dca",
+      "question": "What happened to the cat in Hedeby cabin?",
+      "correctness": 1.0,
+      "latency_seconds": 22.73,
+      "stopped": "content"
+    },
+    {
+      "item_id": "84c345fd-c701-580e-88d7-4ea0bbf4b1d9",
+      "trace_id": "8d8b5351d436c8d77b988d73a17c90ba",
+      "question": "Who was Andersson?",
+      "correctness": 1.0,
+      "latency_seconds": 16.33,
+      "stopped": "content"
+    },
+    {
+      "item_id": "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc",
+      "trace_id": "2f68532ad61bdc061f48e4c922350184",
+      "question": "What is Millennium?",
+      "correctness": 0.4833,
+      "latency_seconds": 5.28,
+      "stopped": "content"
+    },
+    {
+      "item_id": "d26a8ea4-4665-5502-aa3b-7959c8a3e874",
+      "trace_id": "5db041b98c5f74272b8ee0a491867815",
+      "question": "What tattoos Salander had?",
+      "correctness": 0.975,
+      "latency_seconds": 17.1,
+      "stopped": "content"
+    },
+    {
+      "item_id": "9fd61c41-644e-5e6d-ba59-04d60bef23f7",
+      "trace_id": "2060ed508db8b349b8e5157863a91209",
+      "question": "What computer equipments Salander is using? List all.",
+      "correctness": 1.0,
+      "latency_seconds": 19.02,
+      "stopped": "content"
+    },
+    {
+      "item_id": "604151de-dce5-51ff-ae30-0b4fdc89adeb",
+      "trace_id": "72e563b7cdea1e7f63ec859576826c12",
+      "question": "Why Salander didn't talk with shrinks?",
+      "correctness": 1.0,
+      "latency_seconds": 16.47,
+      "stopped": "content"
+    },
+    {
+      "item_id": "00e4a32f-7c35-513f-a71e-dda8ebe41233",
+      "trace_id": "d0160075421ffe7648942396076817eb",
+      "question": "Does Salander have a good memory?",
+      "correctness": 1.0,
+      "latency_seconds": 5.04,
+      "stopped": "content"
+    },
+    {
+      "item_id": "7bc41830-1eea-5f09-9aba-2846b7ebd465",
+      "trace_id": "94555852e85d72bc0d06e911ac2e6d65",
+      "question": "What special abilities does Salander have?",
+      "correctness": 1.0,
+      "latency_seconds": 21.59,
+      "stopped": "content"
+    },
+    {
+      "item_id": "a385d39a-767a-514a-a858-573e337356ad",
+      "trace_id": "ee6a61e650825f77f38ab21c44a6fc3a",
+      "question": "How Mikale knows that Salander is a hacker?",
+      "correctness": 1.0,
+      "latency_seconds": 8.03,
+      "stopped": "content"
+    },
+    {
+      "item_id": "566f5c84-953b-5b8b-b042-ce7b1519dc35",
+      "trace_id": "c2c30ea24a79ae79a7cae8d52808183f",
+      "question": "Is Salander a hacker?",
+      "correctness": 1.0,
+      "latency_seconds": 7.41,
+      "stopped": "content"
+    },
+    {
+      "item_id": "df0f4533-c695-59f0-8764-fca22d15cacc",
+      "trace_id": "55f4b6f316803d5d5a7732be7cb21196",
+      "question": "How did Salander learn hacking skills?",
+      "correctness": 0.925,
+      "latency_seconds": 18.14,
+      "stopped": "content"
+    },
+    {
+      "item_id": "16018f6b-e1ee-59c2-b564-fe3e07567c19",
+      "trace_id": "adb166af7d661b24e32c6268c533f2a6",
+      "question": "What is the name of the girl with the dragon tattoo?",
+      "correctness": 0.9,
+      "latency_seconds": 3.9,
+      "stopped": "content"
+    },
+    {
+      "item_id": "a328f662-d3a1-53af-a4a1-326ffe49e972",
+      "trace_id": "a51dc73b96e87b382714403e0621b728",
+      "question": "Who is Lisbeth Salander's father?",
+      "correctness": 1.0,
+      "latency_seconds": 2.77,
+      "stopped": "content"
+    },
+    {
+      "item_id": "10722a9f-1262-53ae-8f73-11ff27be91d2",
+      "trace_id": "c396a7063411fc56eda8a07a4f1e3553",
+      "question": "What happened to Teleborian in the end of the court?",
+      "correctness": 1.0,
+      "latency_seconds": 16.57,
+      "stopped": "content"
+    },
+    {
+      "item_id": "74117b4c-998b-580d-8b3c-8be9f9558f89",
+      "trace_id": "57c42b12adb07681df9612f948f7415b",
+      "question": "Who is Plague?",
+      "correctness": 1.0,
+      "latency_seconds": 9.16,
+      "stopped": "content"
+    },
+    {
+      "item_id": "9f4dbacc-0496-5467-9277-baed795e4995",
+      "trace_id": "4f760c64bf3c88165dae7f7744c473d2",
+      "question": "How was Salander's attitude during the court?",
+      "correctness": 1.0,
+      "latency_seconds": 20.47,
+      "stopped": "content"
+    },
+    {
+      "item_id": "548b78a7-b772-527c-9f67-b76bfd7439bf",
+      "trace_id": "e2a3a61a847940a68574e613c1da1dd3",
+      "question": "Who is Bubble?",
+      "correctness": 1.0,
+      "latency_seconds": 8.57,
+      "stopped": "content"
+    },
+    {
+      "item_id": "5d14b8f3-5885-5fb0-9fde-992ccdefb860",
+      "trace_id": "daf48633c6d2dd5d6c2489ee69985a75",
+      "question": "What is Lisbeth Salander known for?",
+      "correctness": 0.95,
+      "latency_seconds": 18.22,
+      "stopped": "content"
+    },
+    {
+      "item_id": "f1256259-2eb3-5e89-9b74-eca672a8a0f5",
+      "trace_id": "bd3c4ba001b984d41a72f66aaf775c31",
+      "question": "Who is Mikael Blomkvist?",
+      "correctness": 0.9167,
+      "latency_seconds": 11.16,
+      "stopped": "content"
+    }
+  ]
+}

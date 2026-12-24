@@ -25,6 +25,11 @@ import re
 import time
 
 
+def _finalization_text(state: AgentState, text: str) -> str:
+    """Keep selected evidence complete in the draft; preserve released behavior."""
+    return text if state.settings.full_evidence_finalization else text[:900]
+
+
 def _verify_submission(state: AgentState, answer: str, ids: list[str], extra_ids: list[str] = ()) -> tuple[bool, str]:
     """Ask the model whether the cited passages (or a passage a tool read on purpose) state the proposed answer."""
     from app.agent.latency import maybe_handle_verification
@@ -59,7 +64,7 @@ def _verify_submission(state: AgentState, answer: str, ids: list[str], extra_ids
             continue
         row = state.evidence.get(short) or context[0]
         blocks.append(f"[E{position}] id={short} | {row.get('book')} | {row.get('chapter')}\n" + "\n".join(
-            f"paragraph {item.get('paragraph')}: {(item.get('text') or '')[:900]}" for item in context))
+            f"paragraph {item.get('paragraph')}: {_finalization_text(state, item.get('text') or '')}" for item in context))
     prompt = (f"Question: {state.question}\n\nProposed answer: {answer}\n\nPassages:\n" + "\n\n".join(blocks)
               + "\n\nDoes at least one passage state the main answer to the question, even if worded differently? "
                 "A passage that only mentions the topic, or states the opposite, is not support. A passage that only says "
@@ -198,7 +203,7 @@ def _synthesize(state: AgentState) -> tuple[str, list[str]] | None:
     if not rows:
         return None
     blocks = [f"[{row['id'][:8]}] {row.get('book')} | {row.get('chapter')} | paragraph {row.get('paragraph')}\n"
-              f"{(row.get('text') or '')[:900]}" for row in rows]
+              f"{_finalization_text(state, row.get('text') or '')}" for row in rows]
     prompt = f"Question: {state.question}\n\nEvidence:\n" + "\n\n".join(blocks)
     try:
         reply = _tracked_agent_chat(state, [{"role": "system", "content": agent_synthesis_prompt(_SYNTHESIS_SYSTEM)},

@@ -90,6 +90,8 @@ class AgentSettings:
     turn5_tail_fixes: bool = setting(False, 'boolean', 'Enable direct false-premise resolution on Turn 1 when premise_evidence confirms the subject is alive, zero-hit misspelled-name recovery under disable_unused_indexes, and concise 5-scene overview prefill for broad summary/list queries (commit f9a29e7; default True in v2.33).', 'app/agent/latency.py')
     parallel_prechecks_and_tools: bool = setting(False, 'boolean', 'Extract explicit pronoun-safe when/while moment clauses without the redundant LLM rewrite call and extend parallel tool prefetching to mixed semantic_search, keyword_search, and search_scenes batches (commits 3dd1230, f31195c; default True in v2.33).', 'app/agent/latency.py')
     streaming_tool_pipeline: bool = setting(False, 'boolean', 'Stream Ollama chat responses on tool-selection turns and launch read-only search/scene tool prefetches as soon as each tool call finishes streaming, overlapping retrieval with remaining LLM decode (commit 1ac2d73; default True in v2.33).', 'app/agent/latency.py')
+    full_evidence_finalization: bool = setting(False, 'boolean', 'Use complete selected passages in synthesis and always-on submission verification instead of the legacy 900-character cap; enabled in released v2.34.', 'app/agent/submission.py')
+    tool_free_budget_answer: bool = setting(False, 'boolean', 'Omit tool schemas during preserve_cache budget-answer generation while retaining conversation history; may reduce provider prompt-cache reuse; enabled in released v2.34.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

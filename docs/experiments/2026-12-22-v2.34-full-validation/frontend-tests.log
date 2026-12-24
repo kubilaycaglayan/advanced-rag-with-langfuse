@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: maps only cited passages, keeping citation order
+ok 1 - maps only cited passages, keeping citation order
+  ---
+  duration_ms: 1.401054
+  type: 'test'
+  ...
+# Subtest: normalizes the connection IP without trusting forwarding headers
+ok 2 - normalizes the connection IP without trusting forwarding headers
+  ---
+  duration_ms: 2.550377
+  type: 'test'
+  ...
+# Subtest: trusts Cloudflare client IP only on an enabled local proxy connection
+ok 3 - trusts Cloudflare client IP only on an enabled local proxy connection
+  ---
+  duration_ms: 0.118683
+  type: 'test'
+  ...
+# Subtest: explains quota wait times in plain language
+ok 4 - explains quota wait times in plain language
+  ---
+  duration_ms: 0.099577
+  type: 'test'
+  ...
+# Subtest: names the session after the client IP
+ok 5 - names the session after the client IP
+  ---
+  duration_ms: 0.189706
+  type: 'test'
+  ...
+# Subtest: groups questions by IP and passes the stable browser ID as the user
+ok 6 - groups questions by IP and passes the stable browser ID as the user
+  ---
+  duration_ms: 28.790033
+  type: 'test'
+  ...
+# Subtest: streams answer tokens and ends with the same payload a plain request gets
+ok 7 - streams answer tokens and ends with the same payload a plain request gets
+  ---
+  duration_ms: 3.698597
+  type: 'test'
+  ...
+# Subtest: production allows one active question per IP and releases the slot after completion or failure
+ok 8 - production allows one active question per IP and releases the slot after completion or failure
+  ---
+  duration_ms: 9.600742
+  type: 'test'
+  ...
+# Subtest: production allows concurrent localhost questions
+ok 9 - production allows concurrent localhost questions
+  ---
+  duration_ms: 7.857557
+  type: 'test'
+  ...
+# Subtest: forwards the upstream quota response and Retry-After header
+ok 10 - forwards the upstream quota response and Retry-After header
+  ---
+  duration_ms: 3.354633
+  type: 'test'
+  ...
+# Subtest: rejects invalid feedback before contacting Langfuse
+ok 11 - rejects invalid feedback before contacting Langfuse
+  ---
+  duration_ms: 1.443514
+  type: 'test'
+  ...
+# Subtest: links helpfulness feedback to an owned trace in the UI environment
+ok 12 - links helpfulness feedback to an owned trace in the UI environment
+  ---
+  duration_ms: 1.600678
+  type: 'test'
+  ...
+# Subtest: finds the root observation when it is on a later Langfuse page
+ok 13 - finds the root observation when it is on a later Langfuse page
+  ---
+  duration_ms: 2.527855
+  type: 'test'
+  ...
+# Subtest: shows trace steps only to the browser session that created the trace
+ok 14 - shows trace steps only to the browser session that created the trace
+  ---
+  duration_ms: 3.574866
+  type: 'test'
+  ...
+# Subtest: serves the built UI, falls back to it for app paths, and keeps API and asset misses as 404s
+ok 15 - serves the built UI, falls back to it for app paths, and keeps API and asset misses as 404s
+  ---
+  duration_ms: 10.302416
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 173.652117

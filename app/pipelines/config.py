@@ -8,7 +8,7 @@ from functools import lru_cache
 import json
 import os
 import math
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -43,6 +43,9 @@ class GenerationSettings:
             raise ValueError("generation output_budgets must contain positive integers")
 
 
+RetrievalRuntime = bool | Literal["embedder", "reranker", "prefill"]
+
+
 @dataclass(frozen=True)
 class ResolvedPipelineConfig:
     retrieval_mode: str = "full"
@@ -66,6 +69,7 @@ class ResolvedPipelineConfig:
     entity_index_checksum: str | None = None
     corpus_checksum: str = ""
     prompt_hashes: Mapping[str, str] | None = None
+    onnx_retrieval_runtime: RetrievalRuntime = False
 
     def __post_init__(self) -> None:
         for field_name in ("entity_index", "entity_index_checksum"):
@@ -93,6 +97,9 @@ class ResolvedPipelineConfig:
                 raise ValueError(f"{name} is out of range")
         if self.passage_overlap and not self.min_passage_chars:
             raise ValueError("passage_overlap requires min_passage_chars (paragraph merging)")
+        runtime = self.onnx_retrieval_runtime
+        if not isinstance(runtime, bool) and runtime not in ("embedder", "reranker", "prefill"):
+            raise ValueError("onnx_retrieval_runtime must be a boolean, 'embedder', 'reranker' or 'prefill'")
         for name in ("hyde", "parallel_transformations", "name_completion", "scene_thinking"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
@@ -106,6 +113,8 @@ class ResolvedPipelineConfig:
 
     def manifest(self) -> dict[str, Any]:
         value = asdict(self)
+        if not self.onnx_retrieval_runtime:
+            value.pop("onnx_retrieval_runtime")
         if self.entity_index is None:
             value.pop("entity_index")
             value.pop("entity_index_checksum")

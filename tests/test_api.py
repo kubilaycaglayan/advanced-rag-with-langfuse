@@ -86,7 +86,7 @@ class InteractiveAskContract(TestCase):
                                                                     "pipeline_version": "v1", "pipeline_derived": False}), \
              patch.dict("os.environ", {"FRONTEND_RATE_LIMIT_ENABLED": "true"}), \
              patch("app.api.questions.reserve_request") as reserve:
-            result = ask(AskRequest(question="Who?", engine="agent", source="frontend", session_id="ui-127-0-0-1", user_id="interactive-ui-browser", client_ip="127.0.0.1", cache_mode="bypass"))
+            result = ask(AskRequest(question="Who?", engine="agent", source="frontend", session_id="ui-127-0-0-1", user_id="interactive-ui-browser", comparison_id="comparison-1", client_ip="127.0.0.1", cache_mode="bypass"))
             ask(AskRequest(question="Who?", engine="agent", source="api", client_ip="192.0.2.12", cache_mode="bypass"))
             reserve.assert_not_called()
 
@@ -98,8 +98,9 @@ class InteractiveAskContract(TestCase):
         self.assertEqual(attributes[0]["user_id"], "interactive-ui-browser")
         self.assertIsNone(attributes[1]["user_id"])
         self.assertEqual(attributes[0]["metadata"]["pipeline_id"], "pipeline-v1-12345678")
+        self.assertEqual(attributes[0]["metadata"]["comparison_id"], "comparison-1")
         self.assertIn("pipeline:pipeline-v1-12345678", attributes[0]["tags"])
-        self.assertEqual(observations[0]["metadata"], {"clientIp": "127.0.0.1"})
+        self.assertEqual(observations[0]["metadata"], {"clientIp": "127.0.0.1", "comparison_id": "comparison-1"})
         self.assertIsNone(observations[1]["metadata"])
 
     def test_ask_defaults_to_the_agent_engine(self):
@@ -278,7 +279,7 @@ class VersionPayloadContract(TestCase):
                     response = client.post("/experiments/run", json={"customPayload": payload}, headers=headers)
                     self.assertEqual(response.status_code, 400, response.text)
 
-    def test_langfuse_remote_payload_selects_v2_16_before_queueing(self):
+    def test_langfuse_remote_payload_selects_explicit_released_pipeline_before_queueing(self):
         dataset = SimpleNamespace(id="dataset-1", project_id="project-1")
         project = SimpleNamespace(id="project-1", name="millenium")
         fake = SimpleNamespace(get_dataset=lambda name: dataset,
@@ -289,10 +290,10 @@ class VersionPayloadContract(TestCase):
              patch("app.api.experiments.langfuse_enabled", return_value=True), \
              patch("app.api.experiments.submit", return_value=(row, True)) as submit:
             response = TestClient(app).post("/experiments/run", json={"datasetName": "QA.csv",
-                "customPayload": json.dumps({"pipeline": "v2.27"})},
+                "customPayload": json.dumps({"pipeline": "v2.33"})},
                 headers={"X-Experiment-Trigger-Token": "test-token"})
         self.assertEqual(response.status_code, 202, response.text)
         payload = submit.call_args.args[0]
-        self.assertEqual(payload["pipeline"], "v2.27")
+        self.assertEqual(payload["pipeline"], "v2.33")
         self.assertEqual(payload["settings"], {})
-        self.assertEqual(payload["variant_label"], "v2.27")
+        self.assertEqual(payload["variant_label"], "v2.33")

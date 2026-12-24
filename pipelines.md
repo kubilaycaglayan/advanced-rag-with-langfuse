@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.33, carrying forward v2.32 while adopting `native_plain_text_answers` (removing `submit_answer` from tool schemas and accepting direct plain-text cited replies and abstentions, commit `9c7c1e5`), `compact_tool_outputs` (flat-line tool outputs with in-session duplicate snippet and scene-summary suppression, commit `469acd5`), `fast_retrieval_rerank` (positive Qdrant `collection_exists` caching and INT8 dynamic-quantized synthesis/moment reranking at full 30-candidate recall, commits `5a8e42a`, `f9a29e7`), `turn5_tail_fixes` (direct Turn-1 false-premise resolution, zero-hit misspelled-name recovery under `disable_unused_indexes`, and 5-scene overview prefill for broad summary/list queries, commit `f9a29e7`), `parallel_prechecks_and_tools` (pronoun-safe explicit moment clause extraction and mixed-tool parallel prefetching, commits `3dd1230`, `f31195c`), and `streaming_tool_pipeline` (streaming Ollama tool turns to overlap retrieval with remaining decode, commit `1ac2d73`), plus the concurrent `embedder`/`reranker` initialization lock fix (`eccfb0d`).
+The default is v2.34, carrying forward v2.33 with complete selected evidence in synthesis and always-on submission verification (`full_evidence_finalization`) and tool-free forced budget answers (`tool_free_budget_answer`). Adopted on 2026-12-22 after the 90-question, four-dataset validation and explicit user approval. Historical released definitions remain unchanged.
 
 ```json
 {
-  "default": "v2.33"
+  "default": "v2.34"
 }
 ```
 
@@ -2356,5 +2356,145 @@ Conversation handoff retains its separate byte-level fingerprint.
     }
   },
   "notes": "Released as the default on 2026-12-17; adopts Combined Bundle A single-model optimizations (native_plain_text_answers 9c7c1e5 + compact_tool_outputs 469acd5 + fast_retrieval_rerank 5a8e42a/f9a29e7 + turn5_tail_fixes f9a29e7 + parallel_prechecks_and_tools 3dd1230/f31195c + streaming_tool_pipeline 1ac2d73, plus concurrent retrieval lock fix eccfb0d), reducing 4-dataset (90-item) mean latency from 17.20s to 14.53s (-15.5%, 70/90 faster, QA.csv 14.11s to 11.09s -21.4% / 9.40s median, p90 29.04s to 26.10s), prompt eval by 28.7%, non-LLM time by 19.2%, and decode by 7.9%, while raising mean correctness (0.9125 to 0.9283, +0.0159) and citation support (0.7667 to 0.7697) with zero extra VRAM model."
+}
+```
+
+## Version v2.34
+
+Released default for complete finalization evidence and tool-free forced answers, adopted on 2026-12-22.
+
+```json
+{
+  "id": "v2.34",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Released and adopted as default on 2026-12-22 after user approval. Carries forward v2.33 with full_evidence_finalization and tool_free_budget_answer enabled. Validated across QA.csv (36), Additional Questions (11), set3 (15), and right-set-3 (28): all 90 items completed with zero execution, evaluation, or telemetry errors. Scores and limitations are recorded in docs/experiments/2026-12-22-v2.34-full-validation/README.md. Regression coverage and a live forced-answer request check precede adoption."
 }
 ```

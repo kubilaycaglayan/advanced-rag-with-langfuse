@@ -79,7 +79,7 @@ services:
       - qdrant
     restart: unless-stopped
     network_mode: host
-    command: ["python", "server.py", "--compare-entity-index", "ec2_b84f61c1b103b1881af72a540945605df1c0048cfbdcd10b58628ddf4360a3ce"]
+    command: ["python", "server.py", "--compare-entity-index", "ec2_b84f61c1b103b1881af72a540945605df1c0048cfbdcd10b58628ddf4360a3ce", "--chat-app-url", "http://127.0.0.1:8766", "--chat-pipeline", "Step 3 CPT + retrieval", "--chat-model", "step3=Step 3 trained + retrieval=qwen3-1.7b:cpt-expA-q4km"]
     volumes:
       - ./data/millennium:/workspace/data/millennium:ro
       - ./corpora/millennium:/workspace/corpora/millennium:ro

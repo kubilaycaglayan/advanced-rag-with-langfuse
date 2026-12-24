@@ -147,6 +147,8 @@ input, select {
   padding: .85rem 0;
 }
 .index-list a { font-weight: 600; }
+.skip-link { position: absolute; left: -10000px; top: auto; }
+.skip-link:focus { left: 1rem; top: 1rem; z-index: 5; padding: .6rem .8rem; background: white; border: 2px solid var(--accent); }
 
 .masthead > a { color: white; }
 .embedding-page { width: min(100%, 84rem); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2.5rem) 2rem; }
@@ -169,6 +171,37 @@ input, select {
   .ranking-columns { grid-template-columns: minmax(0, 1fr); }
   .embedding-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .query-field { grid-column: 1 / -1; }
+}
+
+.model-chat-page { width: min(100%, 100rem); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2.5rem) 2rem; }
+.chat-form { padding-block: 1.25rem; }
+.chat-form textarea { width: 100%; resize: vertical; min-height: 5rem; margin: .35rem 0 .9rem; padding: .7rem; border: 1px solid #aab8b4; border-radius: .35rem; }
+.chat-form button { background: var(--accent); color: white; margin-top: .8rem; }
+.chat-form button:hover { background: var(--dark); }
+.model-picker { display: flex; flex-wrap: wrap; gap: .6rem; border: 0; padding: 0; margin: 0; }
+.model-picker legend { width: 100%; font-weight: 600; padding: 0; }
+.model-option { display: grid; grid-template-columns: auto auto; gap: .2rem .5rem; align-items: center; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .35rem; background: white; cursor: pointer; }
+.model-option input { width: auto; margin: 0; grid-row: 1 / 3; }
+.model-option code { grid-column: 2; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.chat-status { min-height: 1.4rem; }
+.model-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+.model-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: white; overflow-wrap: anywhere; }
+.model-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); padding-bottom: .7rem; }
+.model-card-heading h2 { margin: 0; text-wrap: balance; }
+.model-card-heading code { color: var(--muted); font-size: .75rem; text-align: right; }
+.model-status { min-height: 1.4rem; color: var(--muted); font-size: .875rem; margin-top: .75rem; }
+.model-answer { min-height: 8rem; white-space: pre-wrap; line-height: 1.6; font: 1.05rem/1.65 Georgia, serif; }
+.model-details { margin-top: 1rem; font-size: .875rem; }
+.model-details details { border-top: 1px solid var(--line); padding: .6rem 0; }
+.model-details summary { color: var(--accent); cursor: pointer; }
+.model-details pre { white-space: pre-wrap; max-height: 24rem; overflow: auto; font: .8rem/1.5 ui-monospace, monospace; }
+.model-metadata { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; margin: 0 0 .5rem; font-variant-numeric: tabular-nums; }
+.model-metadata dt { color: var(--muted); }
+.model-metadata dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .model-results { grid-template-columns: minmax(0, 1fr); }
+  .model-card-heading { display: block; }
+  .model-card-heading code { display: block; text-align: left; margin-top: .35rem; }
 }
 
 #scene-explorer .neighbor-form { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }

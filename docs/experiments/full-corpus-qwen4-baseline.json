@@ -1,0 +1,16 @@
+{
+  "variant_label": "qwen4-35b-a3b-900k-q8kv-lowthink",
+  "datasets": ["QA.csv", "Additional Questions", "set3", "right-set-3"],
+  "user_prompt_prefix": "Answer concisely using only the provided corpus; if the question is unrelated to or unsupported by the corpus, clearly abstain and state that the corpus does not contain the answer.",
+  "model": {
+    "model": "qwen4:35b-a3b",
+    "ollama_url": "http://127.0.0.1:11436",
+    "num_ctx": 900096,
+    "kv_cache_type": "q8_0",
+    "think": "low",
+    "temperature": null,
+    "keep_alive": -1,
+    "read_timeout_seconds": 1800
+  },
+  "correctness_evaluator": "answer_correctness_v2"
+}

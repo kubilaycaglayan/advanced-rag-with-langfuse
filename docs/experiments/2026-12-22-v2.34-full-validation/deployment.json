@@ -1,0 +1,54 @@
+{
+  "verified_at": "2026-12-22T23:07:57.832714+00:00",
+  "release_commit": "b5c63329100a4e34c45cd429963123e1e5e75fd9",
+  "prior_images": {
+    "app": "sha256:45d796cad41544d32bab516218540c57a222a33dd7c5a0a82f496df1723898f5",
+    "frontend": "sha256:1dce414b3ed6f62487e65714a95d441c4a2b8834500a313e71bbc28f89679799"
+  },
+  "app_image": "sha256:c691a3eccf0fbdb824f156bd7bd119b1707c065bf2588fe82f6c44ded64991c0",
+  "frontend_image": "sha256:3fd15e7160ff2cc8f4e652d4a49f70b19286e6c5d557802d7915aaa2710e0537",
+  "health": {
+    "status": "ok",
+    "qdrant": "ok",
+    "corpus_id": "millennium",
+    "corpus_dir": "/corpora/millennium/books"
+  },
+  "oracle_home_status": 200,
+  "oracle_asset_status": 200,
+  "oracle_asset": "/assets/index-Eb8kvY8c.js",
+  "default_api": {
+    "pipeline_version": "v2.34",
+    "pipeline_status": "released",
+    "pipeline_id": "pipeline-v2.34-d01313ae",
+    "pipeline_derived": false,
+    "trace_id": "d2493064f31d742365f2d1ab8de8f78a",
+    "answer": "Miriam Wu gave the cigarette case to Salander. [E1]",
+    "latency_seconds": 17.72
+  },
+  "oracle_json": {
+    "pipelineId": "pipeline-v2.34-d01313ae",
+    "traceId": "74a8e807b9fb489937e6b36ae7aef32c",
+    "answer": "Miriam Wu gave the cigarette case to Salander. [E1]",
+    "pipelineSeconds": 2.53
+  },
+  "oracle_stream": {
+    "pipelineId": "pipeline-v2.34-d01313ae",
+    "traceId": "c76851b714579f53ae2e49d7798a1632",
+    "answer": "The prefilled passages already answer this clearly. Let me confirm the key detail about what she used.\n\nFrom the retrieved passages, when Salander was digging herself out of her grave, she used her **cigarette case** as a scoop. After freeing her right arm, she found she couldn't use her left hand, so she mechanically scratched at the dirt and sand with her right hand. Realizing she needed something else to dig with, she pulled her arm down into the hole, reached into her breast pocket, and worked the cigarette case free. She opened it and used it as a scoop, scraping soil loose and flicking it away. [E1]",
+    "pipelineSeconds": 5.27,
+    "event_types": [
+      "done",
+      "status",
+      "token"
+    ],
+    "event_count": 110
+  },
+  "container_resolve": {
+    "version": "v2.34",
+    "status": "released",
+    "pipeline_id": "pipeline-v2.34-d01313ae",
+    "revision": "b5c63329100a4e34c45cd429963123e1e5e75fd9",
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true
+  }
+}

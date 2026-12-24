@@ -44,6 +44,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                       "pipeline_derived": prepared["resolved"].derived,
                       "collection": prepared["collection"], "source": request.source,
                       "answer_cache_status": "hit" if cached_result is not None else cache_status}
+    if request.comparison_id:
+        trace_metadata["comparison_id"] = request.comparison_id
     if cache_source_trace_id:
         trace_metadata["answer_cache_source_trace_id"] = cache_source_trace_id
     trace_metadata.update({key: prepared["resolved"].version_fields[key]
@@ -60,7 +62,11 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                                "agent_compact_tool_schemas": compact_schemas,
                                "agent_system_prompt_mode": ("compact" if (compact_schemas and getattr(prepared["resolved"], "corpus_id", "millennium") == "millennium") else "full")})
     trace_metadata["execution_backend"] = getattr(prepared["resolved"], "execution_backend", "langgraph")
-    root_metadata = {"clientIp": str(request.client_ip)} if request.source == "frontend" and request.client_ip else None
+    root_metadata = {"clientIp": str(request.client_ip)} if request.source == "frontend" and request.client_ip else {}
+    if request.comparison_id:
+        root_metadata["comparison_id"] = request.comparison_id
+    if not root_metadata:
+        root_metadata = None
     with trace_scope(session_id=session_id, user_id=request.user_id, environment=environment, metadata=trace_metadata,
                      tags=[f"pipeline:{pipeline_id}"]), observation("rag ask", as_type="span",
                                                                                input={"question": request.question},

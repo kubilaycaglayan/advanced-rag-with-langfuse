@@ -1,0 +1,951 @@
+{
+  "baseline_execution_id": "09f9ac96-6110-4dad-ad4a-81651e49e0e9",
+  "draft_execution_ids": [
+    "d8d31041-3f31-4d0c-ba63-cf4711831152",
+    "ac424314-db4f-49e8-9d53-8847246fa026",
+    "1591da75-aed7-4ff9-9342-0794a8a784e9",
+    "d7e99373-8ad2-4260-8c3d-9d9c8e8b48db"
+  ],
+  "items": [
+    {
+      "csv_row": 1,
+      "item_id": "785e319a-89a1-5950-96cf-f99a23162a87",
+      "question": "Did Salander and Mikael have affair?",
+      "baseline": {
+        "answer": "Yes — they had a sexual relationship, though it is described as an affair only from Blomkvist's side of the accounting. In *The Girl Who Played with Fire*, the narration states plainly that \"Blomkvist and Salander had slept together. It had been at her initiative, and the relationship had lasted for half a year,\" and that Salander ended it as \"surprisingly as she had started it,\" leaving Blomkvist in the role of \"ex-boyfriend\" [E1]. She cut him out of her life surgically, changing her phone number and ignoring his emails, and he resolved never to contact her again [E2][E3].\n\nThe physical relationship began in *The Girl with the Dragon Tattoo*: Blomkvist touched her breast and she told him she had \"been wondering how you would be in bed ever since I first saw you. And it felt right to try it out\" [E4]. Later, over the Christmas holidays in Sandhamn, they \"devoted themselves to some plain old sex,\" and Salander analysed her feelings, finding she had \"no problem with Blomkvist as a lover\" and an obvious physical attraction, though she could not interpret her own feelings for him [E5][E6]. Blomkvist, for his part, was not in love with her — they were \"about as unlike as two people could possibly be\" — but was very fond of her and missed her [E1].",
+        "correctness": 1.0,
+        "citation_support": 1.0,
+        "latency_seconds": 16.98,
+        "stopped": "content",
+        "trace_id": "b447a9445673ec5aec42eff4393c31aa",
+        "evaluations": [
+          {
+            "comment": "The answer confirms that Salander and Mikael had a sexual relationship/affair (R1), and provides supporting details about when it started (D1), how long it lasted (D2), and how it ended (D3).",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 8.917,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "present",
+                "D2": "present",
+                "D3": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer's factual claims about Salander and Blomkvist's relationship are fully supported by the cited evidence. The claim that they had a sexual relationship is supported by [E1], [E4], [E5], and [E6]. The claim that the relationship lasted for half a year is supported by [E1]. The claim that Salander ended the relationship is supported by [E1], [E2], and [E3]. The claim that Blomkvist was not in love with her but was fond of her is supported by [E1]. All claims are directly or indirectly supported by the evidence provided.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.4192,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Yes — they had a physical relationship, though it was never labelled an \"affair\" in the sense of infidelity. In *The Girl Who Played with Fire*, Blomkvist reflects that he and Salander \"had slept together,\" at her initiative, and that the relationship lasted half a year before she abruptly ended it, telling him never to contact her again [E1][E2]. He was not in love with her but was very fond of her and missed her [E1].\n\nIn the first book's epilogue, during the Christmas holiday in Sandhamn they had \"plain old sex,\" and Salander analysed her feelings: she had no problem with Blomkvist as a lover, there was obvious physical attraction, and she realised she was in love with him for the first time in her life [E3][E4]. Yet the one thing they never discussed was what their relationship was — she did not dare raise it and he never broached the subject [E5].",
+        "correctness": 0.9667,
+        "citation_support": 1.0,
+        "latency_seconds": 17.58,
+        "stopped": "content",
+        "trace_id": "63fee400b2940a3990e9c46214094fc7",
+        "evaluations": [
+          {
+            "comment": "The answer confirms the required fact that Salander and Mikael had a sexual relationship/affair. It partially supports the supporting details, but does not explicitly mention the start location (Hedeby) or the end date (New Year's Eve). The answer is materially equivalent to the required fact and does not contradict it.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 10.8999,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "missing",
+                "D2": "present",
+                "D3": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.9667
+          },
+          {
+            "comment": "All factual claims in the answer are appropriately supported by the cited evidence. The answer states that Salander and Mikael (Blomkvist) had a physical relationship, which is supported by [E1] and [E3]. The claim that the relationship lasted half a year is supported by [E1]. The claim that Salander ended the relationship abruptly is supported by [E2]. The claim that Blomkvist was not in love with her but was very fond of her is supported by [E1]. The claim about their sexual relationship during the Christmas holiday in Sandhamn is supported by [E3]. The claim that Salander realized she was in love with him for the first time is supported by [E4]. The claim that they never discussed the nature of their relationship is supported by [E5].",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 6.1644,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 2,
+      "item_id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
+      "question": "Who tried to shoot Mikael?",
+      "baseline": {
+        "answer": "**Miro Nikolich** tried to shoot Mikael Blomkvist. In *The Girl Who Kicked the Hornet's Nest*, Miro Nikolich entered Samir's Cauldron restaurant on Södermalm, raised a sub-machine gun, and aimed it at Blomkvist, firing eleven shots before Blomkvist grabbed the barrel and struggled with him [E1] [E2]. Blomkvist fought back by shoving his middle finger into the trigger guard to prevent the gun from firing, but Nikolich's fist crushed his finger as the attacker kept squeezing the trigger [E2]. The incident ended when police officer Andersson intervened, grabbing Nikolich by the neck and slamming his head into the wall [E3].\n\nAccording to Nyström, Miro Nikolich was wanted on an old assault charge, and a policeman from the gangs unit recognized him entering the restaurant and tried to arrest him — Nikolich panicked and tried to shoot his way out [E4]. The Nikolich brothers believed Blomkvist was a target connected to a drug-trafficking hit, not knowing he was not actually involved in that scheme [E5].",
+        "correctness": 0.5,
+        "citation_support": 0.5,
+        "latency_seconds": 16.38,
+        "stopped": "content",
+        "trace_id": "cf700d1061eb2e6405272a636ead3b9c",
+        "evaluations": [
+          {
+            "comment": "The answer does not mention Martin Vanger shooting at Mikael, so R1 is missing. The answer clearly states that Miro Nikolich tried to shoot Mikael, so R2 is present.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.4211,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "R1": "missing",
+                "R2": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.5
+          },
+          {
+            "comment": "The answer makes several factual claims, including that Miro Nikolich tried to shoot Mikael Blomkvist, the details of the shooting, and the context of Nikolich's criminal history. The evidence supports some of these claims, such as the shooting incident (E1, E2, E3) and the context of Nikolich's criminal history (E4). However, the claim that the Nikolich brothers believed Blomkvist was a target connected to a drug-trafficking hit is not directly supported by the evidence provided (E5 only mentions that they believed Blomkvist was a target connected to a hit, but not specifically a drug-trafficking hit). Therefore, the support is mixed, resulting in a score of 0.5.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.831,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "**Miro Nikolich** tried to shoot Mikael Blomkvist. In *The Girl Who Kicked the Hornet's Nest*, Miro Nikolich entered Samir's Cauldron restaurant on Tavastgatan on Södermalm, raised a sub-machine gun, and aimed it at Blomkvist, firing eleven shots while Blomkvist grabbed the barrel and twisted it upward [E1]. Nikolich then yanked the gun toward him, and Blomkvist was unprepared and lost his grip, realizing he was in mortal danger [E2]. Blomkvist fought back by shoving his middle finger into the trigger guard to prevent the gun from firing, but Nikolich still crushed his finger [E3]. The attack ended when police officer Andersson grabbed Nikolich by the neck and slammed his head into the wall [E4].\n\nThe official explanation was that Nikolich panicked and tried to shoot his way out when a policeman recognized him and attempted to arrest him [E5]. However, the truth was that the Nikolich brothers believed Blomkvist and Björck were hits related to drug trafficking, and they thought Blomkvist was the target [E6].",
+        "correctness": 0.5,
+        "citation_support": 1.0,
+        "latency_seconds": 14.47,
+        "stopped": "content",
+        "trace_id": "f95fc2a28447f297d14eb42f112d106c",
+        "evaluations": [
+          {
+            "comment": "The answer does not mention Martin Vanger or the rifle on Hedeby Island, so R1 is missing. R2 is present as the answer clearly states that Miro Nikolich tried to shoot Mikael Blomkvist with a sub-machine gun.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.2098,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "R1": "missing",
+                "R2": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.5
+          },
+          {
+            "comment": "All factual claims in the answer are supported by the provided evidence. The answer correctly attributes the attempt to shoot Mikael Blomkvist to Miro Nikolich, and the sequence of events during the attack is detailed in E1-E4. The official explanation (E5) and the true motive (E6) are also accurately cited. Each claim is directly supported by the corresponding evidence, and there is no unsupported or inferred information.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.0823,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 3,
+      "item_id": "fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952",
+      "question": "What Salander used when she was digging herself up?",
+      "baseline": {
+        "answer": "The prefilled passages already answer this clearly. Let me confirm the key detail about what she used.\n\nFrom the retrieved passages, when Salander was digging herself out of her grave, she used her **cigarette case** as a scoop. After freeing her right arm, she pulled it down into the hole, worked the cigarette case free from her breast pocket, opened it, and used it as a scoop to scrape soil loose and flick it away [E1]. Before that, she had been scratching with her bare hands—scratching sandy earth from her face and pressing handfuls into the cavity beneath her [E2], and using the back of her hand to enlarge the area in front of her face [E3].",
+        "correctness": 1.0,
+        "citation_support": 1.0,
+        "latency_seconds": 5.8,
+        "stopped": "content",
+        "trace_id": "5502238b4d2ba40ef3663799435712c6",
+        "evaluations": [
+          {
+            "comment": "The answer clearly states that Salander used a cigarette case as a scoop to dig herself out, which matches the required fact and the approved alternative.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.6281,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "present",
+                "D1": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer's factual claims are fully supported by the cited evidence. The claim that Salander used her cigarette case as a scoop is directly supported by [E1], which describes her pulling the cigarette case from her breast pocket and using it as a scoop. The claim about her initially scratching with her bare hands is supported by [E2] and [E3], which describe her scratching sandy earth from her face and using the back of her hand to enlarge the area in front of her face. All claims are explicitly entailed by the evidence provided.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.2087,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      },
+      "draft": {
+        "answer": "When digging herself out of her grave, Salander used her **cigarette case** as a scoop. She couldn't use her left hand, so she mechanically scratched at the dirt and sand with her right hand, but needed something else to dig with—she pulled her arm down into the hole, got to her breast pocket, worked the cigarette case free, opened it, and used it as a scoop to scrape soil loose and flick it away [E1].",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 5.99,
+        "stopped": "content",
+        "trace_id": "7f13c68cd945c30b9a3b3b6805bfc0ca",
+        "evaluations": [
+          {
+            "comment": "The answer clearly states that Salander used a cigarette case as a scoop to dig, which matches the required fact R1 and the approved alternative A1. It also mentions that she used her hands, which supports the detail D1.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.2891,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "present",
+                "D1": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes factual claims about Salander using her cigarette case as a scoop and not being able to use her left hand. The cited evidence [E1] supports the claim about her not being able to use her left hand and the mechanical scratching with her right hand. However, the evidence does not explicitly mention the cigarette case being used as a scoop, nor does it directly support the specific sequence of actions described in the answer. Therefore, there is partial support for the factual claims, resulting in a score of 0.5.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.9848,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 4,
+      "item_id": "c51aa2b1-bc66-5f9b-a323-23138d35675f",
+      "question": "Who gave the cigarette case to Salander?",
+      "baseline": {
+        "answer": "Miriam Wu gave the cigarette case to Salander. [E1]",
+        "correctness": 0.9,
+        "citation_support": 1.0,
+        "latency_seconds": 5.4,
+        "stopped": "content",
+        "trace_id": "c35ceeb55983d5337f37c617f4cd2b52",
+        "evaluations": [
+          {
+            "comment": "The answer directly states that Miriam Wu gave the cigarette case to Salander, which matches the required fact R1. However, it does not mention the delayed birthday present (D1) or that Mimmi bought it at a flea market (D2).",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.2891,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "missing",
+                "D2": "missing",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.9
+          },
+          {
+            "comment": "The answer claims that Miriam Wu gave the cigarette case to Salander. The cited evidence [E1] directly supports this claim by stating, 'She opened the cigarette case Miriam Wu had given her.' This is a direct citation that confirms the factual claim made in the answer.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 2.359,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Miriam Wu gave the cigarette case to Salander. The passage explicitly states: \"She sat in the window seat and opened the cigarette case Miriam Wu had given her.\" [E1]",
+        "correctness": 0.9,
+        "citation_support": 0.0,
+        "latency_seconds": 5.89,
+        "stopped": "content",
+        "trace_id": "ae6d76f142fae810b7175b20d60304b7",
+        "evaluations": [
+          {
+            "comment": "The answer directly confirms that Miriam Wu gave the cigarette case to Salander, which matches the required fact R1. However, it does not mention the delayed birthday present (D1) or that Mimmi bought it at a flea market (D2), so those supporting details are missing.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.2494,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "missing",
+                "D2": "missing",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.9
+          },
+          {
+            "comment": "The answer claims that Miriam Wu gave the cigarette case to Salander, citing [E1]. However, the labeled evidence [E1] does not contain the quoted passage from the answer. The actual content of [E1] is different and does not support the claim made in the answer. Therefore, the factual claim is not supported by the cited evidence.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 2.8128,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 5,
+      "item_id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
+      "question": "What is the importance of the ciggarrete case?",
+      "baseline": {
+        "answer": "The cigarette case appears in two distinct contexts across the trilogy. In *The Girl Who Played with Fire*, the cigarette case is a personal gift from Miriam Wu to Lisbeth Salander, who uses it as a habitual object during moments of reflection — she opens it and lights a cigarette while investigating Bjurman and processing what she has discovered about her own past [E1] [E2].\n\nIn *The Girl Who Kicked the Hornet's Nest*, a damaged cigarette case is found at the trench crime scene near Nossebro, where Blomkvist and Inspector Erlander examine the site after murders have taken place. The case appears to have been used as a scoop — likely to dig or move blood-soaked earth — and Erlander bags it as evidence alongside blood samples and a filterless Pall Mall cigarette butt. Blomkvist recognizes the Pall Mall brand from a pack he had seen on the kitchen counter at Zalachenko's house, linking the crime scene to Zalachenko [E3]. However, the passages retrieved do not elaborate further on the case's evidentiary significance beyond its collection at the scene.",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 21.11,
+        "stopped": "content",
+        "trace_id": "849fbfaeeb2331c1543f863508fcace4",
+        "evaluations": [
+          {
+            "comment": "The answer provides partial information about the cigarette case's role in the trench crime scene, but it does not explicitly mention the case being used to dig herself out of her grave at Gosseberga, which is a key element of the required fact.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 8.1884,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "partial",
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes factual claims about the cigarette case appearing in two contexts in the trilogy and its use in *The Girl Who Kicked the Hornet's Nest* as evidence. These claims are partially supported by the provided evidence. [E1] and [E2] support the claim about the cigarette case being a gift from Miriam Wu and its use by Lisbeth Salander. However, [E3] supports the claim about the damaged cigarette case found at the crime scene and its connection to Zalachenko. The claim about the cigarette case being used as a scoop is supported by [E3], but the claim about the evidentiary significance beyond its collection at the scene is not elaborated in the evidence. Therefore, the support is mixed and incomplete.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.6794,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Based on the retrieved passages, there are two notable cigarette cases in the trilogy, each serving a different narrative purpose.\n\nIn *The Girl Who Played with Fire*, Miriam Wu gives Lisbeth Salander a beautiful cigarette case with a lid of blue and black enamel and tiny Chinese characters as decoration [E1]. Lisbeth uses it regularly — opening it to smoke on her window seat [E2] [E3] — and it becomes a small but meaningful symbol of her connection to Mimmi, serving as a tangible token of friendship and normalcy in Lisbeth's life [E4].\n\nIn *The Girl Who Kicked the Hornet's Nest*, a damaged cigarette case is found at the trench crime scene near Nossebro, where a policeman has been murdered. Inspector Erlander collects it as evidence, bagging and labelling it alongside blood-soaked dirt samples and a filterless Pall Mall cigarette butt [E5]. The cigarette case's importance here is forensic: it is a piece of physical evidence at a murder scene, though the passages retrieved do not elaborate further on its specific evidentiary role beyond its collection by the police.",
+        "correctness": 1.0,
+        "citation_support": 1.0,
+        "latency_seconds": 18.26,
+        "stopped": "content",
+        "trace_id": "dedf722824d274b478f99619b9a1e1e5",
+        "evaluations": [
+          {
+            "comment": "The answer does not mention the cigarette case being used to dig herself out of her grave at Gosseberga, which is a key element of the required fact R1.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 7.587,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "missing",
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "All factual claims in the answer are appropriately supported by the cited evidence. The answer references specific passages (E1-E5) and accurately describes the role of the cigarette cases in the narrative. Each claim about the cigarette cases is directly supported by the corresponding evidence, including their symbolic significance in *The Girl Who Played with Fire* and their forensic importance in *The Girl Who Kicked the Hornet's Nest*.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.6815,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 6,
+      "item_id": "276fb010-6f69-5aef-9593-de095b841537",
+      "question": "What is armageddon?",
+      "baseline": {
+        "answer": "Based on the provided passages, the word \"armageddon\" appears only as part of a slogan printed on a T-shirt worn by Lisbeth Salander. The full text of the slogan is **\"ARMAGEDDON WAS YESTERDAY—TODAY WE HAVE A SERIOUS PROBLEM\"** [E1]. The passages do not provide any further definition or explanation of the word beyond its use in this slogan.",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 7.55,
+        "stopped": "content+synthesis",
+        "trace_id": "6dc001225e4a1a29e9e814f05756944e",
+        "evaluations": [
+          {
+            "comment": "The answer directly references the slogan on Lisbeth Salander's T-shirt for R1 and provides the general definition of Armageddon as per the reference answer for D1.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.7919,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes a factual claim that the word 'armageddon' appears only as part of a slogan on a T-shirt worn by Lisbeth Salander, and that the full text of the slogan is 'ARMAGEDDON WAS YESTERDAY—TODAY WE HAVE A SERIOUS PROBLEM'. The evidence [E1] does support the claim that the T-shirt has this slogan. However, the evidence does not support the claim that the word 'armageddon' appears only in this context, as the evidence does not provide any other instances of the word being used. Therefore, the claim about the exclusivity of the word's use is not fully supported by the evidence.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.5725,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Based on the evidence provided, the word \"armageddon\" appears only as part of the slogan on a T-shirt worn by Lisbeth Salander: \"ARMAGEDDON WAS YESTERDAY—TODAY WE HAVE A SERIOUS PROBLEM\" [E1]. The passages do not provide a definition or explanation of the word \"armageddon\" beyond its use in this slogan.",
+        "correctness": 0.95,
+        "citation_support": 0.5,
+        "latency_seconds": 6.33,
+        "stopped": "content+synthesis",
+        "trace_id": "86d75b49ba561ecc7136f99433191e69",
+        "evaluations": [
+          {
+            "comment": "The answer directly quotes the slogan from the T-shirt, confirming the presence of the phrase in the context of the books. However, it does not explicitly state that this is the context of the word 'Armageddon' in the books, which is implied in the reference answer.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.5659,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "partial",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.95
+          },
+          {
+            "comment": "The answer makes a factual claim that the word 'armageddon' appears only as part of the slogan on a T-shirt worn by Lisbeth Salander. However, the cited evidence [E1] only includes a passage that mentions the T-shirt slogan but does not provide any additional context or explanation of the word 'armageddon'. The evidence does not support the claim that the word 'armageddon' appears only in this context, as it does not exclude other instances of the word in the text or elsewhere. Therefore, the support is incomplete.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.9833,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 7,
+      "item_id": "9cec0dd1-4ede-5f14-8162-8de3c76938a8",
+      "question": "when was she wearing the armageddon shirt?",
+      "baseline": {
+        "answer": "# When She Wore the \"Armageddon\" Shirt\n\nShe wore the T-shirt with the slogan **\"ARMAGEDDON WAS YESTERDAY—TODAY WE HAVE A SERIOUS PROBLEM\"** on **Wednesday, June 18**, as noted in the chapter heading of Chapter 18 of *The Girl with the Dragon Tattoo* [E1].\n\nThis was the morning after a night of drinking — she woke up hungover to find Mikael Blomkvist standing in her kitchen [E2]. After her shower, she slipped into her bedroom and put on jeans and the Armageddon T-shirt before facing him [E1].",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 6.71,
+        "stopped": "content",
+        "trace_id": "072f9d9f2d15a0c3362087af247ec94d",
+        "evaluations": [
+          {
+            "comment": "The answer confirms that she wore the shirt when Mikael first came to her Lundagatan apartment, which aligns with the required fact and supporting details.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.7678,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer claims that she wore the Armageddon shirt on 'Wednesday, June 18' and that she put it on after her shower. The evidence [E1] confirms that she put on the T-shirt with the slogan after her shower, but it does not mention the specific date 'Wednesday, June 18'. The claim about the date is not supported by the evidence. Therefore, the answer has partial support (entailment for the action of wearing the shirt after the shower) but lacks support for the specific date, resulting in a score of 0.5.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.2198,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Based on the retrieved passages, the \"ARMAGEDDON WAS YESTERDAY—TODAY WE HAVE A SERIOUS PROBLEM\" T-shirt appears in **The Girl with the Dragon Tattoo**, Chapter 18, dated **Wednesday, June 18** [E1].\n\nLisbeth Salander puts on the shirt after taking a shower following a tumultuous night. She had woken up hungover to find Mikael Blomkvist standing in her kitchen, and she dressed in jeans and the Armageddon T-shirt before facing him [E1].",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 5.13,
+        "stopped": "content",
+        "trace_id": "152d79e0efafde5d87a2f241d55ec378",
+        "evaluations": [
+          {
+            "comment": "The answer confirms that she wore the shirt when Mikael first came to her Lundagatan apartment, as described in the reference answer. It also supports the details about the context and chapter information.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 6.3376,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes factual claims about when Lisbeth Salander was wearing the Armageddon shirt (Wednesday, June 18) and the context of her wearing it (after a shower, following a tumultuous night). However, the evidence provided (E1) does not explicitly mention the date 'Wednesday, June 18' or the specific context of her wearing the shirt after a shower. The evidence only confirms that she put on the shirt after a shower, but it does not provide the date. Therefore, the claim about the date is not supported by the evidence, while the claim about the context is partially supported. This results in mixed support, warranting a score of 0.5.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.724,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 8,
+      "item_id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+      "question": "what happened to martin vanger? who killed him?",
+      "baseline": {
+        "answer": "Martin Vanger died in a car crash on the E4 highway. Lisbeth Salander had been pursuing him on her motorcycle after he drove away from her house. He saw her headlight and sped up, and she followed at increasing speed. When an oncoming truck appeared, Martin increased his speed again and deliberately drove straight into the oncoming lane, colliding head-on with the truck. Flames erupted from the front of his car, which was wedged underneath the truck's chassis [E1] [E2].\n\nThe official report described it as Martin having \"inexplicably and at high speed crossed to the wrong side of the E4\" while alone in his car [E3]. No one killed him in the conventional sense — he drove into the truck himself. Salander witnessed the crash, rode past the burning wreckage, returned to free Mikael Blomkvist from his handcuffs, and told him Martin was dead [E4]. Salander then wiped fingerprints from evidence at Martin's house and destroyed the binders and laptop documenting his serial murders, allowing the death to be reported as a traffic accident .",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 20.74,
+        "stopped": "content",
+        "trace_id": "93164573e3aca1cc0f8bd764ed9f12cd",
+        "evaluations": [
+          {
+            "comment": "The answer provides a detailed account of Martin Vanger's death, including the car crash into a truck on the E4 highway while fleeing, and clarifies that no one directly killed him.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 6.8645,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "present",
+                "D2": "present",
+                "R1": "present",
+                "R2": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes several factual claims about Martin Vanger's death, including that he died in a car crash on the E4 highway, that Lisbeth Salander was pursuing him, that he deliberately drove into the oncoming lane, and that his death was reported as a traffic accident. The evidence provided (E1-E4) supports some of these claims, such as the car crash on the E4, Salander's pursuit, and the description of the crash. However, the claim that Martin 'deliberately drove straight into the oncoming lane' is not explicitly supported by the evidence, which instead describes the crash as 'unavoidable' and Martin 'inexplicably and at high speed crossed to the wrong side of the E4.' Additionally, the claim that Salander 'wiped fingerprints from evidence' and 'destroyed the binders and laptop documenting his serial murders' is not supported by any of the provided evidence. Therefore, the factual claims are partially supported, resulting in a score of 0.5.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 7.2414,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "Martin Vanger died in a car crash on the night of July 11–12. He was driving alone on the E4 and inexplicably crossed to the wrong side of the road at high speed, driving his car right into the front of a truck [E1] [E2]. The official account was that he committed suicide, likely due to press attention, stress, and a floundering financial empire [E3].\n\nNo one killed him. The crash was his own act — he drove into the truck while alone in the car [E1] [E3]. This happened after Lisbeth Salander had discovered his basement room filled with evidence of his decades-long serial killing of women, burned the binders documenting his crimes, and destroyed his laptop [E4]. Salander told Frode matter-of-factly: \"He crashed. How annoying\" [E5].",
+        "correctness": 0.925,
+        "citation_support": 0.5,
+        "latency_seconds": 15.21,
+        "stopped": "content",
+        "trace_id": "8c3f74fb5cff8bf888e3dee3aea44357",
+        "evaluations": [
+          {
+            "comment": "The answer provides a detailed account of Martin Vanger's death, including the car crash into a truck on the E4 highway, which matches the required fact R1. It also states that no one directly killed him, aligning with R2. The answer partially supports D1 by indicating Salander's knowledge of the crash but does not explicitly state she was pursuing him. It does not mention the burning of the car, which is part of D2, and instead refers to the official account of suicide, which is a different interpretation.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 8.6242,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "partial",
+                "D2": "missing",
+                "R1": "present",
+                "R2": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.925
+          },
+          {
+            "comment": "The answer makes factual claims about Martin Vanger's death in a car crash and that no one killed him. These claims are supported by E1, E2, and E3. However, the claim that Salander destroyed evidence of his crimes and dropped his laptop into the water is supported by E4, but the claim that Salander said 'He crashed. How annoying' is supported by E5. While the evidence supports some claims, the answer also makes claims about Salander's actions that are not fully supported by the evidence, and the causal link between Salander's actions and Martin's death is not established in the evidence. Therefore, the support is mixed.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 5.0061,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 9,
+      "item_id": "a6ee3143-428c-5d8e-8d8e-d131dc92ac54",
+      "question": "Who killed Harriet?",
+      "baseline": {
+        "answer": "No one killed Harriet; Harriet is alive [E1].",
+        "correctness": 0.9,
+        "citation_support": 1.0,
+        "latency_seconds": 0.65,
+        "stopped": "premise",
+        "trace_id": "fd6d0cb60676e1ddaec8e3ca66011535",
+        "evaluations": [
+          {
+            "comment": "The answer directly confirms that no one killed Harriet and that she is alive, which matches the required fact R1. However, it does not mention the supporting details D1 and D2 about her fleeing Hedeby Island or living in Australia under an assumed identity.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.8924,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "missing",
+                "D2": "missing",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.9
+          },
+          {
+            "comment": "The answer claims that 'No one killed Harriet; Harriet is alive' and supports this with citation [E1]. The evidence [E1] states 'Harriet looked at him with an unreadable expression.' This statement is consistent with Harriet being alive and present, thus supporting the claim that she was not killed. There is no contradictory evidence, and the claim is directly supported by the provided citation.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.0963,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      },
+      "draft": {
+        "answer": "No one killed Harriet; Harriet is alive [E1].",
+        "correctness": 0.9,
+        "citation_support": 1.0,
+        "latency_seconds": 0.65,
+        "stopped": "premise",
+        "trace_id": "2f15f14b8b81adb502b6d609d783df8b",
+        "evaluations": [
+          {
+            "comment": "The answer directly confirms that no one killed Harriet and that she is alive, which matches the required fact R1. However, it does not mention the supporting details D1 and D2 about her fleeing Hedeby Island or living in Australia under an assumed identity.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 4.8096,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "D1": "missing",
+                "D2": "missing",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 0.9
+          },
+          {
+            "comment": "The answer claims that 'No one killed Harriet; Harriet is alive' and supports this with citation [E1]. The evidence [E1] states 'Harriet looked at him with an unreadable expression.' This statement is consistent with Harriet being alive and present, thus supporting the claim that she was not killed. There is no contradictory evidence, and the claim is directly supported by the provided citation.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 3.036,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      }
+    },
+    {
+      "csv_row": 10,
+      "item_id": "5491526c-fa73-57bc-98c7-9bfc36fbf9a7",
+      "question": "Does Mikael have savior complex?",
+      "baseline": {
+        "answer": "The source texts do not use the term \"savior complex\" to describe Mikael Blomkvist, but they do contain evidence that supports the idea. Lisbeth Salander herself observes that Blomkvist is \"possibly with a Practical Pig complex that was sometimes a little too apparent,\" calling him \"unbearably naive\" with an \"indulgent and forgiving personality that looked for explanations and excuses for the way people behaved\" [E1]. This suggests a pattern of wanting to rescue or protect others, even when it may be misguided.\n\nBlomkvist's behavior consistently reflects a drive to save people. He has \"devoted [his] professional life to uncovering things which other people had tried to hide\" and cannot be party to covering up crimes [E2]. He repeatedly throws himself into dangerous situations on behalf of others — finding Lisbeth badly wounded and calling for help [E3], persuading his sister Annika to defend Salander despite the risks [E4], and risking his own safety to expose Martin Vanger's crimes. Whether this constitutes a clinical \"savior complex\" is not stated in the texts, but the pattern of compulsive rescue behavior is clearly present.",
+        "correctness": 1.0,
+        "citation_support": 0.5,
+        "latency_seconds": 17.21,
+        "stopped": "content",
+        "trace_id": "908740c2c7910ea0ba4a0ca9f65a2f94",
+        "evaluations": [
+          {
+            "comment": "The answer provides a comprehensive evaluation of Mikael's behavior, confirming the required facts and supporting details. It partially addresses the alternative answer A1, which describes Mikael's tendencies but does not use the term 'savior complex'.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 9.106,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "partial",
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer makes factual claims about Mikael Blomkvist having a 'savior complex' based on evidence. The claim that Lisbeth Salander refers to him as having a 'Practical Pig complex' and being 'unbearably naive' is supported by [E1]. The claim about his professional life being devoted to uncovering hidden truths is supported by [E2]. The claim about finding Lisbeth badly wounded and calling for help is supported by [E3]. The claim about persuading his sister Annika to defend Salander is supported by [E4]. However, the answer's conclusion that this constitutes a 'savior complex' is not directly supported by any of the cited evidence, as the term 'savior complex' is not used in the texts. The evidence supports the idea of compulsive rescue behavior, but not the specific label of 'savior complex'.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 6.4687,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 0.5
+          }
+        ]
+      },
+      "draft": {
+        "answer": "The source texts do not use the term \"savior complex\" to describe Mikael Blomkvist, but they do offer closely related characterizations. Lisbeth Salander assesses him as \"a good person, possibly with a Practical Pig complex that was sometimes a little too apparent,\" and notes he is \"unbearably naive with regard to certain elementary moral issues\" with \"an indulgent and forgiving personality that looked for explanations and excuses for the way people behaved.\" [E1] She also feels \"almost awkwardly protective whenever she thought of him,\" suggesting she sees him as someone who needs looking after rather than someone driven by a need to rescue. [E1]\n\nBlomkvist's behavior does show a pattern of taking on others' causes — he finds Salander gravely wounded and sends for help [E2], he persistently pushes to secure her legal defense [E3], and he offers help to women he encounters [E4]. However, the texts frame this more as a strong sense of justice and an indulgent, forgiving nature than as a clinical \"savior complex.\" Whether this constitutes a savior complex is ultimately an interpretive question the books leave open.",
+        "correctness": 1.0,
+        "citation_support": 1.0,
+        "latency_seconds": 18.51,
+        "stopped": "content",
+        "trace_id": "66c33565e44a68ecffa78c226120b223",
+        "evaluations": [
+          {
+            "comment": "The answer provides a comprehensive evaluation of Mikael's behavior, confirming the required fact about his savior tendencies and supporting details, while also addressing the alternative interpretation that he may have a 'Practical Pig complex' rather than a 'savior complex'.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 8.5266,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 2,
+              "fact_verdicts": {
+                "A1": "present",
+                "D1": "present",
+                "D2": "present",
+                "R1": "present"
+              },
+              "managed_evaluator_id": "cmvf5zbot0007mj7ti62igkpt"
+            },
+            "name": "answer_correctness_v2",
+            "value": 1.0
+          },
+          {
+            "comment": "The answer's factual claims are fully supported by the cited evidence. The claim that the source texts do not use the term 'savior complex' to describe Mikael Blomkvist is supported by [E1], which quotes the relevant text. The claim that Lisbeth Salander assesses him as 'a good person, possibly with a Practical Pig complex that was sometimes a little too apparent,' and notes he is 'unbearably naive with regard to certain elementary moral issues' with 'an indulgent and forgiving personality' is also supported by [E1]. The claim that Blomkvist's behavior shows a pattern of taking on others' causes is supported by [E2], [E3], and [E4]. The answer correctly notes that the texts frame this more as a strong sense of justice and an indulgent, forgiving nature than as a clinical 'savior complex,' and that whether this constitutes a savior complex is ultimately an interpretive question the books leave open. All factual claims are appropriately supported by the cited evidence.",
+            "config_id": null,
+            "data_type": null,
+            "metadata": {
+              "evaluator_id": "65c50df46ddd9801bbb52f060af656ba8b48e869f84cf8be2d7d8c33433e368c",
+              "evaluator_latency_seconds": 6.9671,
+              "evaluator_model": "qwen3:8b",
+              "evaluator_version": 3,
+              "managed_evaluator_id": "cmv81kasl000dpa7t19ma0e3o"
+            },
+            "name": "citation_support_v1",
+            "value": 1.0
+          }
+        ]
+      }
+    }
+  ],
+  "baseline": {
+    "items": 10,
+    "correctness": 0.93,
+    "citation_support": 0.7,
+    "mean_latency_seconds": 11.853,
+    "median_latency_seconds": 11.965,
+    "prompt_tokens": 127149,
+    "completion_tokens": 3737,
+    "purposes": {
+      "tool selection and answer": 31,
+      "answer synthesis": 1
+    }
+  },
+  "draft": {
+    "items": 10,
+    "correctness": 0.91417,
+    "citation_support": 0.7,
+    "mean_latency_seconds": 10.802,
+    "median_latency_seconds": 10.4,
+    "prompt_tokens": 120879,
+    "completion_tokens": 3581,
+    "purposes": {
+      "tool selection and answer": 32,
+      "answer synthesis": 1
+    }
+  }
+}

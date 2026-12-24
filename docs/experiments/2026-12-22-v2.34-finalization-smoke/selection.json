@@ -1,0 +1,57 @@
+{
+  "dataset_name": "QA.csv",
+  "dataset_version": "2026-12-09T20:35:17.048000+00:00",
+  "selection": "First 10 data rows in corpora/millennium/QA.csv, matched exactly against the pinned Langfuse dataset.",
+  "items": [
+    {
+      "csv_row": 1,
+      "id": "785e319a-89a1-5950-96cf-f99a23162a87",
+      "question": "Did Salander and Mikael have affair?"
+    },
+    {
+      "csv_row": 2,
+      "id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
+      "question": "Who tried to shoot Mikael?"
+    },
+    {
+      "csv_row": 3,
+      "id": "fb5b6f9d-2a37-5f3b-9f40-e8dd97ca7952",
+      "question": "What Salander used when she was digging herself up?"
+    },
+    {
+      "csv_row": 4,
+      "id": "c51aa2b1-bc66-5f9b-a323-23138d35675f",
+      "question": "Who gave the cigarette case to Salander?"
+    },
+    {
+      "csv_row": 5,
+      "id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
+      "question": "What is the importance of the ciggarrete case?"
+    },
+    {
+      "csv_row": 6,
+      "id": "276fb010-6f69-5aef-9593-de095b841537",
+      "question": "What is armageddon?"
+    },
+    {
+      "csv_row": 7,
+      "id": "9cec0dd1-4ede-5f14-8162-8de3c76938a8",
+      "question": "when was she wearing the armageddon shirt?"
+    },
+    {
+      "csv_row": 8,
+      "id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+      "question": "what happened to martin vanger? who killed him?"
+    },
+    {
+      "csv_row": 9,
+      "id": "a6ee3143-428c-5d8e-8d8e-d131dc92ac54",
+      "question": "Who killed Harriet?"
+    },
+    {
+      "csv_row": 10,
+      "id": "5491526c-fa73-57bc-98c7-9bfc36fbf9a7",
+      "question": "Does Mikael have savior complex?"
+    }
+  ]
+}

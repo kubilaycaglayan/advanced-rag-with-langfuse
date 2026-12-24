@@ -1,0 +1,4 @@
+{
+  "agent_model": "qwen3-8b:v2.33-native-baseline-q4km",
+  "agent_think": false
+}
