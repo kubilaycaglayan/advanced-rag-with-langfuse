@@ -8,12 +8,27 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from app.entity_cards.teacher_prompts import FACTUAL_PRECISION_RULES, pass2_user_prompt
 from app.entity_cards.validation import source_inventory
+from app.indexing.teacher_repair import (
+    REPAIR_RELATIONSHIP_PROMPT,
+    REPAIR_SYSTEM_PROMPT,
+    REPAIR_TEXT_PROMPT,
+    extract_scene_records,
+    repair_cards,
+    repair_hierarchy,
+    repair_timeline,
+)
+from app.indexing.teacher_summaries import FACTUAL_PRECISION_NOTE, summary_user_prompt
+from app.indexing.teacher_timeline import TIMELINE_USER_PROMPT
 from app.indexing.teacher_verify import (
+    DECOMPOSE_SYSTEM_PROMPT,
+    DECOMPOSE_USER_PROMPT,
     ENTAILMENT_SYSTEM_PROMPT,
     ENTAILMENT_USER_PROMPT,
     LOCAL_SPAN_KINDS,
     NEIGHBOR_RADIUS,
+    DocumentEvidenceIndex,
     cli,
     collect_entity_claim_items,
     collect_hierarchy_items,
@@ -492,6 +507,278 @@ class TeacherVerifyTests(unittest.TestCase):
             ledger_rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
             self.assertTrue(any(row.get("needs_adjudication") for row in ledger_rows))
             self.assertTrue(any(row.get("stage") == 2 and row.get("think") is True for row in ledger_rows))
+
+    def test_all_hardened_prompts_remain_corpus_agnostic(self):
+        samples = [
+            FACTUAL_PRECISION_RULES,
+            FACTUAL_PRECISION_NOTE,
+            pass2_user_prompt("Mira Chen", "person", ["Clerk"], per_document=True, document_title="Harbor Notes"),
+            summary_user_prompt("Harbor Notes"),
+            TIMELINE_USER_PROMPT,
+            DECOMPOSE_SYSTEM_PROMPT,
+            DECOMPOSE_USER_PROMPT,
+            REPAIR_SYSTEM_PROMPT,
+            REPAIR_TEXT_PROMPT,
+            REPAIR_RELATIONSHIP_PROMPT,
+        ]
+        blob = "\n".join(samples).casefold()
+        for word in CORPUS_SPECIFIC:
+            self.assertNotIn(word, blob)
+        self.assertIn("simile", blob)
+        self.assertIn("kinship", blob)
+        self.assertIn("borrowed", blob)
+
+    def test_document_evidence_index_retrieves_cross_chapter_contradictions(self):
+        passages = [
+            {
+                "id": "p-intro",
+                "text": "Sora Lin was born in 1948, two years older than her cousin Kael Lin. Sora and her sister Nori looked so alike they could have been twins.",
+                "book": "Harbor Notes",
+                "section": "ch1",
+                "paragraph": 1,
+                "part": 1,
+            },
+            {
+                "id": "p-middle",
+                "text": "The harbor bells rang at noon while inspectors catalogued shipping manifests across three warehouses.",
+                "book": "Harbor Notes",
+                "section": "ch2",
+                "paragraph": 1,
+                "part": 1,
+            },
+            {
+                "id": "p-escape",
+                "text": "Kael Lin escaped by ferry using the passport and savings that Sora Lin lent to her.",
+                "book": "Harbor Notes",
+                "section": "ch9",
+                "paragraph": 1,
+                "part": 1,
+            },
+            {
+                "id": "p-other-book",
+                "text": "In another ledger entirely, Taro Vance recorded rainfall totals for the northern islands.",
+                "book": "Northwind Ledger",
+                "section": "ch1",
+                "paragraph": 1,
+                "part": 1,
+            },
+        ]
+        sources = source_inventory(passages)
+        index = DocumentEvidenceIndex(sources)
+        retrieved = index.retrieve(
+            "Kael Lin fled with the help of her identical twin, Sora Lin.",
+            document="Harbor Notes",
+            exclude_ids={"p-escape"},
+            top_k=3,
+            intro_limit=1,
+        )
+        retrieved_ids = [row["id"] for row in retrieved]
+        self.assertIn("p-intro", retrieved_ids)
+        self.assertNotIn("p-other-book", retrieved_ids)
+
+    def test_atomic_decomposition_with_retrieval_and_unsupported_adjudication(self):
+        items = collect_hierarchy_items({
+            "documents": [{
+                "id": "harbor-notes",
+                "title": "Harbor Notes",
+                "summary": "Mira Chen stored the brass key and closed the east pier during the winter storm.",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "members": ["p-notes-2"],
+            }]
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "verify.jsonl"
+            atoms_ledger = Path(tmp) / "atoms.jsonl"
+            client = FakeVerifyClient([
+                json.dumps({"claims": [
+                    "Mira Chen stored the brass key in the archive drawer.",
+                    "Mira Chen closed the east pier during the winter storm.",
+                ]}),
+                json.dumps({"verdict": "supported", "reason": "Confirmed in p-notes-2."}),
+                json.dumps({"verdict": "unsupported", "reason": "Pier closure attribution unclear in fast pass."}),
+                json.dumps({"verdict": "contradicted", "reason": "Harbor City closed the east pier, not Mira Chen."}),
+            ])
+            summary = run_verify(
+                items=items,
+                sources=self.sources,
+                client=client,
+                ledger_path=ledger,
+                atoms_ledger_path=atoms_ledger,
+                local_span_only=False,
+                retrieve_evidence=True,
+                decompose_macro=True,
+                adjudicate_unsupported=True,
+            )
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(summary["supported"], 1)
+            self.assertEqual(summary["contradicted"], 1)
+            self.assertEqual(client.thinks, [False, False, False, True])
+            self.assertTrue(summary["retrieve_evidence"])
+            self.assertTrue(summary["decompose_macro"])
+            self.assertTrue(summary["adjudicate_unsupported"])
+            resumed = FakeVerifyClient([])
+            second = run_verify(
+                items=items,
+                sources=self.sources,
+                client=resumed,
+                ledger_path=ledger,
+                atoms_ledger_path=atoms_ledger,
+                local_span_only=False,
+                retrieve_evidence=True,
+                decompose_macro=True,
+                adjudicate_unsupported=True,
+            )
+            self.assertEqual(resumed.calls, [])
+            self.assertEqual(second["contradicted"], 1)
+
+    def test_collect_timeline_accepts_bare_list_and_entity_relationships_preserve_directionality(self):
+        bare_items = collect_timeline_items([
+            {
+                "fact": "Mira Chen stored the brass key.",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "document": "Harbor Notes",
+                "order": 1,
+                "members": ["p-notes-2"],
+            }
+        ])
+        self.assertEqual(len(bare_items), 1)
+        entity_items = collect_entity_claim_items({
+            "cards": [{
+                "canonical_name": "Mira Chen",
+                "entity_class": "person",
+                "claims": [{
+                    "fact": "The brass key was lost.",
+                    "epistemic_status": "false_premise_disproven",
+                    "held_by": "Harbor City",
+                    "resolution": "The key remained in the locked archive drawer.",
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    "resolution_quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                    "document": "Harbor Notes",
+                    "members": ["p-notes-2"],
+                }],
+                "relationships": [{
+                    "target": "Harbor City",
+                    "relation": "employer who closed pier",
+                    "qualification": "during winter storm",
+                    "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                    "document": "Harbor Notes",
+                    "members": ["p-notes-3"],
+                }],
+            }]
+        })
+        self.assertEqual(len(entity_items), 3)
+        self.assertIn("false_premise_disproven", entity_items[0]["claim"])
+        self.assertEqual(entity_items[1]["item_id"], "entity:Mira Chen:claim:0:resolution")
+        self.assertIn("Entity card for Mira Chen: Harbor City is described as 'employer who closed pier' of Mira Chen (during winter storm)", entity_items[2]["claim"])
+
+    def test_surgical_repair_hierarchy_timeline_and_cards(self):
+        hierarchy = {
+            "documents": [{
+                "id": "harbor-notes",
+                "title": "Harbor Notes",
+                "summary": "Mira Chen closed the east pier during the winter storm.",
+                "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                "members": ["p-notes-3"],
+                "chapters": [{
+                    "id": "harbor-notes-ch-1",
+                    "title": "Storm",
+                    "summary": "The east pier stayed open.",
+                    "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                    "members": ["p-notes-3"],
+                    "scenes": [{
+                        "id": "harbor-notes-ch-1-sc-1",
+                        "title": "Pier notice",
+                        "summary": "Mira Chen stored the brass key in the archive drawer.",
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                        "members": ["p-notes-2"],
+                    }],
+                }],
+            }]
+        }
+        verify_summary = {
+            "flagged": [{
+                "item_id": "document:harbor-notes::atom:0",
+                "parent_item_id": "document:harbor-notes",
+                "kind": "document",
+                "claim": "Mira Chen closed the east pier during the winter storm.",
+                "document": "Harbor Notes",
+                "passage_id": "p-notes-3",
+                "neighbor_ids": ["p-notes-3"],
+                "verdict": "contradicted",
+                "reason": "Harbor City closed the east pier, not Mira Chen.",
+            }]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "repair.jsonl"
+            client = FakeVerifyClient([
+                json.dumps({
+                    "action": "rewrite",
+                    "repaired_text": "Harbor City closed the east pier during the winter storm.",
+                    "reason": "Corrected actor from Mira Chen to Harbor City per p-notes-3.",
+                })
+            ])
+            repaired_h, report_h = repair_hierarchy(
+                hierarchy, verify_summary, self.sources, client, ledger_path=ledger
+            )
+            self.assertEqual(report_h["repaired_count"], 1)
+            self.assertEqual(
+                repaired_h["documents"][0]["summary"],
+                "Harbor City closed the east pier during the winter storm.",
+            )
+            scenes = extract_scene_records(repaired_h)
+            self.assertEqual(len(scenes), 1)
+            self.assertEqual(scenes[0]["id"], "harbor-notes-ch-1-sc-1")
+
+            # Timeline drop + rewrite
+            timeline = [
+                {"fact": "Harbor City opened the pier.", "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.", "document": "Harbor Notes", "order": 1, "members": ["p-notes-3"]},
+                {"fact": "Mira Chen painted a lighthouse.", "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.", "document": "Harbor Notes", "order": 2, "members": ["p-notes-2"]},
+            ]
+            t_verify = {
+                "flagged": [
+                    {"item_id": "timeline:0:1", "kind": "timeline_event", "claim": "Harbor City opened the pier.", "document": "Harbor Notes", "passage_id": "p-notes-3", "neighbor_ids": ["p-notes-3"], "verdict": "contradicted", "reason": "Closed, not opened."},
+                    {"item_id": "timeline:1:2", "kind": "timeline_event", "claim": "Mira Chen painted a lighthouse.", "document": "Harbor Notes", "passage_id": "p-notes-2", "neighbor_ids": ["p-notes-2"], "verdict": "contradicted", "reason": "Fabricated event."},
+                ]
+            }
+            t_client = FakeVerifyClient([
+                json.dumps({"action": "rewrite", "repaired_text": "Harbor City closed the east pier during the winter storm.", "reason": "Fixed opened -> closed."}),
+                json.dumps({"action": "drop", "repaired_text": "", "reason": "Fabricated lighthouse event."}),
+            ])
+            repaired_t, report_t = repair_timeline(timeline, t_verify, self.sources, t_client)
+            self.assertEqual(report_t["repaired_count"], 1)
+            self.assertEqual(report_t["dropped_count"], 1)
+            self.assertEqual(len(repaired_t), 1)
+            self.assertIn("closed", repaired_t[0]["fact"].casefold())
+
+            # Cards claim drop + relationship rewrite
+            cards = {
+                "cards": [{
+                    "payload": {
+                        "canonical_name": "Mira Chen",
+                        "entity_class": "person",
+                        "claims": [{"fact": "Mira Chen closed the pier.", "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.", "document": "Harbor Notes"}],
+                        "relationships": [{"target": "Harbor City", "relation": "owner who opened pier", "qualification": "winter", "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.", "document": "Harbor Notes"}],
+                    }
+                }]
+            }
+            c_verify = {
+                "flagged": [
+                    {"item_id": "entity:Mira Chen:claim:0", "kind": "entity_claim", "claim": "Mira Chen closed the pier.", "document": "Harbor Notes", "passage_id": "p-notes-3", "neighbor_ids": ["p-notes-3"], "verdict": "contradicted", "reason": "Wrong actor."},
+                    {"item_id": "entity:Mira Chen:relationship:0", "kind": "entity_relationship", "claim": "Entity card for Mira Chen: Harbor City is described as 'owner who opened pier' of Mira Chen (winter)", "document": "Harbor Notes", "passage_id": "p-notes-3", "neighbor_ids": ["p-notes-3"], "verdict": "contradicted", "reason": "Pier was closed, not opened."},
+                ]
+            }
+            c_client = FakeVerifyClient([
+                json.dumps({"action": "drop", "repaired_text": "", "reason": "Belongs to Harbor City, not Mira Chen."}),
+                json.dumps({"action": "rewrite", "relation": "municipality that closed east pier", "qualification": "during winter storm", "reason": "Fixed opened -> closed."}),
+            ])
+            repaired_c, report_c = repair_cards(cards, c_verify, self.sources, c_client)
+            self.assertEqual(report_c["dropped_count"], 1)
+            self.assertEqual(report_c["repaired_count"], 1)
+            self.assertEqual(len(repaired_c["cards"][0]["payload"]["claims"]), 0)
+            self.assertEqual(
+                repaired_c["cards"][0]["payload"]["relationships"][0]["relation"],
+                "municipality that closed east pier",
+            )
 
 
 if __name__ == "__main__":

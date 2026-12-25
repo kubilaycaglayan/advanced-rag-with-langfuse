@@ -63,6 +63,15 @@ TYPOGRAPHY_GROUNDING_NOTE = (
     "Downstream grounding automatically normalizes curly versus straight quotation marks, "
     "apostrophes, and whitespace. Do not deliberate typography differences when selecting verbatim quotes."
 )
+FACTUAL_PRECISION_NOTE = (
+    "FACTUAL PRECISION: Never literalize similes, metaphors, or comparisons (e.g., 'could have been X' "
+    "or 'like X' is NOT literal X). Verify exact kinship, legal/professional roles, and gender/pronouns "
+    "directly from the source without transposing possessives or flattening multi-step relations. Preserve "
+    "exact subject/object directionality and causal agency (who acted versus who was affected; distinguish "
+    "suicide, accident, and homicide; do not merge actions of distinct actors). Respect borrowed identities "
+    "and aliases (attribute actions to the real actor, not the name owner). Preserve exact numbers, dates, "
+    "ages, and time units."
+)
 CORPUS_SUBPLOT_MIN = 3
 CORPUS_SUBPLOT_MAX = 8
 CORPUS_REVERSAL_MIN = 3
@@ -107,6 +116,7 @@ Rules:
 - {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported arcs.
+- {factual_precision_note}
 - Keep wording corpus-agnostic and grounded in the provided verified summaries.
 - Do not return chapter or scene lists in this call.
 - Do not request or rely on raw full-corpus source text.
@@ -141,6 +151,7 @@ Rules:
 - {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported arcs.
+- {factual_precision_note}
 - Keep wording corpus-agnostic and grounded in the provided documents.
 - Do not return chapter or scene lists in this call.
 """
@@ -185,6 +196,7 @@ Rules:
 - {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
+- {factual_precision_note}
 - Keep wording corpus-agnostic and grounded in the provided documents.
 """
 
@@ -220,6 +232,7 @@ Rules:
 - {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
+- {factual_precision_note}
 - Keep wording corpus-agnostic and grounded in the provided documents.
 """
 
@@ -255,6 +268,7 @@ Rules:
 - {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
+- {factual_precision_note}
 - Keep wording corpus-agnostic and grounded in the provided documents.
 
 Requested chapters:
@@ -338,6 +352,7 @@ def _quote_rule_values() -> dict[str, Any]:
         "quote_min": QUOTE_WORD_MIN,
         "quote_max": SUMMARY_QUOTE_WORD_MAX,
         "typography_note": TYPOGRAPHY_GROUNDING_NOTE,
+        "factual_precision_note": FACTUAL_PRECISION_NOTE,
     }
 
 

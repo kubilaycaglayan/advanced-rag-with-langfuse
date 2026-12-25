@@ -187,6 +187,7 @@ Rules:
 - Escape quotation marks inside JSON strings.
 - people MUST be names that appear in the quote or the surrounding passage. Deduplicate names.
 - Do not infer or invent unsupported events; omit uncertain items.
+- FACTUAL PRECISION: Never literalize similes or figurative comparisons ("could have been X" or "like X" is NOT literal X). Verify exact kinship, roles, and gender/pronouns from the text. Preserve exact subject/object directionality and causal agency (distinguish suicide, accident, and homicide; keep distinct actors separate). Attribute actions taken under a borrowed identity/alias to the real actor. Preserve exact numbers, dates, ages, and time units.
 - Keep wording corpus-agnostic and grounded in the provided documents.
 - Return a JSON object with an events array, not a bare array.
 """
