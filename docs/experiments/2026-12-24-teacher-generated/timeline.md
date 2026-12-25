@@ -1,8 +1,8 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-25 20:15 UTC  
-**Baseline pipeline:** `v2.34` (released default, untouched)  
-**Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` for small-model RAG (`qwen3:4b-instruct-2507-q4_K_M`, `qwen3:8b` fallback).
+**Updated:** 2026-12-25 22:05 UTC  
+**Baseline pipeline:** `v2.34` (released default, untouched — `0.9005` @ `13.28s` on `qwen4:35b-a3b`; `0.5883` @ `3.46s` on `qwen3:4b`)  
+**Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` wired into corpus-agnostic draft pipelines (`v2.35+`) that protect `>0.90` correctness while beating archive speeds (`<10s`, stretch `<5s`, `$0` further OpenAI spend).
 
 ## General Plan Layout
 
@@ -36,10 +36,11 @@ flowchart TD
             P45["[DONE] Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish\n528 audited fixes (273 local qwen4 + 255 audited OpenAI Luna @ $1.13); published live to :8765"]
         end
 
-        subgraph rag_later["5. RAG Pipeline Wiring & Evaluation — Next"]
-            P5["[NEXT] Phase 5: Opt-in RAG Pipeline Wiring\nWire Teacher Entity cards, Extracted Events, Hierarchical Summaries, Scene Summary Embeddings (keep Legacy & v2.34 intact)"]
-            P6["[LATER] Phase 6: 90-Item Langfuse A/B Evaluations\nMeasure qwen3:4b (and 8b fallback) lift | Visualizer: none"]
-            P7["[LATER - OPTIONAL] Phase 7: Targeted Student Tuning\nFocused SFT/DPO if needed | Visualizer: Legacy -> Model Chat (optional)"]
+        subgraph rag_later["5. RAG Pipeline Wiring & Speed/Score Evaluation — ACTIVE"]
+            P46["[DONE] Phase 4.6: Teacher Scene Summary Embeddings\n358 audited scenes embedded into Qdrant teacher_scenes_*; all 4/4 Teacher links live on :8765"]
+            P5["[DONE] Phase 5: Corpus-Agnostic Draft Pipelines (v2.35-v2.45)\nManifest auto-resolution + Entity cards OPEN + 11 draft versions committed (v2.34 default untouched)"]
+            P6["[IN PROGRESS] Phase 6: Staged Langfuse A/B Benchmarks (12-Item -> Full 90)\nSingle-index switches, All-4 tool modes, smaller models (8B/4B/CPT/1.7B), pruned speed winners (<10s / <5s, >0.90)"]
+            P7["[LATER - OPTIONAL] Phase 7: Targeted Student Tuning\nFocused SFT/DPO only if small models still miss >0.90 | Visualizer: Legacy -> Model Chat"]
         end
 
         S0 --> S1
@@ -56,8 +57,9 @@ flowchart TD
         P2 --> P3
         P3 --> P4
         P4 --> P45
-        P45 --> P5
-        S3B -. "pipeline fix deferred" .-> P5
+        P45 --> P46
+        P46 --> P5
+        S3B -. "pipeline fix applied" .-> P5
         P5 --> P6
         P6 --> P7
     end
@@ -69,11 +71,11 @@ flowchart TD
     classDef next fill:#e2d9f3,stroke:#6f42c1,color:#3d1a78,stroke-width:2px
     classDef later fill:#e9ecef,stroke:#6c757d,color:#383d41,stroke-width:1px
 
-    class S0,S1,VIS,S2,S3B,P1,P2,P3,P4,P45 done
+    class S0,S1,VIS,S2,S3B,P1,P2,P3,P4,P45,P46,P5 done
     class S3A,S4A issue
     class S4B stopped
-    class P5 next
-    class P6,P7 later
+    class P6 active
+    class P7 later
 ```
 
 ## Status Legend & Step Breakdown
@@ -89,7 +91,31 @@ flowchart TD
 | **DONE** | **Phase 3: Extracted Events & Hierarchical Summaries** | `Teacher-Generated` -> `Extracted Events` (`/extracted-events?version=teacher`) & `Hierarchical Summaries` (`/hierarchical-summaries?version=teacher`); staged `scenes.jsonl` for `Scene Summary Embeddings` | Built per-document with high quote match (`117/118 = 99.15%` events, `526/538 = 97.77%` summaries, 95 chapters, 358 scenes, corpus arcs); initial macro/scene factual issues fully audited and repaired in Phase 4.5. |
 | **DONE** | **Phase 4: Clean Entity cards** | Replaces v1 on `Teacher-Generated` -> `Entity cards` (`/entity-cards?version=teacher`) | Rebuilt per-document (`Doc 1: 63`, `Doc 2: 65`, `Doc 3: 62`, 0 cross-book bleed), fixed cross-document merge collapse (`1752776`, restoring `155` distinct entities including `Harriet Vanger`, `Anita Vanger`, `Holger Palmgren`, `Miriam Wu`, `Mia Johansson`) and Pass-3 orphan alias-evidence bug (`888104a`), grounding cleanly at **`4,923 / 5,408 = 91.03%`** (`ec2_0b9d2d5d...`, `0` self-loops, `0` CJK/mojibake). |
 | **DONE** | **Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish** | Republished clean audited `Teacher-Generated` -> `Entity cards` (`ec2_0b9d2d5d...`), `Extracted Events` (`117` events), and `Hierarchical Summaries` (`95` chapters, `358` scenes, corpus arcs) on `:8765`; `Legacy` tab untouched | Completed single bounded local `qwen4:35b-a3b` full-book warm-KV pass (`273` verified fixes across all 3 books) + cost-capped OpenAI `gpt-5.6-luna` full-book & corpus-arc cross-check (**`$1.13` total project spend**, `255` human-audited fixes + rescued catches = **`528` total verified fixes**). Eliminated all 22 known error patterns (`0/0/0`), all self-loops (`0`), and bogus aliases; verified HTTP 200 live on `:8765`. |
-| **NEXT** | **Phase 5–7: RAG Wiring, Langfuse Eval & Optional Tuning** | Reads audited `Teacher-Generated` indexes (`Entity cards`, `Extracted Events`, `Hierarchical Summaries`, `Scene Summary Embeddings`) in opt-in RAG pipeline; Phase 7 optionally adds tuned model to `Legacy` -> `Model Chat` (`/model-chat`) | Wire verified teacher indexes into an opt-in RAG pipeline (leaving `v2.34` and `Legacy` indexes untouched), run 90-item `qwen3:4b` / `qwen3:8b` Langfuse A/B evals one index at a time, and run targeted student tuning only if gaps remain. |
+| **DONE** | **Phase 4.6 & Phase 5: Scene Embeddings & Draft Pipeline Wiring** | All **4/4** `Teacher-Generated` indexes live on `:8765` (`Entity cards`, `Scene Summary Embeddings`, `Extracted Events`, `Hierarchical Summaries`); `Legacy` untouched | Embedded all `358` audited scenes into Qdrant (`teacher_scenes_5359480156b5`), added corpus-local Teacher manifest auto-resolution (`use_teacher_*`), opened Entity cards tools + compact formatter, and committed 11 draft pipelines (`v2.35`–`v2.45`, `156/156` tests green, `v2.34` default untouched). |
+| **IN PROGRESS** | **Phase 6: Pipeline Variations & Speed/Score Benchmarks** | Reads all 4 audited `Teacher-Generated` indexes (`v2.35`–`v2.47+` drafts); `v2.34` and `Legacy` remain untouched | Orchestrator-led staged Langfuse A/B campaign (12-item diagnostic subset -> full 90-question runs across all 4 datasets, `$0` further OpenAI spend) targeting `>0.90` correctness protected and `<10s` (stretch `<5s`) latency vs `docs/archive/best-performing-versions.md`. |
+| **LATER** | **Phase 7: Optional Student Tuning** | Optional tuned model in `Legacy` -> `Model Chat` (`/model-chat`) | Only if Phase 6 small-model drafts still fall short of `>0.90` after index + retrieval tuning. |
+
+## Phase 6 Pipeline Variations Outline (`v2.35`–`v2.47+`, `v2.34` Default Untouched)
+
+Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation: protect **`>0.90` correctness** (and `>=0.75` citation support) while beating archive speeds (**`<10s`**, stretch **`<5s`**) with **`$0` extra OpenAI spend**. Execution follows `EXPERIMENTING.md` (warm-up -> 12-item diagnostic subset -> full 90-question Langfuse runs across `QA.csv`, `Additional Questions`, `set3`, `right-set-3`).
+
+| Wave | Pipeline Draft | Model | Entity cards | Scene Summary Embeddings | Extracted Events | Hierarchical Summaries | Entity Cards Tools | Scope & Goal |
+|---|---|---|---|---|---|---|---|---|
+| **Control** | `v2.34` (released) | `qwen4:35b-a3b` | OFF (Legacy closed) | Legacy | OFF | OFF | Closed | Done (`0.9005` @ `13.28s`, 90/90) |
+| **Control** | `v2.34` + `4b` | `qwen3:4b-instruct-2507-q4_K_M` | OFF | Legacy | OFF | OFF | Closed | Done (`0.5883` @ `3.46s`, 90/90) |
+| **Wave 1: Single-Index Switches** | `v2.35` | `qwen4:35b-a3b` (+ `4b` check) | **Teacher ON** | Legacy | OFF | OFF | **Open** | Isolate Entity cards lift & open-tool overhead |
+| **Wave 1: Single-Index Switches** | `v2.36` | `qwen4:35b-a3b` (+ `4b` check) | OFF | **Teacher ON** | OFF | OFF | Closed | Isolate Scene Summary Embeddings lift |
+| **Wave 1: Single-Index Switches** | `v2.37` | `qwen4:35b-a3b` (+ `4b` check) | OFF | Legacy | **Teacher ON** | OFF | Closed | Isolate Extracted Events lift |
+| **Wave 1: Single-Index Switches** | `v2.38` | `qwen4:35b-a3b` (+ `4b` check) | OFF | Legacy | OFF | **Teacher ON** | Closed | Isolate Hierarchical Summaries lift |
+| **Wave 2: All-4 Combined (35B)** | `v2.39` | `qwen4:35b-a3b` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Full Teacher stack + open Entity tools (`>0.93`, `<10s`) |
+| **Wave 2: All-4 Combined (35B)** | `v2.40` | `qwen4:35b-a3b` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Prefill-only | Compare open tools vs compact 6-tool latency |
+| **Wave 3: Smaller Models (All 4)** | `v2.41` | `qwen3:8b` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Primary `<5–10s` small-model `>0.90` target |
+| **Wave 3: Smaller Models (All 4)** | `v2.42` | `qwen3:4b-instruct-2507-q4_K_M` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | General 4B sub-`5s` candidate |
+| **Wave 3: Smaller Models (All 4)** | `v2.43` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | CPT/DPO 4B sub-`5s` candidate |
+| **Wave 3: Smaller Models (All 4)** | `v2.44` | `qwen3:1.7b` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Ultra-fast 1.7B feasibility check |
+| **Wave 3: Smaller Models (All 4)** | `v2.45` | `qwen3-1.7b:cpt-expA-q4km` | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Ultra-fast CPT 1.7B feasibility check |
+| **Wave 4: Pruned / Speed-Tuned** | `v2.46` (planned) | Top winning 8B / 4B / 35B | **Teacher ON** | Best (Teacher/Legacy) | Best (ON/OFF) | Best (ON/OFF) | Best (Open/Prefill) | Drop any index adding latency without score gain; test prefill-only + Turn-1 fast-exit on best small model -> Full 90/90 |
+| **Wave 4: Pruned / Speed-Tuned** | `v2.47` (planned, optional) | `gemma4:26b` (or alternate speed bundle) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Best | Mid-size speed/score fallback if 8B `<0.90` and 35B `>10s` -> Full 90/90 |
 
 ## Index Visualizer Naming Reference (`http://127.0.0.1:8765`)
 
@@ -98,7 +124,7 @@ flowchart TD
 | **Entity cards** | `Legacy`: `/entity-cards`<br>`Teacher-Generated`: `/entity-cards?version=teacher` | `--teacher-entity-index` (`ec2_0b9d2d5d...`) | **Phase 4 & 4.5 DONE (Live)**: `155` audited canonical cards, `91.03%` quote match, `0` self-loops; ready for **Phase 5** RAG prefill |
 | **Extracted Events** | `Legacy`: `/extracted-events`<br>`Teacher-Generated`: `/extracted-events?version=teacher` | `--teacher-events` (`timeline-events.json`) | **Phase 3 & 4.5 DONE (Live)**: `117` audited major plot events; ready for **Phase 5** RAG wiring |
 | **Hierarchical Summaries** | `Teacher-Generated` only: `/hierarchical-summaries?version=teacher` | `--teacher-hierarchy` (`hierarchy.json`) | **Phase 3 & 4.5 DONE (Live)**: audited corpus arcs, 3 doc summaries/plotlines/subplots/reversals, 95 chapters, 358 scenes; ready for **Phase 5** RAG wiring |
-| **Scene Summary Embeddings** | `Legacy`: `/scene-summary-embeddings`<br>`Teacher-Generated`: `/scene-summary-embeddings?version=teacher` | `--teacher-scenes` (versioned Qdrant `teacher_scenes_*` from `scenes.jsonl`) | Clean `358`-scene `scenes.jsonl` staged in `data/millennium/teacher-indexes/scenes.jsonl`; optional embed & wire in **Phase 5** |
+| **Scene Summary Embeddings** | `Legacy`: `/scene-summary-embeddings`<br>`Teacher-Generated`: `/scene-summary-embeddings?version=teacher` | `--teacher-scenes` (`teacher_scenes_5359480156b5`) | **Phase 4.6 DONE (Live)**: `358` audited scenes embedded in Qdrant & live on `:8765`; wired into `v2.36` & `v2.39`–`v2.45` drafts |
 | **Passage Embeddings** | `Legacy` only: `/passage-embeddings` | Existing Qdrant passage collection | **Untouched** (read-only grounding source via `passages-v2.34.json`) |
 | **Keyword & Name Lookup** | `Legacy` only: `/keyword-name-lookup` | Existing lexical/name lookup | **Untouched** |
 | **Contextual Passage Embeddings** | `Legacy` only: `/contextual-passage-embeddings` | Existing contextual embeddings | **Untouched** |
