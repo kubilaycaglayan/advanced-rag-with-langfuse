@@ -4,188 +4,481 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
+from app.corpus_config import corpus_config
+from app.entity_cards.build import append, read_rows
 from app.entity_cards.contract import VALIDATION_VERSION
 from app.entity_cards.teacher_extract import (
     DEFAULT_LLAMA_SERVER_URL,
     DEFAULT_SLOT_FILENAME,
     DEFAULT_TEACHER_MODEL,
+    QUOTE_WORD_MAX,
+    QUOTE_WORD_MIN,
     LlamaServerClient,
+    _accepts_kwarg,
+    _quote_in_bounds,
+    completed_ledger_rows,
     corpus_system_prefix,
-    run_ledger_call,
+    extract_json_text,
+    ledger_key,
+    message_content,
+    message_reasoning_content,
+    prefix_sha256,
+    safe_target_filename,
+    sha256_text,
+    teacher_messages,
     write_json,
-    _require_str,
-    _validate_quote,
 )
-from app.entity_cards.teacher_ground import ground_quote
-from app.entity_cards.validation import IncompleteWindow, source_inventory
+from app.entity_cards.teacher_ground import (
+    _document_title,
+    _ground_quote_items,
+    _norm_title,
+    load_passages_file,
+    prepare_inventory,
+)
+from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory
 from app.identity import canonical_json
 from app.indexing.teacher_timeline import list_corpus_documents
 
 QUOTE_MATCH_GATE = 0.90
+SUMMARY_MAX_ATTEMPTS = 4
 SCENE_COLLECTION_PREFIX = "teacher_scenes"
-
-SUMMARY_USER_PROMPT = """Extract hierarchical quote-grounded summaries for the target document using ONLY the provided corpus.
-Return valid JSON matching this schema and nothing else:
-{
-  "id": "document-id",
-  "title": "document title",
-  "summary": "document-level summary",
-  "quote": "exact 8-25 word verbatim quote from the corpus",
-  "main_plotline": {"title": "string", "summary": "string", "quote": "exact 8-25 word verbatim quote"},
-  "subplots": [{"title": "string", "summary": "string", "quote": "exact 8-25 word verbatim quote"}],
-  "reversals": [
-    {
-      "kind": "false_premise_disproven|dismissed_truth_confirmed",
-      "title": "string",
-      "premise": "string",
-      "held_by": "string",
-      "reality": "string",
-      "premise_quote": "exact 8-25 word verbatim quote",
-      "resolution_quote": "exact 8-25 word verbatim quote"
-    }
-  ],
-  "chapters": [
-    {
-      "id": "chapter-id",
-      "title": "chapter or section title",
-      "summary": "chapter summary",
-      "quote": "exact 8-25 word verbatim quote",
-      "scenes": [
-        {
-          "id": "scene-id",
-          "title": "scene title",
-          "summary": "scene summary naming who does what",
-          "quote": "exact 8-25 word verbatim quote"
-        }
-      ]
-    }
-  ]
-}
-Rules:
-- Cover the requested document only, using chapter/section boundaries present in that document.
-- Every summary node MUST include an exact 8-25 word verbatim quote from the corpus.
-- Scene summaries MUST name who does what so later retrieval can recover unnamed dialogue.
-- Do not infer or invent unsupported plot points; omit uncertain reversals.
-- Keep wording corpus-agnostic and grounded in the provided documents.
-
-Target document: {document_title}
-"""
+QUOTE_WORD_TARGET_MIN = 8
+QUOTE_WORD_TARGET_MAX = 25
+CORPUS_SUBPLOT_MIN = 3
+CORPUS_SUBPLOT_MAX = 8
+CORPUS_REVERSAL_MIN = 3
+CORPUS_REVERSAL_MAX = 8
+DOCUMENT_SUBPLOT_MIN = 3
+DOCUMENT_SUBPLOT_MAX = 6
+DOCUMENT_REVERSAL_MIN = 2
+DOCUMENT_REVERSAL_MAX = 6
+CHAPTER_BATCH_SIZE = 5
+SCENE_MIN = 2
+SCENE_MAX = 4
+LIVE_STREAM_NAME = "summaries-live-stream.txt"
+DOCUMENT_MISMATCH = "quotation document mismatch"
+QUOTE_MISMATCH = "quotation mismatch"
+REVERSAL_KINDS = ("false_premise_disproven", "dismissed_truth_confirmed")
+_PUNCT_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 CORPUS_USER_PROMPT = """Extract corpus-level narrative arcs using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
-{
-  "corpus_main_plotline": {"title": "string", "summary": "string", "quote": "exact 8-25 word verbatim quote"},
-  "corpus_subplots": [{"title": "string", "summary": "string", "quote": "exact 8-25 word verbatim quote"}],
+{{
+  "corpus_main_plotline": {{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}},
+  "corpus_subplots": [{{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}}],
   "corpus_reversals": [
-    {
+    {{
       "kind": "false_premise_disproven|dismissed_truth_confirmed",
       "title": "string",
       "premise": "string",
       "held_by": "string",
       "reality": "string",
-      "premise_quote": "exact 8-25 word verbatim quote",
-      "resolution_quote": "exact 8-25 word verbatim quote"
-    }
+      "premise_quote": "exact verbatim quote copied word-for-word from the corpus",
+      "resolution_quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
   ]
-}
+}}
 Rules:
 - Summarize plotlines that span the provided documents.
-- Every node MUST include an exact 8-25 word verbatim quote from the corpus.
+- Return between {subplot_min} and {subplot_max} corpus subplots. Deduplicate titles and summaries.
+- Return between {reversal_min} and {reversal_max} corpus reversals. Omit uncertain reversals rather than inventing them.
+- Every node MUST include an exact verbatim quote copied word-for-word from the corpus. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase.
+- Copy quotes exactly as written, including original wording and punctuation.
+- Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported arcs.
+- Keep wording corpus-agnostic and grounded in the provided documents.
+- Do not return chapter or scene lists in this call.
 """
 
-REVERSAL_KINDS = ("false_premise_disproven", "dismissed_truth_confirmed")
+DOCUMENT_MACRO_PROMPT = """Extract a bounded document-level summary and narrative arcs using ONLY the provided corpus.
+Return valid JSON matching this schema and nothing else:
+{{
+  "id": "document-id",
+  "title": "document title",
+  "summary": "document-level summary",
+  "quote": "exact verbatim quote copied word-for-word from the corpus",
+  "main_plotline": {{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}},
+  "subplots": [{{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}}],
+  "reversals": [
+    {{
+      "kind": "false_premise_disproven|dismissed_truth_confirmed",
+      "title": "string",
+      "premise": "string",
+      "held_by": "string",
+      "reality": "string",
+      "premise_quote": "exact verbatim quote copied word-for-word from the corpus",
+      "resolution_quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
+  ],
+  "chapters": [
+    {{
+      "id": "chapter-id",
+      "title": "chapter or section title",
+      "summary": "chapter summary",
+      "quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
+  ]
+}}
+Rules:
+- Cover only the requested target document. Stop when that document ends. Do not include material from later documents even if they continue the same plot.
+- Extract ONLY material that occurs strictly inside the target document delimiters === DOCUMENT: {title} === and === END DOCUMENT: {title} ===. Ignore text before the opening delimiter and after the closing delimiter.
+- Return between {subplot_min} and {subplot_max} document subplots. Deduplicate titles and summaries.
+- Return between {reversal_min} and {reversal_max} document reversals. Omit uncertain reversals rather than inventing them.
+- Return a bounded chapter or section outline for this document only. Do not include scenes in this call.
+- Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
+- Copy quotes exactly as written, including original wording and punctuation. Do not rewrite a quote into a summary sentence.
+- Escape quotation marks inside JSON strings.
+- Do not infer or invent unsupported plot points.
+- Keep wording corpus-agnostic and grounded in the provided documents.
+"""
+
+DOCUMENT_MACRO_NO_CHAPTERS_PROMPT = """Extract a bounded document-level summary and narrative arcs using ONLY the provided corpus.
+Return valid JSON matching this schema and nothing else:
+{{
+  "id": "document-id",
+  "title": "document title",
+  "summary": "document-level summary",
+  "quote": "exact verbatim quote copied word-for-word from the corpus",
+  "main_plotline": {{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}},
+  "subplots": [{{"title": "string", "summary": "string", "quote": "exact verbatim quote copied word-for-word from the corpus"}}],
+  "reversals": [
+    {{
+      "kind": "false_premise_disproven|dismissed_truth_confirmed",
+      "title": "string",
+      "premise": "string",
+      "held_by": "string",
+      "reality": "string",
+      "premise_quote": "exact verbatim quote copied word-for-word from the corpus",
+      "resolution_quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
+  ]
+}}
+Rules:
+- Cover only the requested target document. Stop when that document ends. Do not include material from later documents even if they continue the same plot.
+- Extract ONLY material that occurs strictly inside the target document delimiters === DOCUMENT: {title} === and === END DOCUMENT: {title} ===. Ignore text before the opening delimiter and after the closing delimiter.
+- Return between {subplot_min} and {subplot_max} document subplots. Deduplicate titles and summaries.
+- Return between {reversal_min} and {reversal_max} document reversals. Omit uncertain reversals rather than inventing them.
+- Do not return chapter or scene lists in this call.
+- Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
+- Copy quotes exactly as written, including original wording and punctuation. Do not rewrite a quote into a summary sentence.
+- Escape quotation marks inside JSON strings.
+- Do not infer or invent unsupported plot points.
+- Keep wording corpus-agnostic and grounded in the provided documents.
+"""
+
+CHAPTER_SCENE_BATCH_PROMPT = """Extract bounded chapter and scene summaries for the requested chapter batch using ONLY the provided corpus.
+Return valid JSON matching this schema and nothing else:
+{{
+  "chapters": [
+    {{
+      "id": "chapter-id",
+      "title": "chapter or section title",
+      "summary": "chapter summary",
+      "quote": "exact verbatim quote copied word-for-word from the corpus",
+      "scenes": [
+        {{
+          "id": "scene-id",
+          "title": "scene title",
+          "summary": "scene summary naming who does what",
+          "quote": "exact verbatim quote copied word-for-word from the corpus"
+        }}
+      ]
+    }}
+  ]
+}}
+Rules:
+- Cover only the requested target document and only the chapter or section titles listed below.
+- Extract ONLY material that occurs strictly inside the target document delimiters === DOCUMENT: {title} === and === END DOCUMENT: {title} ===. Ignore text before the opening delimiter and after the closing delimiter.
+- Return one chapter object for each requested chapter title, in the same order, copying each title exactly.
+- Return between {scene_min} and {scene_max} concise scenes per chapter. If a chapter is too short for two distinct scenes, return 1 scene.
+- Scene summaries MUST name who does what so later retrieval can recover unnamed dialogue.
+- Deduplicate chapter titles, scene titles, and summaries.
+- Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
+- Copy quotes exactly as written, including original wording and punctuation.
+- Escape quotation marks inside JSON strings.
+- Do not infer or invent unsupported plot points.
+- Keep wording corpus-agnostic and grounded in the provided documents.
+
+Requested chapters:
+{chapter_list}
+"""
+
+SUMMARY_REPAIR_PROMPT = """Repair only the failed summary quotes for this extraction call.
+Return valid JSON matching this schema and nothing else:
+{{
+  "repairs": [
+    {{
+      "owner": "failed quote owner id",
+      "quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
+  ]
+}}
+Rules:
+- Repair or replace ONLY the failed quotes listed below. Do not repeat already verified quotes.
+- If a target document is named, copy every quote strictly inside:
+=== DOCUMENT: {title} ===
+Opening excerpt: {opening}
+Closing excerpt: {closing}
+=== END DOCUMENT: {title} ===
+- If the reason is quotation document mismatch, replace the quote with an exact word-for-word verbatim quote copied from inside the target document.
+- If the reason is quotation mismatch, keep the same summary node and replace the quote with an exact word-for-word verbatim quote copied from the corpus.
+- Every quote MUST be copied exactly as written. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase.
+- Escape quotation marks inside JSON strings.
+- Return a JSON object with a repairs array of the repaired quotes only.
+
+Target document: {title}
+Failed quotes:
+{failed_quotes}
+"""
+
+SUMMARY_RETRY_INSTRUCTION = (
+    "Keep every quote verbatim and inside the requested target document when a document is named. "
+    "Return only the bounded JSON schema for this call. Do not add chapter or scene lists unless this call asked for them. "
+    "Escape quotation marks inside JSON strings."
+)
 
 
-def summary_user_prompt(document_title: str) -> str:
-    title = str(document_title).strip()
-    if not title:
-        raise ValueError("document_title must not be empty")
-    return SUMMARY_USER_PROMPT.replace("{document_title}", title)
+def slug_id(value: str, fallback: str = "item") -> str:
+    slug = _SLUG_RE.sub("-", str(value or "").casefold()).strip("-")
+    return slug or fallback
+
+
+def normalize_summary_text(value: str | None) -> str:
+    folded = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    folded = _PUNCT_RE.sub(" ", folded)
+    return " ".join(folded.split())
+
+
+def document_boundary_block(
+    document_title: str,
+    *,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
+    opening = str(opening_excerpt or "").strip()
+    closing = str(closing_excerpt or "").strip()
+    lines = [
+        f"Target document: {document_title}",
+        "Extract ONLY material that occurs strictly inside this document boundary:",
+        f"=== DOCUMENT: {document_title} ===",
+    ]
+    if opening:
+        lines.append(f"Opening excerpt: {opening}")
+    if closing:
+        lines.append(f"Closing excerpt: {closing}")
+    lines.append(f"=== END DOCUMENT: {document_title} ===")
+    lines.append(
+        "Do not include material from text before the opening delimiter or after the closing delimiter."
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _quote_rule_values() -> dict[str, Any]:
+    return {
+        "quote_target_min": QUOTE_WORD_TARGET_MIN,
+        "quote_target_max": QUOTE_WORD_TARGET_MAX,
+        "quote_min": QUOTE_WORD_MIN,
+        "quote_max": QUOTE_WORD_MAX,
+    }
 
 
 def corpus_user_prompt() -> str:
-    return CORPUS_USER_PROMPT
+    return CORPUS_USER_PROMPT.format(
+        subplot_min=CORPUS_SUBPLOT_MIN,
+        subplot_max=CORPUS_SUBPLOT_MAX,
+        reversal_min=CORPUS_REVERSAL_MIN,
+        reversal_max=CORPUS_REVERSAL_MAX,
+        **_quote_rule_values(),
+    )
+
+
+def summary_user_prompt(
+    document_title: str,
+    *,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+    include_chapter_outline: bool = True,
+) -> str:
+    title = str(document_title).strip()
+    if not title:
+        raise ValueError("document_title must not be empty")
+    template = DOCUMENT_MACRO_PROMPT if include_chapter_outline else DOCUMENT_MACRO_NO_CHAPTERS_PROMPT
+    prompt = template.format(
+        title=title,
+        subplot_min=DOCUMENT_SUBPLOT_MIN,
+        subplot_max=DOCUMENT_SUBPLOT_MAX,
+        reversal_min=DOCUMENT_REVERSAL_MIN,
+        reversal_max=DOCUMENT_REVERSAL_MAX,
+        **_quote_rule_values(),
+    )
+    prompt += "\n" + document_boundary_block(
+        title,
+        opening_excerpt=opening_excerpt,
+        closing_excerpt=closing_excerpt,
+    )
+    return prompt
+
+
+def chapter_scene_batch_prompt(
+    document_title: str,
+    chapter_titles: list[str],
+    *,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
+    title = str(document_title).strip()
+    if not title:
+        raise ValueError("document_title must not be empty")
+    titles = [str(item).strip() for item in chapter_titles if str(item).strip()]
+    if not titles:
+        raise ValueError("chapter_titles must not be empty")
+    if len(titles) > CHAPTER_BATCH_SIZE:
+        raise ValueError(f"chapter batch cannot exceed {CHAPTER_BATCH_SIZE} chapters")
+    chapter_list = "\n".join(f"{index}. {chapter}" for index, chapter in enumerate(titles, start=1))
+    prompt = CHAPTER_SCENE_BATCH_PROMPT.format(
+        title=title,
+        scene_min=SCENE_MIN,
+        scene_max=SCENE_MAX,
+        chapter_list=chapter_list,
+        **_quote_rule_values(),
+    )
+    prompt += "\n" + document_boundary_block(
+        title,
+        opening_excerpt=opening_excerpt,
+        closing_excerpt=closing_excerpt,
+    )
+    return prompt
+
+
+def summary_repair_prompt(
+    failed_quotes: list[dict[str, Any]],
+    *,
+    document_title: str | None = None,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
+    lines = []
+    for item in failed_quotes:
+        lines.append(
+            "- owner={owner}; reason={reason}; quote={quote}".format(
+                owner=item.get("owner") or "",
+                reason=item.get("reason") or QUOTE_MISMATCH,
+                quote=item.get("quote") or "",
+            )
+        )
+    title = str(document_title or "").strip() or "(corpus-level call; any provided document is allowed)"
+    return SUMMARY_REPAIR_PROMPT.format(
+        title=title,
+        opening=str(opening_excerpt or "").strip() or "(opening excerpt unavailable)",
+        closing=str(closing_excerpt or "").strip() or "(closing excerpt unavailable)",
+        failed_quotes="\n".join(lines) if lines else "- none",
+        **_quote_rule_values(),
+    )
+
+
+def parse_summary_json(content: str) -> dict[str, Any]:
+    payload = parse_response(extract_json_text(content))
+    if not isinstance(payload, dict):
+        raise IncompleteWindow("summary response must be a JSON object")
+    return payload
+
+
+def _optional_summary_quote(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or not _quote_in_bounds(text):
+        return None
+    return text
 
 
 def _clean_quote_node(node: dict[str, Any], field: str) -> dict[str, Any]:
     if not isinstance(node, dict):
         raise IncompleteWindow(f"{field} must be an object")
-    return {
-        "title": _require_str(node.get("title"), f"{field}.title", allow_empty=True).strip(),
-        "summary": _require_str(node.get("summary"), f"{field}.summary").strip(),
-        "quote": _validate_quote(node.get("quote"), f"{field}.quote", bounded=True),
+    quote = _optional_summary_quote(node.get("quote"))
+    if quote is None:
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+    summary = node.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise IncompleteWindow(f"{field}.summary must be a non-empty string")
+    title = node.get("title")
+    if title is None:
+        title = ""
+    elif not isinstance(title, str):
+        raise IncompleteWindow(f"{field}.title must be a string")
+    cleaned = {
+        "title": title.strip(),
+        "summary": summary.strip(),
+        "quote": quote,
     }
+    if node.get("id"):
+        cleaned["id"] = str(node.get("id")).strip()
+    return cleaned
 
 
 def _clean_reversal(node: dict[str, Any], field: str) -> dict[str, Any]:
     if not isinstance(node, dict):
         raise IncompleteWindow(f"{field} must be an object")
-    kind = _require_str(node.get("kind"), f"{field}.kind")
+    kind = node.get("kind")
     if kind not in REVERSAL_KINDS:
         raise IncompleteWindow(f"{field}.kind is invalid")
-    return {
+    premise = node.get("premise")
+    reality = node.get("reality")
+    if not isinstance(premise, str) or not premise.strip():
+        raise IncompleteWindow(f"{field}.premise must be a non-empty string")
+    if not isinstance(reality, str) or not reality.strip():
+        raise IncompleteWindow(f"{field}.reality must be a non-empty string")
+    premise_quote = _optional_summary_quote(node.get("premise_quote"))
+    resolution_quote = _optional_summary_quote(node.get("resolution_quote"))
+    if premise_quote is None or resolution_quote is None:
+        raise IncompleteWindow(f"{field} quotes must be exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quotes")
+    held_by = node.get("held_by")
+    if held_by is None:
+        held_by = ""
+    elif not isinstance(held_by, str):
+        raise IncompleteWindow(f"{field}.held_by must be a string")
+    title = node.get("title")
+    if title is None:
+        title = ""
+    elif not isinstance(title, str):
+        raise IncompleteWindow(f"{field}.title must be a string")
+    cleaned = {
         "kind": kind,
-        "title": _require_str(node.get("title"), f"{field}.title", allow_empty=True).strip(),
-        "premise": _require_str(node.get("premise"), f"{field}.premise").strip(),
-        "held_by": _require_str(node.get("held_by"), f"{field}.held_by", allow_empty=True).strip(),
-        "reality": _require_str(node.get("reality"), f"{field}.reality").strip(),
-        "premise_quote": _validate_quote(node.get("premise_quote"), f"{field}.premise_quote", bounded=True),
-        "resolution_quote": _validate_quote(node.get("resolution_quote"), f"{field}.resolution_quote", bounded=True),
+        "title": title.strip(),
+        "premise": premise.strip(),
+        "held_by": held_by.strip(),
+        "reality": reality.strip(),
+        "premise_quote": premise_quote,
+        "resolution_quote": resolution_quote,
     }
+    if node.get("id"):
+        cleaned["id"] = str(node.get("id")).strip()
+    return cleaned
 
 
-def validate_document_summary(payload: dict[str, Any], document_title: str) -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        raise IncompleteWindow("document summary payload must be an object")
-    title = _require_str(payload.get("title"), "title").strip()
-    if title.casefold() != document_title.strip().casefold():
-        raise IncompleteWindow("document title mismatch")
-    chapters = payload.get("chapters")
-    if not isinstance(chapters, list) or not chapters:
-        raise IncompleteWindow("chapters must be a non-empty array")
-    clean_chapters = []
-    for ch_index, chapter in enumerate(chapters):
-        if not isinstance(chapter, dict):
-            raise IncompleteWindow(f"chapters[{ch_index}] must be an object")
-        scenes = chapter.get("scenes")
-        if not isinstance(scenes, list) or not scenes:
-            raise IncompleteWindow(f"chapters[{ch_index}].scenes must be a non-empty array")
-        clean_scenes = []
-        for sc_index, scene in enumerate(scenes):
-            if not isinstance(scene, dict):
-                raise IncompleteWindow(f"chapters[{ch_index}].scenes[{sc_index}] must be an object")
-            clean_scenes.append({
-                "id": _require_str(scene.get("id"), f"scenes[{sc_index}].id").strip(),
-                "title": _require_str(scene.get("title"), f"scenes[{sc_index}].title", allow_empty=True).strip(),
-                "summary": _require_str(scene.get("summary"), f"scenes[{sc_index}].summary").strip(),
-                "quote": _validate_quote(scene.get("quote"), f"scenes[{sc_index}].quote", bounded=True),
-            })
-        clean_chapters.append({
-            "id": _require_str(chapter.get("id"), f"chapters[{ch_index}].id").strip(),
-            "title": _require_str(chapter.get("title"), f"chapters[{ch_index}].title").strip(),
-            "summary": _require_str(chapter.get("summary"), f"chapters[{ch_index}].summary").strip(),
-            "quote": _validate_quote(chapter.get("quote"), f"chapters[{ch_index}].quote", bounded=True),
-            "scenes": clean_scenes,
-        })
-    subplots = payload.get("subplots") or []
-    reversals = payload.get("reversals") or []
-    if not isinstance(subplots, list) or not isinstance(reversals, list):
-        raise IncompleteWindow("subplots and reversals must be arrays")
-    main_plotline = payload.get("main_plotline")
-    return {
-        "id": _require_str(payload.get("id"), "id").strip(),
-        "title": title,
-        "summary": _require_str(payload.get("summary"), "summary").strip(),
-        "quote": _validate_quote(payload.get("quote"), "quote", bounded=True),
-        "main_plotline": _clean_quote_node(main_plotline, "main_plotline") if main_plotline else None,
-        "subplots": [_clean_quote_node(item, f"subplots[{index}]") for index, item in enumerate(subplots)],
-        "reversals": [_clean_reversal(item, f"reversals[{index}]") for index, item in enumerate(reversals)],
-        "chapters": clean_chapters,
-    }
+def _dedupe_nodes(items: list[dict[str, Any]], *, title_key: str = "title", summary_key: str = "summary") -> list[dict[str, Any]]:
+    kept: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+    seen_summaries: set[str] = set()
+    for item in items:
+        title_key_value = normalize_summary_text(item.get(title_key))
+        summary_key_value = normalize_summary_text(item.get(summary_key) or item.get("premise"))
+        if title_key_value and title_key_value in seen_titles:
+            continue
+        if summary_key_value and summary_key_value in seen_summaries:
+            continue
+        if title_key_value:
+            seen_titles.add(title_key_value)
+        if summary_key_value:
+            seen_summaries.add(summary_key_value)
+        kept.append(item)
+    return kept
 
 
 def validate_corpus_summary(payload: dict[str, Any]) -> dict[str, Any]:
@@ -198,81 +491,524 @@ def validate_corpus_summary(payload: dict[str, Any]) -> dict[str, Any]:
     main = payload.get("corpus_main_plotline")
     if not isinstance(main, dict):
         raise IncompleteWindow("corpus_main_plotline must be an object")
+    cleaned_subplots = _dedupe_nodes([
+        _clean_quote_node(item, f"corpus_subplots[{index}]") for index, item in enumerate(subplots)
+    ])[:CORPUS_SUBPLOT_MAX]
+    cleaned_reversals = _dedupe_nodes([
+        _clean_reversal(item, f"corpus_reversals[{index}]") for index, item in enumerate(reversals)
+    ], summary_key="premise")[:CORPUS_REVERSAL_MAX]
     return {
         "corpus_main_plotline": _clean_quote_node(main, "corpus_main_plotline"),
-        "corpus_subplots": [_clean_quote_node(item, f"corpus_subplots[{index}]") for index, item in enumerate(subplots)],
-        "corpus_reversals": [_clean_reversal(item, f"corpus_reversals[{index}]") for index, item in enumerate(reversals)],
+        "corpus_subplots": cleaned_subplots,
+        "corpus_reversals": cleaned_reversals,
     }
 
 
-def _ground_quote_field(quote: str, sources: dict[str, dict[str, Any]], document: str | None) -> dict[str, Any]:
-    result = ground_quote(quote, sources, document)
-    members = [result["span"]["passage_id"]] if result["status"] == "matched" else []
-    return {"grounding": result, "members": members, "matched": result["status"] == "matched"}
+def _clean_scene(scene: dict[str, Any], field: str, fallback_id: str) -> dict[str, Any]:
+    if not isinstance(scene, dict):
+        raise IncompleteWindow(f"{field} must be an object")
+    quote = _optional_summary_quote(scene.get("quote"))
+    if quote is None:
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+    summary = scene.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise IncompleteWindow(f"{field}.summary must be a non-empty string")
+    title = scene.get("title")
+    if title is None:
+        title = ""
+    elif not isinstance(title, str):
+        raise IncompleteWindow(f"{field}.title must be a string")
+    scene_id = str(scene.get("id") or fallback_id).strip() or fallback_id
+    return {
+        "id": scene_id,
+        "title": title.strip(),
+        "summary": summary.strip(),
+        "quote": quote,
+    }
 
 
-def collect_summary_quotes(document: dict[str, Any]) -> list[dict[str, Any]]:
-    quotes = [{"owner": document["id"], "quote": document["quote"], "document": document["title"]}]
-    if document.get("main_plotline"):
-        quotes.append({"owner": f"{document['id']}:main", "quote": document["main_plotline"]["quote"], "document": document["title"]})
-    for index, subplot in enumerate(document.get("subplots") or []):
-        quotes.append({"owner": f"{document['id']}:subplot:{index}", "quote": subplot["quote"], "document": document["title"]})
-    for index, reversal in enumerate(document.get("reversals") or []):
-        quotes.append({"owner": f"{document['id']}:reversal:{index}:premise", "quote": reversal["premise_quote"], "document": document["title"]})
-        quotes.append({"owner": f"{document['id']}:reversal:{index}:resolution", "quote": reversal["resolution_quote"], "document": document["title"]})
-    for chapter in document.get("chapters") or []:
-        quotes.append({"owner": chapter["id"], "quote": chapter["quote"], "document": document["title"]})
-        for scene in chapter.get("scenes") or []:
-            quotes.append({"owner": scene["id"], "quote": scene["quote"], "document": document["title"]})
+def _clean_chapter(
+    chapter: dict[str, Any],
+    field: str,
+    fallback_id: str,
+    *,
+    require_scenes: bool,
+) -> dict[str, Any]:
+    if not isinstance(chapter, dict):
+        raise IncompleteWindow(f"{field} must be an object")
+    quote = _optional_summary_quote(chapter.get("quote"))
+    if quote is None:
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+    title = chapter.get("title")
+    summary = chapter.get("summary")
+    if not isinstance(title, str) or not title.strip():
+        raise IncompleteWindow(f"{field}.title must be a non-empty string")
+    if not isinstance(summary, str) or not summary.strip():
+        raise IncompleteWindow(f"{field}.summary must be a non-empty string")
+    chapter_id = str(chapter.get("id") or fallback_id).strip() or fallback_id
+    cleaned = {
+        "id": chapter_id,
+        "title": title.strip(),
+        "summary": summary.strip(),
+        "quote": quote,
+        "scenes": [],
+    }
+    scenes = chapter.get("scenes")
+    if require_scenes:
+        if not isinstance(scenes, list) or not scenes:
+            raise IncompleteWindow(f"{field}.scenes must be a non-empty array")
+        clean_scenes = [
+            _clean_scene(scene, f"{field}.scenes[{index}]", f"{chapter_id}-sc-{index + 1}")
+            for index, scene in enumerate(scenes)
+        ]
+        cleaned["scenes"] = _dedupe_nodes(clean_scenes)[:SCENE_MAX]
+        if not cleaned["scenes"]:
+            raise IncompleteWindow(f"{field}.scenes must be a non-empty array")
+    elif scenes:
+        if not isinstance(scenes, list):
+            raise IncompleteWindow(f"{field}.scenes must be an array")
+    return cleaned
+
+
+def validate_chapter_outline(payload: dict[str, Any]) -> dict[str, Any]:
+    chapters = payload.get("chapters") if isinstance(payload, dict) else None
+    if not isinstance(chapters, list) or not chapters:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    cleaned = [
+        _clean_chapter(chapter, f"chapters[{index}]", f"ch-{index + 1}", require_scenes=False)
+        for index, chapter in enumerate(chapters)
+    ]
+    cleaned = _dedupe_nodes(cleaned)
+    if not cleaned:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    return {"chapters": cleaned}
+
+
+def validate_chapter_scene_batch(
+    payload: dict[str, Any],
+    chapter_titles: list[str] | None = None,
+) -> dict[str, Any]:
+    chapters = payload.get("chapters") if isinstance(payload, dict) else None
+    if not isinstance(chapters, list) or not chapters:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    cleaned = [
+        _clean_chapter(chapter, f"chapters[{index}]", f"ch-{index + 1}", require_scenes=True)
+        for index, chapter in enumerate(chapters)
+    ]
+    cleaned = _dedupe_nodes(cleaned)
+    if chapter_titles:
+        by_title = {normalize_summary_text(chapter["title"]): chapter for chapter in cleaned}
+        ordered = []
+        for index, title in enumerate(chapter_titles):
+            match = by_title.get(normalize_summary_text(title))
+            if match is None and index < len(cleaned):
+                match = dict(cleaned[index])
+                match["title"] = title
+            if match is None:
+                raise IncompleteWindow(f"missing chapter batch title: {title}")
+            match = dict(match)
+            match["title"] = title
+            ordered.append(match)
+        cleaned = ordered
+    if not cleaned:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    return {"chapters": cleaned}
+
+
+def validate_document_macro(
+    payload: dict[str, Any],
+    document_title: str,
+    *,
+    require_chapter_outline: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise IncompleteWindow("document summary payload must be an object")
+    title = payload.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise IncompleteWindow("title must be a non-empty string")
+    if title.strip().casefold() != document_title.strip().casefold():
+        raise IncompleteWindow("document title mismatch")
+    summary = payload.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise IncompleteWindow("summary must be a non-empty string")
+    quote = _optional_summary_quote(payload.get("quote"))
+    if quote is None:
+        raise IncompleteWindow(f"quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+    subplots = payload.get("subplots") or []
+    reversals = payload.get("reversals") or []
+    if not isinstance(subplots, list) or not isinstance(reversals, list):
+        raise IncompleteWindow("subplots and reversals must be arrays")
+    main_plotline = payload.get("main_plotline")
+    document_id = str(payload.get("id") or slug_id(title, "document")).strip() or slug_id(title, "document")
+    cleaned = {
+        "id": document_id,
+        "title": title.strip(),
+        "summary": summary.strip(),
+        "quote": quote,
+        "main_plotline": _clean_quote_node(main_plotline, "main_plotline") if main_plotline else None,
+        "subplots": _dedupe_nodes([
+            _clean_quote_node(item, f"subplots[{index}]") for index, item in enumerate(subplots)
+        ])[:DOCUMENT_SUBPLOT_MAX],
+        "reversals": _dedupe_nodes([
+            _clean_reversal(item, f"reversals[{index}]") for index, item in enumerate(reversals)
+        ], summary_key="premise")[:DOCUMENT_REVERSAL_MAX],
+        "chapters": [],
+    }
+    if require_chapter_outline or payload.get("chapters"):
+        outline = validate_chapter_outline(payload)
+        cleaned["chapters"] = outline["chapters"]
+    return cleaned
+
+
+def validate_document_summary(payload: dict[str, Any], document_title: str) -> dict[str, Any]:
+    cleaned = validate_document_macro(payload, document_title, require_chapter_outline=True)
+    chapters = payload.get("chapters")
+    if not isinstance(chapters, list) or not chapters:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    cleaned_chapters = [
+        _clean_chapter(chapter, f"chapters[{index}]", f"{cleaned['id']}-ch-{index + 1}", require_scenes=True)
+        for index, chapter in enumerate(chapters)
+    ]
+    cleaned["chapters"] = _dedupe_nodes(cleaned_chapters)
+    if not cleaned["chapters"]:
+        raise IncompleteWindow("chapters must be a non-empty array")
+    return cleaned
+
+
+def validate_repair_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    repairs = payload.get("repairs") if isinstance(payload, dict) else None
+    if not isinstance(repairs, list) or not repairs:
+        raise IncompleteWindow("repairs must be a non-empty array")
+    cleaned = []
+    for index, item in enumerate(repairs):
+        if not isinstance(item, dict):
+            raise IncompleteWindow(f"repairs[{index}] must be an object")
+        owner = item.get("owner")
+        quote = _optional_summary_quote(item.get("quote"))
+        if not isinstance(owner, str) or not owner.strip():
+            raise IncompleteWindow(f"repairs[{index}].owner must be a non-empty string")
+        if quote is None:
+            raise IncompleteWindow(f"repairs[{index}].quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+        cleaned.append({"owner": owner.strip(), "quote": quote})
+    return {"repairs": cleaned}
+
+
+def list_document_chapters(
+    sources: dict[str, dict[str, Any]] | None,
+    document_title: str,
+) -> list[str]:
+    if not sources:
+        return []
+    inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
+    chapters: list[str] = []
+    seen: set[str] = set()
+    wanted = _norm_title(document_title)
+    for row in inventory.values():
+        if _norm_title(_document_title(row)) != wanted:
+            continue
+        title = str(row.get("chapter") or row.get("section") or "").strip()
+        key = normalize_summary_text(title)
+        if not title or not key or key in seen:
+            continue
+        seen.add(key)
+        chapters.append(title)
+    return chapters
+
+
+def batched(items: list[str], size: int = CHAPTER_BATCH_SIZE) -> list[list[str]]:
+    if size < 1:
+        raise ValueError("batch size must be positive")
+    return [items[index:index + size] for index in range(0, len(items), size)]
+
+
+def collect_corpus_quotes(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    quotes = []
+    if payload.get("corpus_main_plotline"):
+        quotes.append({
+            "owner": "corpus:main",
+            "quote": payload["corpus_main_plotline"]["quote"],
+            "document": None,
+            "field": "quote",
+        })
+    for index, subplot in enumerate(payload.get("corpus_subplots") or []):
+        quotes.append({
+            "owner": f"corpus:subplot:{index}",
+            "quote": subplot["quote"],
+            "document": None,
+            "field": "quote",
+        })
+    for index, reversal in enumerate(payload.get("corpus_reversals") or []):
+        quotes.append({
+            "owner": f"corpus:reversal:{index}:premise",
+            "quote": reversal["premise_quote"],
+            "document": None,
+            "field": "premise_quote",
+        })
+        quotes.append({
+            "owner": f"corpus:reversal:{index}:resolution",
+            "quote": reversal["resolution_quote"],
+            "document": None,
+            "field": "resolution_quote",
+        })
     return quotes
 
 
-def ground_document_summary(document: dict[str, Any], sources: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
+def collect_summary_quotes(document: dict[str, Any]) -> list[dict[str, Any]]:
+    quotes = [{"owner": document["id"], "quote": document["quote"], "document": document["title"], "field": "quote"}]
+    if document.get("main_plotline"):
+        quotes.append({
+            "owner": f"{document['id']}:main",
+            "quote": document["main_plotline"]["quote"],
+            "document": document["title"],
+            "field": "quote",
+        })
+    for index, subplot in enumerate(document.get("subplots") or []):
+        quotes.append({
+            "owner": f"{document['id']}:subplot:{index}",
+            "quote": subplot["quote"],
+            "document": document["title"],
+            "field": "quote",
+        })
+    for index, reversal in enumerate(document.get("reversals") or []):
+        quotes.append({
+            "owner": f"{document['id']}:reversal:{index}:premise",
+            "quote": reversal["premise_quote"],
+            "document": document["title"],
+            "field": "premise_quote",
+        })
+        quotes.append({
+            "owner": f"{document['id']}:reversal:{index}:resolution",
+            "quote": reversal["resolution_quote"],
+            "document": document["title"],
+            "field": "resolution_quote",
+        })
+    for chapter in document.get("chapters") or []:
+        quotes.append({
+            "owner": chapter["id"],
+            "quote": chapter["quote"],
+            "document": document["title"],
+            "field": "quote",
+        })
+        for scene in chapter.get("scenes") or []:
+            quotes.append({
+                "owner": scene["id"],
+                "quote": scene["quote"],
+                "document": document["title"],
+                "field": "quote",
+            })
+    return quotes
+
+
+def collect_chapter_batch_quotes(chapters: list[dict[str, Any]], document_title: str) -> list[dict[str, Any]]:
+    quotes = []
+    for chapter in chapters:
+        quotes.append({
+            "owner": chapter["id"],
+            "quote": chapter["quote"],
+            "document": document_title,
+            "field": "quote",
+        })
+        for scene in chapter.get("scenes") or []:
+            quotes.append({
+                "owner": scene["id"],
+                "quote": scene["quote"],
+                "document": document_title,
+                "field": "quote",
+            })
+    return quotes
+
+
+def _inventory(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    raw = source_inventory(sources.values() if isinstance(sources, dict) else sources)
+    return prepare_inventory(raw)
+
+
+def ground_quote_items(
+    items: list[dict[str, Any]],
+    sources: dict[str, dict[str, Any]],
+    *,
+    workers: int | None = None,
+) -> list[dict[str, Any]]:
+    inventory = _inventory(sources)
+    grounded = _ground_quote_items(items, inventory, workers=workers)
+    results = []
+    for item in grounded:
+        row = dict(item)
+        wanted = item.get("document")
+        if row.get("status") == "matched" and wanted:
+            span_doc = _document_title(inventory[row["span"]["passage_id"]])
+            if _norm_title(span_doc) != _norm_title(wanted):
+                row = {
+                    **item,
+                    "status": "mismatched",
+                    "error": DOCUMENT_MISMATCH,
+                    "quote": item["quote"],
+                    "document": wanted,
+                    "candidates": row.get("candidates") or [],
+                }
+        results.append(row)
+    return results
+
+
+def honest_quote_match_rate(report: dict[str, Any]) -> float:
+    total = int(report.get("total_quotes") or 0)
+    matched = int(report.get("matched_quotes") or 0)
+    return (matched / total) if total else 0.0
+
+
+def ground_quote_list(
+    quotes: list[dict[str, Any]],
+    sources: dict[str, dict[str, Any]],
+    *,
+    workers: int | None = None,
+) -> dict[str, Any]:
+    items = [
+        {
+            "index": index,
+            "quote": item["quote"],
+            "document": item.get("document"),
+            "owner": item.get("owner"),
+            "field": item.get("field") or "quote",
+        }
+        for index, item in enumerate(quotes)
+    ]
+    grounded = ground_quote_items(items, sources, workers=workers)
+    grounded.sort(key=lambda row: row["index"])
+    matched = sum(1 for row in grounded if row.get("status") == "matched")
+    total = len(grounded)
+    return {
+        "quotes": grounded,
+        "total_quotes": total,
+        "matched_quotes": matched,
+        "quote_match_rate": (matched / total) if total else 0.0,
+    }
+
+
+def repairable_quotes(report: dict[str, Any]) -> bool:
+    total = int(report.get("total_quotes") or 0)
+    matched = int(report.get("matched_quotes") or 0)
+    if float(report.get("quote_match_rate") or 0.0) >= QUOTE_MATCH_GATE:
+        return False
+    return total > 0 and matched * 2 >= total
+
+
+def failed_grounding_quotes(report: dict[str, Any]) -> list[dict[str, Any]]:
+    failed = []
+    for row in report.get("quotes") or []:
+        if row.get("status") == "matched":
+            continue
+        reason = DOCUMENT_MISMATCH if row.get("error") == DOCUMENT_MISMATCH else QUOTE_MISMATCH
+        failed.append({
+            "owner": row.get("owner"),
+            "quote": row.get("quote"),
+            "reason": reason,
+            "document": row.get("document"),
+        })
+    return failed
+
+
+def apply_quote_repairs(payload: dict[str, Any], repairs: list[dict[str, Any]], quotes: list[dict[str, Any]]) -> dict[str, Any]:
+    updated = json.loads(json.dumps(payload))
+    repair_by_owner = {item["owner"]: item["quote"] for item in repairs}
+    owner_fields = {item["owner"]: item for item in quotes}
+
+    def set_quote(owner: str, container: dict[str, Any], field: str) -> None:
+        if owner in repair_by_owner:
+            container[field] = repair_by_owner[owner]
+
+    if "corpus_main_plotline" in updated:
+        set_quote("corpus:main", updated["corpus_main_plotline"], "quote")
+        for index, subplot in enumerate(updated.get("corpus_subplots") or []):
+            set_quote(f"corpus:subplot:{index}", subplot, "quote")
+        for index, reversal in enumerate(updated.get("corpus_reversals") or []):
+            set_quote(f"corpus:reversal:{index}:premise", reversal, "premise_quote")
+            set_quote(f"corpus:reversal:{index}:resolution", reversal, "resolution_quote")
+    if updated.get("id") and updated.get("title") and "quote" in updated:
+        document_id = updated["id"]
+        set_quote(document_id, updated, "quote")
+        if updated.get("main_plotline"):
+            set_quote(f"{document_id}:main", updated["main_plotline"], "quote")
+        for index, subplot in enumerate(updated.get("subplots") or []):
+            set_quote(f"{document_id}:subplot:{index}", subplot, "quote")
+        for index, reversal in enumerate(updated.get("reversals") or []):
+            set_quote(f"{document_id}:reversal:{index}:premise", reversal, "premise_quote")
+            set_quote(f"{document_id}:reversal:{index}:resolution", reversal, "resolution_quote")
+    for chapter in updated.get("chapters") or []:
+        set_quote(chapter.get("id"), chapter, "quote")
+        for scene in chapter.get("scenes") or []:
+            set_quote(scene.get("id"), scene, "quote")
+    if repair_by_owner and not any(owner in owner_fields for owner in repair_by_owner):
+        raise IncompleteWindow("repair payload did not match any failed quote owners")
+    return updated
+
+
+def _members_for(quote_row: dict[str, Any] | None) -> list[str]:
+    if quote_row and quote_row.get("status") == "matched":
+        return [quote_row["span"]["passage_id"]]
+    return []
+
+
+def _attach_members(payload: dict[str, Any], grounded_quotes: list[dict[str, Any]]) -> dict[str, Any]:
+    attached = json.loads(json.dumps(payload))
+    by_owner = {row.get("owner"): row for row in grounded_quotes}
+
+    def members(owner: str) -> list[str]:
+        return _members_for(by_owner.get(owner))
+
+    if attached.get("corpus_main_plotline"):
+        attached["corpus_main_plotline"]["members"] = members("corpus:main")
+        for index, subplot in enumerate(attached.get("corpus_subplots") or []):
+            subplot["members"] = members(f"corpus:subplot:{index}")
+        for index, reversal in enumerate(attached.get("corpus_reversals") or []):
+            reversal["premise_members"] = members(f"corpus:reversal:{index}:premise")
+            reversal["resolution_members"] = members(f"corpus:reversal:{index}:resolution")
+            reversal["members"] = list(dict.fromkeys(reversal["premise_members"] + reversal["resolution_members"]))
+    if attached.get("id") and "quote" in attached:
+        document_id = attached["id"]
+        attached["members"] = members(document_id)
+        if attached.get("main_plotline"):
+            attached["main_plotline"]["members"] = members(f"{document_id}:main")
+        for index, subplot in enumerate(attached.get("subplots") or []):
+            subplot["members"] = members(f"{document_id}:subplot:{index}")
+        for index, reversal in enumerate(attached.get("reversals") or []):
+            reversal["premise_members"] = members(f"{document_id}:reversal:{index}:premise")
+            reversal["resolution_members"] = members(f"{document_id}:reversal:{index}:resolution")
+            reversal["members"] = list(dict.fromkeys(reversal["premise_members"] + reversal["resolution_members"]))
+        for chapter in attached.get("chapters") or []:
+            chapter["members"] = members(chapter["id"])
+            for scene in chapter.get("scenes") or []:
+                scene["members"] = members(scene["id"])
+    return attached
+
+
+def ground_document_summary(
+    document: dict[str, Any],
+    sources: dict[str, dict[str, Any]],
+    *,
+    workers: int | None = None,
+) -> dict[str, Any]:
     quotes = collect_summary_quotes(document)
-    grounded_quotes = []
-    matched = 0
-    for item in quotes:
-        result = ground_quote(item["quote"], inventory, item.get("document"))
-        grounded_quotes.append({**item, **result})
-        if result["status"] == "matched":
-            matched += 1
-    grounded = json.loads(json.dumps(document))
-    doc_hit = _ground_quote_field(grounded["quote"], inventory, grounded["title"])
-    grounded["members"] = doc_hit["members"]
-    if grounded.get("main_plotline"):
-        grounded["main_plotline"]["members"] = _ground_quote_field(
-            grounded["main_plotline"]["quote"], inventory, grounded["title"]
-        )["members"]
-    for subplot in grounded.get("subplots") or []:
-        subplot["members"] = _ground_quote_field(subplot["quote"], inventory, grounded["title"])["members"]
-    for reversal in grounded.get("reversals") or []:
-        reversal["premise_members"] = _ground_quote_field(reversal["premise_quote"], inventory, grounded["title"])["members"]
-        reversal["resolution_members"] = _ground_quote_field(reversal["resolution_quote"], inventory, grounded["title"])["members"]
-        reversal["members"] = list(dict.fromkeys(reversal["premise_members"] + reversal["resolution_members"]))
+    report = ground_quote_list(quotes, sources, workers=workers)
+    grounded = _attach_members(document, report["quotes"])
     scenes = []
     for chapter in grounded.get("chapters") or []:
-        chapter["members"] = _ground_quote_field(chapter["quote"], inventory, grounded["title"])["members"]
         for scene in chapter.get("scenes") or []:
-            scene["members"] = _ground_quote_field(scene["quote"], inventory, grounded["title"])["members"]
             scenes.append({
                 "id": scene["id"],
                 "title": scene["title"],
                 "summary": scene["summary"],
                 "quote": scene["quote"],
-                "members": scene["members"],
+                "members": scene.get("members") or [],
                 "document": grounded["title"],
                 "chapter": chapter["title"],
             })
-    total = len(quotes)
-    rate = (matched / total) if total else 0.0
     return {
         "document": grounded,
         "scenes": scenes,
-        "quotes": grounded_quotes,
-        "total_quotes": total,
-        "matched_quotes": matched,
-        "quote_match_rate": rate,
+        "quotes": report["quotes"],
+        "total_quotes": report["total_quotes"],
+        "matched_quotes": report["matched_quotes"],
+        "quote_match_rate": report["quote_match_rate"],
     }
 
 
@@ -290,40 +1026,300 @@ def assemble_hierarchy(corpus_payload: dict[str, Any] | None, documents: list[di
     return hierarchy
 
 
+def _call_teacher(client, messages: list[dict[str, str]], live_path: Path) -> dict[str, Any]:
+    if not messages or messages[0].get("role") != "system":
+        raise RuntimeError("system prefix mutated")
+    complete = client.complete
+    if _accepts_kwarg(complete, "live_path"):
+        return complete(messages, live_path=live_path)
+    return complete(messages)
+
+
+def _write_raw_reply(raw_dir: Path, target_key: str, attempt: int, content: str, reasoning: str = "") -> Path:
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    raw_file = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.txt"
+    raw_file.write_text(content, encoding="utf-8")
+    if reasoning:
+        reasoning_file = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.reasoning.txt"
+        reasoning_file.write_text(reasoning, encoding="utf-8")
+    return raw_file
+
+
+def _append_live_header(live_path: Path, header: str) -> None:
+    live_path.parent.mkdir(parents=True, exist_ok=True)
+    with live_path.open("a", encoding="utf-8") as fh:
+        fh.write(f"=== {header} ===\n")
+        fh.flush()
+
+
+def _gate_error(report: dict[str, Any]) -> str:
+    misses = [
+        row.get("quote")
+        for row in report.get("quotes") or []
+        if row.get("status") != "matched"
+    ][:3]
+    return (
+        "summary quotes must be verbatim spans from the requested document when a document is named; "
+        f"quote_match_rate={report['quote_match_rate']:.3f}; misses={misses}"
+    )
+
+
+def run_summary_call(
+    *,
+    target_key: str,
+    user_prompt: str,
+    ledger_path: Path,
+    system_prompt: str,
+    client,
+    validator,
+    max_attempts: int,
+    live_path: Path,
+    raw_dir: Path,
+    quotes_from_payload,
+    sources: dict[str, dict[str, Any]] | None = None,
+    document: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    prompt_digest = sha256_text(user_prompt)
+    key = ledger_key(target_key, prompt_digest)
+    done = completed_ledger_rows(ledger_path)
+    if key in done:
+        return done[key]
+    last_error = None
+    prior = [row for row in read_rows(ledger_path) if ledger_key(row.get("target_key"), row.get("prompt_sha256")) == key]
+    start = (prior[-1].get("attempt") or 0) + 1 if prior else 1
+    if prior and prior[-1].get("status") == "failed":
+        last_error = prior[-1].get("error")
+    document_title = document["title"] if document else None
+    for attempt in range(start, max_attempts + 1):
+        messages = teacher_messages(
+            system_prompt,
+            user_prompt,
+            last_error if attempt > 1 else None,
+            retry_context={"instruction": SUMMARY_RETRY_INSTRUCTION},
+        )
+        if messages[0]["content"] != system_prompt:
+            raise RuntimeError("system prefix mutated")
+        append(ledger_path, {
+            "target_key": target_key,
+            "prompt_sha256": prompt_digest,
+            "system_prompt_sha256": prefix_sha256(system_prompt),
+            "attempt": attempt,
+            "status": "dispatched",
+        })
+        _append_live_header(live_path, f"{target_key} attempt {attempt}")
+        raw_file: Path | None = None
+        try:
+            response = _call_teacher(client, messages, live_path)
+            raw_content = message_content(response)
+            raw_file = _write_raw_reply(
+                raw_dir,
+                target_key,
+                attempt,
+                raw_content,
+                message_reasoning_content(response),
+            )
+            cleaned = validator(parse_summary_json(raw_content))
+            if sources is not None:
+                quotes = quotes_from_payload(cleaned)
+                report = ground_quote_list(quotes, sources)
+                report["quote_match_rate"] = honest_quote_match_rate(report)
+                if report["quote_match_rate"] < QUOTE_MATCH_GATE:
+                    if not repairable_quotes(report):
+                        raise IncompleteWindow(_gate_error(report))
+                    failed = failed_grounding_quotes(report)
+                    repair_prompt = summary_repair_prompt(
+                        failed,
+                        document_title=document_title,
+                        opening_excerpt=(document or {}).get("opening_excerpt"),
+                        closing_excerpt=(document or {}).get("closing_excerpt"),
+                    )
+                    repair_messages = [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": repair_prompt},
+                    ]
+                    append(ledger_path, {
+                        "target_key": target_key,
+                        "prompt_sha256": prompt_digest,
+                        "system_prompt_sha256": prefix_sha256(system_prompt),
+                        "attempt": attempt,
+                        "status": "repair-dispatched",
+                        "failed_quotes": len(failed),
+                        "quote_match_rate": report["quote_match_rate"],
+                        "total_quotes": report["total_quotes"],
+                        "matched_quotes": report["matched_quotes"],
+                    })
+                    _append_live_header(live_path, f"{target_key} attempt {attempt} repair")
+                    repair_response = _call_teacher(client, repair_messages, live_path)
+                    repair_content = message_content(repair_response)
+                    raw_dir.mkdir(parents=True, exist_ok=True)
+                    repair_raw = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}-repair.txt"
+                    repair_raw.write_text(repair_content, encoding="utf-8")
+                    repair_reasoning = message_reasoning_content(repair_response)
+                    if repair_reasoning:
+                        (raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}-repair.reasoning.txt").write_text(
+                            repair_reasoning,
+                            encoding="utf-8",
+                        )
+                    repaired = validate_repair_payload(parse_summary_json(repair_content))
+                    cleaned = validator(apply_quote_repairs(cleaned, repaired["repairs"], quotes))
+                    quotes = quotes_from_payload(cleaned)
+                    report = ground_quote_list(quotes, sources)
+                    report["quote_match_rate"] = honest_quote_match_rate(report)
+                    if report["quote_match_rate"] < QUOTE_MATCH_GATE:
+                        raise IncompleteWindow(_gate_error(report))
+            row = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "success",
+                "payload": cleaned,
+                "raw_path": str(raw_file),
+            }
+            append(ledger_path, row)
+            return row
+        except (IncompleteWindow, ValueError, KeyError, TypeError) as exc:
+            last_error = str(exc)
+            failed_row: dict[str, Any] = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "failed",
+                "error": last_error,
+            }
+            if raw_file is not None:
+                failed_row["raw_path"] = str(raw_file)
+            append(ledger_path, failed_row)
+        except Exception as exc:
+            last_error = str(exc)
+            failed_row = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "failed",
+                "error": last_error,
+            }
+            if raw_file is not None:
+                failed_row["raw_path"] = str(raw_file)
+            append(ledger_path, failed_row)
+    raise IncompleteWindow(f"{target_key} exhausted retries: {last_error}")
+
+
+def _assign_chapter_ids(document_id: str, chapters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    assigned = []
+    for index, chapter in enumerate(chapters, start=1):
+        chapter_id = f"{document_id}-ch-{index}"
+        scenes = []
+        for scene_index, scene in enumerate(chapter.get("scenes") or [], start=1):
+            scenes.append({**scene, "id": f"{chapter_id}-sc-{scene_index}"})
+        assigned.append({**chapter, "id": chapter_id, "scenes": _dedupe_nodes(scenes)})
+    return _dedupe_nodes(assigned)
+
+
 def run_summaries(
     *,
     corpus_dir: Path,
     ledger_path: Path,
     client,
     system_instruction: str | None = None,
+    max_attempts: int = SUMMARY_MAX_ATTEMPTS,
+    live_path: Path | None = None,
+    raw_dir: Path | None = None,
+    sources: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     system_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
     documents = list_corpus_documents(corpus_dir)
-    corpus_row = run_ledger_call(
-        ledger_path=ledger_path,
+    resolved_live_path = Path(live_path) if live_path is not None else Path(ledger_path).parent / LIVE_STREAM_NAME
+    resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
+    corpus_row = run_summary_call(
         target_key="summaries:corpus",
-        system_prompt=system_prompt,
         user_prompt=corpus_user_prompt(),
+        ledger_path=ledger_path,
+        system_prompt=system_prompt,
         client=client,
         validator=validate_corpus_summary,
+        max_attempts=max_attempts,
+        live_path=resolved_live_path,
+        raw_dir=resolved_raw_dir,
+        quotes_from_payload=collect_corpus_quotes,
+        sources=sources,
     )
     document_rows = []
     for document in documents:
-        row = run_ledger_call(
+        title = document["title"]
+        inventory_chapters = list_document_chapters(sources, title) if sources is not None else []
+        include_outline = not inventory_chapters
+        macro_row = run_summary_call(
+            target_key=f"summaries:document:{title}:macro",
+            user_prompt=summary_user_prompt(
+                title,
+                opening_excerpt=document.get("opening_excerpt"),
+                closing_excerpt=document.get("closing_excerpt"),
+                include_chapter_outline=include_outline,
+            ),
             ledger_path=ledger_path,
-            target_key=f"summaries:document:{document['title']}",
             system_prompt=system_prompt,
-            user_prompt=summary_user_prompt(document["title"]),
             client=client,
-            validator=lambda payload, title=document["title"]: validate_document_summary(payload, title),
+            validator=lambda payload, doc_title=title, outline=include_outline: validate_document_macro(
+                payload, doc_title, require_chapter_outline=outline
+            ),
+            max_attempts=max_attempts,
+            live_path=resolved_live_path,
+            raw_dir=resolved_raw_dir,
+            quotes_from_payload=collect_summary_quotes,
+            sources=sources,
+            document=document,
         )
-        document_rows.append(row)
+        chapter_titles = inventory_chapters or [chapter["title"] for chapter in macro_row["payload"].get("chapters") or []]
+        if not chapter_titles:
+            raise IncompleteWindow(f"{title} chapter outline was empty")
+        assembled_chapters = []
+        batch_rows = []
+        for batch_index, chapter_batch in enumerate(batched(chapter_titles), start=1):
+            batch_row = run_summary_call(
+                target_key=f"summaries:document:{title}:scenes:{batch_index}",
+                user_prompt=chapter_scene_batch_prompt(
+                    title,
+                    chapter_batch,
+                    opening_excerpt=document.get("opening_excerpt"),
+                    closing_excerpt=document.get("closing_excerpt"),
+                ),
+                ledger_path=ledger_path,
+                system_prompt=system_prompt,
+                client=client,
+                validator=lambda payload, titles=chapter_batch: validate_chapter_scene_batch(payload, titles),
+                max_attempts=max_attempts,
+                live_path=resolved_live_path,
+                raw_dir=resolved_raw_dir,
+                quotes_from_payload=lambda payload, doc_title=title: collect_chapter_batch_quotes(
+                    payload.get("chapters") or [], doc_title
+                ),
+                sources=sources,
+                document=document,
+            )
+            batch_rows.append(batch_row)
+            assembled_chapters.extend(batch_row["payload"]["chapters"])
+        assembled = dict(macro_row["payload"])
+        assembled["id"] = assembled.get("id") or slug_id(title, "document")
+        assembled["chapters"] = _assign_chapter_ids(assembled["id"], assembled_chapters)
+        assembled = validate_document_summary(assembled, title)
+        document_rows.append({
+            **macro_row,
+            "target_key": f"summaries:document:{title}",
+            "payload": assembled,
+            "macro_row": macro_row,
+            "batch_rows": batch_rows,
+        })
     return {
         "system_prompt_sha256": summary["system_prompt_sha256"],
         "corpus": summary,
         "documents_meta": documents,
         "corpus_row": corpus_row,
         "document_rows": document_rows,
+        "live_path": str(resolved_live_path),
+        "raw_dir": str(resolved_raw_dir),
     }
 
 
@@ -334,6 +1330,7 @@ def write_summary_outputs(
     *,
     collection: str = "passages",
     build_id: str = "pending",
+    workers: int | None = None,
 ) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     write_json(output_dir / "summaries-raw.json", extracted)
@@ -342,35 +1339,15 @@ def write_summary_outputs(
     if sources is None:
         write_json(output_dir / "hierarchy.json", hierarchy)
         return {"hierarchy": hierarchy, "qdrant_write": False}
+    corpus_payload = extracted["corpus_row"]["payload"]
+    corpus_report = ground_quote_list(collect_corpus_quotes(corpus_payload), sources, workers=workers)
+    grounded_corpus = _attach_members(corpus_payload, corpus_report["quotes"])
     grounded_docs = []
     scenes = []
-    total = matched = 0
-    corpus_payload = extracted["corpus_row"]["payload"]
-    corpus_quotes = []
-    if corpus_payload.get("corpus_main_plotline"):
-        corpus_quotes.append(corpus_payload["corpus_main_plotline"]["quote"])
-    for subplot in corpus_payload.get("corpus_subplots") or []:
-        corpus_quotes.append(subplot["quote"])
-    for reversal in corpus_payload.get("corpus_reversals") or []:
-        corpus_quotes.extend([reversal["premise_quote"], reversal["resolution_quote"]])
-    inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
-    grounded_corpus = json.loads(json.dumps(corpus_payload))
-    if grounded_corpus.get("corpus_main_plotline"):
-        grounded_corpus["corpus_main_plotline"]["members"] = _ground_quote_field(
-            grounded_corpus["corpus_main_plotline"]["quote"], inventory, None
-        )["members"]
-    for subplot in grounded_corpus.get("corpus_subplots") or []:
-        subplot["members"] = _ground_quote_field(subplot["quote"], inventory, None)["members"]
-    for reversal in grounded_corpus.get("corpus_reversals") or []:
-        reversal["premise_members"] = _ground_quote_field(reversal["premise_quote"], inventory, None)["members"]
-        reversal["resolution_members"] = _ground_quote_field(reversal["resolution_quote"], inventory, None)["members"]
-        reversal["members"] = list(dict.fromkeys(reversal["premise_members"] + reversal["resolution_members"]))
-    for quote in corpus_quotes:
-        total += 1
-        if ground_quote(quote, inventory)["status"] == "matched":
-            matched += 1
+    total = corpus_report["total_quotes"]
+    matched = corpus_report["matched_quotes"]
     for document in documents:
-        grounded = ground_document_summary(document, inventory)
+        grounded = ground_document_summary(document, sources, workers=workers)
         grounded_docs.append(grounded["document"])
         scenes.extend(grounded["scenes"])
         total += grounded["total_quotes"]
@@ -399,60 +1376,81 @@ def write_summary_outputs(
     return report
 
 
+def default_corpus_dir() -> Path:
+    return Path(corpus_config().books)
+
+
 def cli(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Teacher hierarchical summary extractor.")
-    parser.add_argument("--corpus-dir", type=Path, required=True)
+    parser.add_argument("--corpus-dir", type=Path, default=None)
     parser.add_argument("--ledger-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--passages", type=Path, help="Optional read-only passage inventory JSON")
+    parser.add_argument("--passages", type=Path, required=True, help="Read-only passage inventory JSON")
     parser.add_argument("--collection", default="passages")
     parser.add_argument("--build-id", default="pending")
     parser.add_argument("--llama-server-url", default=os.getenv("LLAMA_SERVER_URL", DEFAULT_LLAMA_SERVER_URL))
     parser.add_argument("--model", default=DEFAULT_TEACHER_MODEL)
-    parser.add_argument("--think", default="default")
+    parser.add_argument("--think", default="off")
     parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--id-slot", type=int, default=0)
+    parser.add_argument("--timeout", type=int, default=None, help="Read timeout in seconds (0 or omitted = unlimited)")
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
+    parser.add_argument("--max-tokens", type=int, default=None)
+    parser.add_argument("--repeat-penalty", type=float, default=None)
+    parser.add_argument(
+        "--stream",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Stream SSE tokens from llama-server to summaries-live-stream.txt (use --no-stream to disable)",
+    )
     parser.add_argument("--restore-slot", action="store_true")
+    parser.add_argument("--max-attempts", type=int, default=SUMMARY_MAX_ATTEMPTS)
     parser.add_argument("--confirm-inference", action="store_true")
     args = parser.parse_args(argv)
     if not args.confirm_inference:
         parser.error("live extraction requires --confirm-inference")
+    corpus_dir = args.corpus_dir or default_corpus_dir()
     client = LlamaServerClient(
         args.llama_server_url,
         model=args.model,
         temperature=args.temperature,
         think=args.think,
         id_slot=args.id_slot,
+        timeout=args.timeout,
         slot_filename=args.slot_filename,
+        stream=args.stream,
+        stream_log_path=args.ledger_dir / LIVE_STREAM_NAME,
+        max_tokens=args.max_tokens,
+        repeat_penalty=args.repeat_penalty,
     )
     if args.restore_slot:
         client.restore_slot(args.slot_filename)
     args.ledger_dir.mkdir(parents=True, exist_ok=True)
+    inventory = load_passages_file(args.passages)
     extracted = run_summaries(
-        corpus_dir=args.corpus_dir,
+        corpus_dir=corpus_dir,
         ledger_path=args.ledger_dir / "summaries.jsonl",
         client=client,
+        max_attempts=args.max_attempts,
+        live_path=args.ledger_dir / LIVE_STREAM_NAME,
+        raw_dir=args.ledger_dir / "raw",
+        sources=inventory["sources"],
     )
-    sources = None
-    if args.passages:
-        payload = json.loads(args.passages.read_text())
-        passages = payload["passages"] if isinstance(payload, dict) and "passages" in payload else payload
-        sources = source_inventory(passages)
     report = write_summary_outputs(
         args.output_dir,
         extracted,
-        sources,
-        collection=args.collection,
+        inventory["sources"],
+        collection=inventory.get("collection") or args.collection,
         build_id=args.build_id,
     )
     print(json.dumps({
         "documents": len(extracted["document_rows"]),
         "system_prompt_sha256": extracted["system_prompt_sha256"],
         "quote_match_rate": report.get("quote_match_rate"),
+        "passed": report.get("passed"),
         "qdrant_write": False,
     }))
-    return 0
+    return 0 if report.get("passed") else 1
 
 
 if __name__ == "__main__":

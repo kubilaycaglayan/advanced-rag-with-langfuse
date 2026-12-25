@@ -14,5 +14,5 @@
   "quote_match_gate": 0.9,
   "ledger_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/run",
   "output_dir": "docs/experiments/2026-12-24-teacher-generated/stage4/out",
-  "notes": "Reuse the Stage 1 no-thinking MTP KV freeze (enable_thinking=false). Extract a bounded chronological timeline per document, then merge and deduplicate. Do not write existing Qdrant collections. Live extraction requires --confirm-inference and --passages."
+  "notes": "Reuse the Stage 1 no-thinking MTP KV freeze (enable_thinking=false). Extract a bounded chronological timeline per document, then bounded corpus arcs, per-document macros, and chapter/scene batches. Do not write existing Qdrant collections. Live extraction requires --confirm-inference and --passages."
 }

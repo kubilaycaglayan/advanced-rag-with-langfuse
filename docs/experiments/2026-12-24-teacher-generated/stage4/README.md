@@ -8,6 +8,7 @@ These extractors reuse the Stage 1 frozen corpus prefix (`load_corpus_prompt`) a
 - Existing passage and scene collections stay untouched. Summary output is a new hierarchy JSON plus scene records ready for a later versioned collection.
 - Prompts, code, and tests stay corpus-agnostic.
 - Timeline extraction is bounded per document. Do not request one unbounded whole-corpus timeline.
+- Summary extraction is bounded: one corpus-arcs call, one macro call per document, then chapter/scene batches of 4-6 chapters. Do not request an entire document tree in one call.
 
 ## Outputs
 
@@ -28,5 +29,7 @@ python docs/experiments/2026-12-24-teacher-generated/stage4/run_timeline.py \
   --passages docs/experiments/2026-12-24-teacher-generated/stage2/run/passages-v2.34.json \
   --confirm-inference
 python docs/experiments/2026-12-24-teacher-generated/stage4/run_summaries.py \
-  --corpus-dir corpora/<corpus>/books --restore-slot --confirm-inference
+  --corpus-dir corpora/<corpus>/books \
+  --passages docs/experiments/2026-12-24-teacher-generated/stage2/run/passages-v2.34.json \
+  --confirm-inference
 ```

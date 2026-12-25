@@ -27,6 +27,15 @@ def main(argv=None) -> int:
         "--ledger-dir", str(ROOT / config["ledger_dir"]),
         "--output-dir", str(ROOT / config["output_dir"] / "summaries"),
     ]
+    if config.get("timeout") is not None:
+        defaults.extend(["--timeout", str(config["timeout"])])
+    if config.get("max_tokens") is not None:
+        defaults.extend(["--max-tokens", str(config["max_tokens"])])
+    if config.get("repeat_penalty") is not None:
+        defaults.extend(["--repeat-penalty", str(config["repeat_penalty"])])
+    if config.get("max_attempts") is not None:
+        defaults.extend(["--max-attempts", str(config["max_attempts"])])
+    defaults.append("--stream" if config.get("stream", True) else "--no-stream")
     return cli(defaults + argv)
 
 

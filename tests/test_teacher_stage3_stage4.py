@@ -18,11 +18,20 @@ from app.entity_cards.teacher_extract import (
 from app.entity_cards.validation import source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
 from app.indexing.teacher_summaries import (
+    CHAPTER_BATCH_SIZE,
+    LIVE_STREAM_NAME as SUMMARY_LIVE_STREAM_NAME,
     assemble_hierarchy,
+    chapter_scene_batch_prompt,
     corpus_user_prompt,
+    failed_grounding_quotes,
     ground_document_summary,
+    ground_quote_list,
+    honest_quote_match_rate as summary_honest_quote_match_rate,
+    list_document_chapters,
+    repairable_quotes,
     run_summaries,
     scene_collection_name,
+    summary_repair_prompt,
     summary_user_prompt,
     validate_corpus_summary,
     validate_document_summary,
@@ -180,6 +189,28 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             ),
             corpus_user_prompt(),
             summary_user_prompt("Harbor Notes"),
+            summary_user_prompt(
+                "Harbor Notes",
+                opening_excerpt="A clerk opened the archive before dawn.",
+                closing_excerpt="The clerk locked the archive after dusk.",
+                include_chapter_outline=False,
+            ),
+            chapter_scene_batch_prompt(
+                "Harbor Notes",
+                ["Inventory"],
+                opening_excerpt="A clerk opened the archive before dawn.",
+                closing_excerpt="The clerk locked the archive after dusk.",
+            ),
+            summary_repair_prompt(
+                [{
+                    "owner": "harbor-notes-ch-1-sc-1",
+                    "reason": "quotation mismatch",
+                    "quote": "A paraphrased sentence that is not verbatim.",
+                }],
+                document_title="Harbor Notes",
+                opening_excerpt="A clerk opened the archive before dawn.",
+                closing_excerpt="The clerk locked the archive after dusk.",
+            ),
         ]
         for prompt in prompts:
             folded = prompt.casefold()
@@ -272,15 +303,36 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
                 encoding="utf-8",
             )
             ledger = Path(tmp) / "summaries.jsonl"
+            macro = {
+                key: value for key, value in self.fixture["document_summary"].items()
+                if key != "chapters"
+            }
+            scene_batch = {"chapters": self.fixture["document_summary"]["chapters"]}
             client = FakeClient([
                 json.dumps(self.fixture["corpus_summary"]),
-                json.dumps(self.fixture["document_summary"]),
+                json.dumps(macro),
+                json.dumps(scene_batch),
             ])
-            first = run_summaries(corpus_dir=corpus_dir, ledger_path=ledger, client=client)
-            self.assertEqual(len(client.calls), 2)
+            first = run_summaries(
+                corpus_dir=corpus_dir,
+                ledger_path=ledger,
+                client=client,
+                sources=self.sources,
+            )
+            self.assertEqual(len(client.calls), 3)
             self.assertEqual(client.calls[0][0]["content"], corpus_system_prefix(corpus_dir)[0])
+            self.assertIn("=== DOCUMENT: Harbor Notes ===", client.calls[1][1]["content"])
+            self.assertIn("Do not return chapter or scene lists in this call.", client.calls[1][1]["content"])
+            self.assertIn("Requested chapters:", client.calls[2][1]["content"])
+            self.assertIn("1. Inventory", client.calls[2][1]["content"])
+            self.assertNotIn("ALL chapters", client.calls[2][1]["content"])
             resumed = FakeClient([])
-            second = run_summaries(corpus_dir=corpus_dir, ledger_path=ledger, client=resumed)
+            second = run_summaries(
+                corpus_dir=corpus_dir,
+                ledger_path=ledger,
+                client=resumed,
+                sources=self.sources,
+            )
             self.assertEqual(resumed.calls, [])
             self.assertEqual(first["system_prompt_sha256"], second["system_prompt_sha256"])
             report = write_summary_outputs(
@@ -794,6 +846,289 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertNotEqual(report["quote_match_rate"], dropped_unmatched_rate)
         self.assertTrue(report["passed"])
         self.assertGreaterEqual(DOCUMENT_EVENT_MIN, 20)
+
+    def test_summary_prompts_are_bounded_and_use_document_boundaries(self):
+        corpus_prompt = corpus_user_prompt()
+        self.assertIn("corpus_main_plotline", corpus_prompt)
+        self.assertIn("Do not return chapter or scene lists in this call.", corpus_prompt)
+        self.assertNotIn("chapters", corpus_prompt.casefold().split("do not return chapter or scene lists")[0])
+        macro = summary_user_prompt(
+            "Harbor Notes",
+            opening_excerpt="A clerk opened the archive before dawn.",
+            closing_excerpt="The clerk locked the archive after dusk.",
+            include_chapter_outline=False,
+        )
+        self.assertIn("=== DOCUMENT: Harbor Notes ===", macro)
+        self.assertIn("=== END DOCUMENT: Harbor Notes ===", macro)
+        self.assertIn("Opening excerpt: A clerk opened the archive before dawn.", macro)
+        self.assertIn("Closing excerpt: The clerk locked the archive after dusk.", macro)
+        self.assertIn("Do not return chapter or scene lists in this call.", macro)
+        self.assertNotIn('"scenes"', macro)
+        outline = summary_user_prompt("Harbor Notes", include_chapter_outline=True)
+        self.assertIn("Do not include scenes in this call.", outline)
+        batch = chapter_scene_batch_prompt("Harbor Notes", ["Inventory", "Release"])
+        self.assertIn("1. Inventory", batch)
+        self.assertIn("2. Release", batch)
+        self.assertIn("between 2 and 4 concise scenes", batch)
+        with self.assertRaises(ValueError):
+            chapter_scene_batch_prompt("Harbor Notes", [f"Chapter {index}" for index in range(CHAPTER_BATCH_SIZE + 1)])
+        chapters = list_document_chapters(self.sources, "Harbor Notes")
+        self.assertEqual(chapters, ["Inventory"])
+
+    def test_summary_deduplicates_subplots_chapters_and_scenes(self):
+        payload = json.loads(json.dumps(self.fixture["document_summary"]))
+        payload["subplots"].append({
+            "title": "pier closure",
+            "summary": "The city closed the east pier during the winter storm.",
+            "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+        })
+        payload["chapters"].append(json.loads(json.dumps(payload["chapters"][0])))
+        payload["chapters"][0]["scenes"].append(json.loads(json.dumps(payload["chapters"][0]["scenes"][0])))
+        cleaned = validate_document_summary(payload, "Harbor Notes")
+        self.assertEqual(len(cleaned["subplots"]), 1)
+        self.assertEqual(len(cleaned["chapters"]), 1)
+        self.assertEqual(len(cleaned["chapters"][0]["scenes"]), 2)
+        corpus = json.loads(json.dumps(self.fixture["corpus_summary"]))
+        corpus["corpus_subplots"].append({
+            "title": "winter closure",
+            "summary": "Harbor City closed the east pier during the winter storm.",
+            "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+        })
+        cleaned_corpus = validate_corpus_summary(corpus)
+        self.assertEqual(len(cleaned_corpus["corpus_subplots"]), 1)
+
+    def test_summary_document_strict_multicore_grounding_and_honest_gate(self):
+        document = validate_document_summary(self.fixture["document_summary"], "Harbor Notes")
+        mixed = json.loads(json.dumps(document))
+        mixed["quote"] = "Alex Rivera opened the brass key cabinet before dawn and logged the serial number."
+        with patch("app.indexing.teacher_summaries.prepare_inventory", wraps=__import__(
+            "app.entity_cards.teacher_ground", fromlist=["prepare_inventory"]
+        ).prepare_inventory) as prepared, patch(
+            "app.indexing.teacher_summaries._ground_quote_items",
+            wraps=__import__("app.entity_cards.teacher_ground", fromlist=["_ground_quote_items"])._ground_quote_items,
+        ) as grounded_items:
+            report = ground_quote_list(
+                [
+                    {"owner": "harbor", "quote": mixed["quote"], "document": "Harbor Notes"},
+                    {"owner": "ok", "quote": document["quote"], "document": "Harbor Notes"},
+                ],
+                self.sources,
+                workers=2,
+            )
+        self.assertTrue(prepared.called)
+        self.assertTrue(grounded_items.called)
+        self.assertEqual(report["quotes"][0]["status"], "mismatched")
+        self.assertEqual(report["quotes"][0]["error"], "quotation document mismatch")
+        self.assertEqual(report["quotes"][1]["status"], "matched")
+        grounded = ground_document_summary(mixed, self.sources, workers=2)
+        self.assertEqual(grounded["total_quotes"], len(grounded["quotes"]))
+        self.assertLess(grounded["matched_quotes"], grounded["total_quotes"])
+        self.assertAlmostEqual(grounded["quote_match_rate"], grounded["matched_quotes"] / grounded["total_quotes"])
+        self.assertAlmostEqual(grounded["quote_match_rate"], summary_honest_quote_match_rate(grounded))
+        dropped_unmatched_rate = grounded["matched_quotes"] / grounded["matched_quotes"]
+        self.assertEqual(dropped_unmatched_rate, 1.0)
+        self.assertNotEqual(grounded["quote_match_rate"], dropped_unmatched_rate)
+        self.assertFalse(grounded["document"]["members"])
+        self.assertTrue(all(
+            member in self.sources for member in grounded["document"]["chapters"][0]["members"]
+        ))
+        for chapter in grounded["document"]["chapters"]:
+            for member in chapter.get("members") or []:
+                self.assertEqual(self.sources[member]["book"], "Harbor Notes")
+            for scene in chapter.get("scenes") or []:
+                for member in scene.get("members") or []:
+                    self.assertEqual(self.sources[member]["book"], "Harbor Notes")
+
+    def test_summary_targeted_repair_keeps_verified_quotes_and_honest_gate(self):
+        quotes = [
+            {
+                "owner": "harbor-notes",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "document": "Harbor Notes",
+            },
+            {
+                "owner": "harbor-notes:main",
+                "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                "document": "Harbor Notes",
+            },
+            {
+                "owner": "harbor-notes:subplot:0",
+                "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                "document": "Harbor Notes",
+            },
+            {
+                "owner": "harbor-notes-ch-1",
+                "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                "document": "Harbor Notes",
+            },
+            {
+                "owner": "harbor-notes-sc-1",
+                "quote": "This paraphrased harbor sentence is not present in the indexed passages.",
+                "document": "Harbor Notes",
+            },
+        ]
+        initial = ground_quote_list(quotes, self.sources)
+        self.assertEqual(initial["total_quotes"], 5)
+        self.assertEqual(initial["matched_quotes"], 3)
+        self.assertAlmostEqual(initial["quote_match_rate"], 0.60)
+        self.assertTrue(repairable_quotes(initial))
+        failed = failed_grounding_quotes(initial)
+        self.assertEqual(len(failed), 2)
+        self.assertEqual(sum(1 for row in failed if row["reason"] == "quotation document mismatch"), 1)
+        dishonest_rate = initial["matched_quotes"] / initial["matched_quotes"]
+        self.assertEqual(dishonest_rate, 1.0)
+        self.assertLess(initial["quote_match_rate"], dishonest_rate)
+
+        macro = {
+            key: value for key, value in self.fixture["document_summary"].items()
+            if key != "chapters"
+        }
+        bad_batch = json.loads(json.dumps({"chapters": self.fixture["document_summary"]["chapters"]}))
+        bad_batch["chapters"][0]["scenes"][0]["quote"] = (
+            "This paraphrased harbor sentence is not present in the indexed passages."
+        )
+        repair_payload = {
+            "repairs": [
+                {
+                    "owner": bad_batch["chapters"][0]["scenes"][0]["id"],
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                }
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "Harbor City closed the east pier during the winter storm and posted a public notice. "
+                "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                encoding="utf-8",
+            )
+            ledger = Path(tmp) / "summaries.jsonl"
+            client = FakeClient([
+                json.dumps(self.fixture["corpus_summary"]),
+                json.dumps(macro),
+                json.dumps(bad_batch),
+                json.dumps(repair_payload),
+            ])
+            extracted = run_summaries(
+                corpus_dir=corpus,
+                ledger_path=ledger,
+                client=client,
+                sources=self.sources,
+                max_attempts=1,
+            )
+            self.assertEqual(len(client.calls), 4)
+            self.assertEqual(client.calls[0][0]["content"], client.calls[3][0]["content"])
+            repair_prompt = client.calls[3][1]["content"]
+            self.assertIn("quotation mismatch", repair_prompt)
+            self.assertIn("=== DOCUMENT: Harbor Notes ===", repair_prompt)
+            failed_section = repair_prompt.split("Failed quotes:", 1)[1]
+            self.assertNotIn(self.fixture["document_summary"]["quote"], failed_section)
+            document = extracted["document_rows"][0]["payload"]
+            self.assertEqual(document["chapters"][0]["scenes"][0]["quote"], repair_payload["repairs"][0]["quote"])
+            report = write_summary_outputs(Path(tmp) / "out", extracted, self.sources)
+            self.assertEqual(report["total_quotes"], report["matched_quotes"] + (report["total_quotes"] - report["matched_quotes"]))
+            self.assertGreaterEqual(report["quote_match_rate"], 0.90)
+            self.assertTrue(report["passed"])
+            self.assertFalse(report["qdrant_write"])
+
+    def test_summary_hierarchy_matches_visualizer_schema(self):
+        document = validate_document_summary(self.fixture["document_summary"], "Harbor Notes")
+        corpus = validate_corpus_summary(self.fixture["corpus_summary"])
+        grounded = ground_document_summary(document, self.sources)
+        corpus_grounded = write_summary_outputs
+        with tempfile.TemporaryDirectory() as tmp:
+            extracted = {
+                "corpus_row": {"payload": corpus},
+                "document_rows": [{"payload": document}],
+            }
+            report = write_summary_outputs(Path(tmp) / "out", extracted, self.sources)
+            hierarchy = json.loads((Path(tmp) / "out" / "hierarchy.json").read_text())
+            self.assertTrue(report["passed"])
+            self.assertIn("corpus_main_plotline", hierarchy)
+            self.assertIn("corpus_subplots", hierarchy)
+            self.assertIn("corpus_reversals", hierarchy)
+            self.assertTrue(hierarchy["documents"][0]["chapters"][0]["scenes"])
+            self.assertTrue(hierarchy["documents"][0]["members"])
+
+            server_path = Path("frontends/index-visualization/server.py")
+            spec = importlib.util.spec_from_file_location("index_visualization_server_stage4b", server_path)
+            server = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(server)
+
+            class FakeCatalog:
+                def __init__(self, passages):
+                    self.passages = {row["id"]: row for row in passages}
+
+                def references(self, members):
+                    return [self.passages[member] for member in members]
+
+            catalog = server.HierarchyCatalog(FakeCatalog(self.fixture["passages"]), Path(tmp) / "out" / "hierarchy.json")
+            self.assertEqual(catalog.counts["documents"], 1)
+            self.assertGreaterEqual(catalog.counts["chapters"], 1)
+            self.assertGreaterEqual(catalog.counts["scenes"], 1)
+            self.assertTrue(catalog.corpus_main_plotline["passages"])
+            self.assertTrue(catalog.documents[0]["chapters"][0]["scenes"][0]["passages"])
+            self.assertEqual(
+                catalog.documents[0]["chapters"][0]["scenes"][0]["passages"][0]["book"],
+                "Harbor Notes",
+            )
+        self.assertTrue(grounded["scenes"])
+        self.assertIsNotNone(corpus_grounded)
+
+    def test_summary_cli_requires_passages_and_wires_stream_settings(self):
+        run_summaries_path = Path("docs/experiments/2026-12-24-teacher-generated/stage4/run_summaries.py")
+        spec = importlib.util.spec_from_file_location("stage4_run_summaries", run_summaries_path)
+        run_summaries_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_summaries_mod)
+        seen = []
+
+        class RecordingClient:
+            def __init__(self, *args, stream=True, think=None, max_tokens=None, repeat_penalty=None, **kwargs):
+                seen.append({
+                    "stream": stream,
+                    "think": think,
+                    "max_tokens": max_tokens,
+                    "repeat_penalty": repeat_penalty,
+                    "stream_log_path": str(kwargs.get("stream_log_path") or ""),
+                })
+
+        def fake_run_summaries(**kwargs):
+            return {
+                "system_prompt_sha256": "abc",
+                "document_rows": [{"payload": {"title": "Harbor Notes"}}],
+            }
+
+        def fake_write(output_dir, extracted, sources=None, **kwargs):
+            return {"quote_match_rate": 1.0, "passed": True, "qdrant_write": False}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            passages = Path(tmp) / "passages.json"
+            passages.write_text(json.dumps({"passages": self.fixture["passages"]}), encoding="utf-8")
+            ledger_dir = Path(tmp) / "ledger"
+            output_dir = Path(tmp) / "out"
+            with patch("app.indexing.teacher_summaries.LlamaServerClient", RecordingClient), patch(
+                "app.indexing.teacher_summaries.run_summaries", fake_run_summaries
+            ), patch("app.indexing.teacher_summaries.write_summary_outputs", fake_write):
+                with self.assertRaises(SystemExit):
+                    run_summaries_mod.main(["--corpus-dir", str(corpus), "--confirm-inference"])
+                run_summaries_mod.main([
+                    "--corpus-dir", str(corpus),
+                    "--passages", str(passages),
+                    "--ledger-dir", str(ledger_dir),
+                    "--output-dir", str(output_dir),
+                    "--confirm-inference",
+                ])
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(seen[0]["stream"])
+        self.assertEqual(seen[0]["think"], "off")
+        self.assertEqual(seen[0]["max_tokens"], 8192)
+        self.assertEqual(seen[0]["repeat_penalty"], 1.05)
+        self.assertTrue(seen[0]["stream_log_path"].endswith(SUMMARY_LIVE_STREAM_NAME))
 
 
 if __name__ == "__main__":
