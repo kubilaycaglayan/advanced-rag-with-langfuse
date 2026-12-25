@@ -102,6 +102,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed.update({"full_evidence_finalization", "tool_free_budget_answer",
                     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
                     "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
+                    "teacher_compact_grounding",
                     "scene_collection_override", "teacher_events_path", "teacher_hierarchy_path"})
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
@@ -134,7 +135,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "compact_tool_outputs", "fast_retrieval_rerank", "turn5_tail_fixes", "parallel_prechecks_and_tools", "streaming_tool_pipeline"}
     agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer",
                                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
-                                "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy"})
+                                "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
+                                "teacher_compact_grounding"})
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -143,7 +145,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_settings = AgentSettings(**agent_values)
     for name in ("full_evidence_finalization", "tool_free_budget_answer",
                  "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
-                 "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy"):
+                 "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
+                 "teacher_compact_grounding"):
         if name in overrides:
             validate_agent_value(name, overrides[name])
             agent_settings = AgentSettings(**{**agent_settings.__dict__, name: overrides[name]})

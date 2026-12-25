@@ -38,6 +38,7 @@ AGENT_OPTIONAL_KEYS = {
     "full_evidence_finalization", "tool_free_budget_answer",
     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
     "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
+    "teacher_compact_grounding",
 }
 
 

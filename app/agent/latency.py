@@ -967,15 +967,31 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         if getattr(state.settings, "native_plain_text_answers", False)
         else "you may call submit_answer directly"
     )
+    compact_grounding = bool(getattr(state.settings, "teacher_compact_grounding", False))
     lines = [
         f"Initial index retrieval ({prefill_sources}) before Turn 1. "
         "If these passages already completely and unambiguously answer every part of the question, "
         f"{answer_action}; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
     ]
-    shown_passages = (added_rows[:3] + extra_teacher_passages[:5]) if extra_teacher_passages else added_rows[:5]
+    if compact_grounding:
+        lines.append(
+            "Citation grounding rule: attach [xxxxxxxx] ONLY to facts, names, dates, counts, and details "
+            "that appear explicitly in the shown [xxxxxxxx] passage text below; do not cite a passage for "
+            "paraphrased lead details absent from that passage text, and keep your answer concise and direct."
+        )
+    if compact_grounding:
+        shown_passages = (added_rows[:2] + extra_teacher_passages[:4]) if extra_teacher_passages else added_rows[:4]
+        passage_chars = 280
+        entity_cap = 12 if any(line.startswith("- #") for line in entity_lines) else 8
+        entity_lines = entity_lines[:entity_cap]
+        teacher_event_lines = teacher_event_lines[:6]
+        teacher_hierarchy_lines = teacher_hierarchy_lines[:6]
+    else:
+        shown_passages = (added_rows[:3] + extra_teacher_passages[:5]) if extra_teacher_passages else added_rows[:5]
+        passage_chars = 340
     for row in shown_passages:
-        p = query_centered_passage(row, 340, state.question)
+        p = query_centered_passage(row, passage_chars, state.question)
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
         lines.append(
@@ -992,7 +1008,11 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             "Narrative overview and reversal leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):\n"
             + "\n".join(teacher_hierarchy_lines)
         )
-    if getattr(state.settings, "turn5_tail_fixes", False) and _BROAD_OVERVIEW_RE.search(state.question):
+    if (
+        getattr(state.settings, "turn5_tail_fixes", False)
+        and _BROAD_OVERVIEW_RE.search(state.question)
+        and not (compact_grounding and teacher_hierarchy_lines)
+    ):
         try:
             from app.agent.tools.search import _scene_points
             ranked_scenes, scene_err = _scene_points(state, state.question, 5)
@@ -1185,6 +1205,11 @@ def should_skip_coverage_rewrite(
     state: AgentState, answer: str, ids: list[str], covered: set[str]
 ) -> bool:
     """Skip redundant coverage rewrite when confrontation and outcome are already well-cited."""
+    if getattr(state.settings, "teacher_compact_grounding", False):
+        from app.evaluation.judges import is_explicit_abstention
+        cited = bool(re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer or ""))
+        if len(ids) >= 1 and cited and len((answer or "").strip()) >= 120 and not is_explicit_abstention(answer):
+            return True
     if getattr(state.settings, "skip_wasted_coverage_rewrite", False):
         from app.evaluation.judges import is_explicit_abstention
         cited = bool(re.search(r"\[(?:E\d+|[0-9a-fA-F]{8})\]", answer or ""))

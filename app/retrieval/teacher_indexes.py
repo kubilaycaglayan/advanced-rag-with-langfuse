@@ -47,7 +47,7 @@ _TEMPORAL_CUE_RE = re.compile(
     re.I,
 )
 _SUMMARY_CUE_RE = re.compile(
-    r"\b(summar\w*|overview|plot\w*|synopsis|about|arc|recount|outline|what\s+happens\s+in)\b",
+    r"\b(sum+ar\w*|overview|plot\w*|synopsis|about|arc|recount|outline|what\s+happens\s+in)\b",
     re.I,
 )
 _ORDINAL_PATTERNS: tuple[tuple[int, re.Pattern[str]], ...] = (

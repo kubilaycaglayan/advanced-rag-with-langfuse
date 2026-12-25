@@ -281,6 +281,58 @@ class TeacherRagWiringTests(unittest.TestCase):
         self.assertIn("[11111111]", txt)
         self.assertNotIn("artifact_id", txt)
 
+    def test_summary_typo_cue_and_wave4_drafts_and_compact_grounding(self):
+        from app.agent.latency import should_skip_coverage_rewrite
+        from app.pipelines.catalog import load_catalog
+
+        fake_passages = [
+            {"id": "11111111-0000-0000-0000-000000000001", "book": "Harbor Notes", "chapter": "Ch 1", "text": "Sora Lin fled south."},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            h_path = Path(tmp) / "hierarchy.json"
+            h_path.write_text(json.dumps({
+                "documents": [{
+                    "id": "doc1", "title": "Harbor Notes",
+                    "summary": "Sora Lin uncovers the harbor ledger.",
+                    "members": ["11111111-0000-0000-0000-000000000001"],
+                    "chapters": [],
+                }],
+            }), encoding="utf-8")
+            cfg = ResolvedPipelineConfig(teacher_hierarchy_path=str(h_path))
+            with patch(
+                "app.retrieval.teacher_indexes.passage_access",
+                side_effect=lambda _col, fn, **_kw: fn(fake_passages),
+            ):
+                st_typo = _DummyState("give me a sumary of the first book", cfg)
+                res = teacher_hierarchy_prefill_bundle(st_typo)
+                self.assertTrue(any("Harbor Notes" in line for line in res["lines"]))
+
+        catalog = load_catalog()
+        self.assertEqual(catalog.default, "v2.34")
+        self.assertFalse(resolve("v2.34", catalog=catalog).agent_settings.teacher_compact_grounding)
+        for vid, expected_scenes in (("v2.46", False), ("v2.47", False), ("v2.48", False), ("v2.49", True)):
+            r = resolve(vid, catalog=catalog)
+            self.assertEqual(r.status, "draft")
+            self.assertFalse(r.agent_settings.initial_scene_probe)
+            self.assertTrue(r.agent_settings.disable_unused_indexes)
+            self.assertTrue(r.agent_settings.teacher_compact_grounding)
+            self.assertEqual(r.agent_settings.max_turns, 3)
+            self.assertEqual(bool(r.config.scene_collection_override), expected_scenes)
+            self.assertTrue(bool(r.config.entity_index))
+            self.assertTrue(bool(r.config.teacher_events_path))
+            self.assertTrue(bool(r.config.teacher_hierarchy_path))
+
+        class _S:
+            teacher_compact_grounding = True
+            skip_wasted_coverage_rewrite = True
+            skip_redundant_synthesis = True
+
+        class _St:
+            settings = _S()
+
+        ans = "Sora Lin arrived at the harbor pier, confronted the ledger keeper, and fled south on the ferry [11111111] with Kael's passport."
+        self.assertTrue(should_skip_coverage_rewrite(_St(), ans, ["11111111"], {"arrival"}))
+
 
 if __name__ == "__main__":
     unittest.main()

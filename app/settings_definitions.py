@@ -99,6 +99,7 @@ class AgentSettings:
     use_teacher_scenes: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher scene collection from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     use_teacher_events: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher extracted-events catalog from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     use_teacher_hierarchy: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher hierarchical-summaries artifact from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
+    teacher_compact_grounding: bool = setting(False, 'boolean', 'Use compact Turn-1 teacher prefill budgets, passage-strict citation grounding rules, and tighter coverage-rewrite skipping for fast single-turn answers.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)
