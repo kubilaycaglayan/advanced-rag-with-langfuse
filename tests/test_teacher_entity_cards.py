@@ -2535,6 +2535,44 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertIn("Alex M. Rivera", card_names)
         self.assertNotIn("Alex Rivera", card_names)
 
+    def test_attribution_rejected_alias_does_not_emit_orphan_nickname_claim(self):
+        # Owner card exists on p-ledger-1, but alias quote comes from a passage mentioning only Mira Chen.
+        cards = [{
+            "canonical_name": "Alex Rivera",
+            "entity_class": "person",
+            "aliases": [{
+                "name": "Wrong Alias",
+                "context": "misattributed",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "document": "Harbor Notes",
+            }],
+            "claims": [{
+                "topic": "Work",
+                "fact": "Alex Rivera opened the brass key cabinet before dawn.",
+                "epistemic_status": "verified_fact",
+                "held_by": "",
+                "resolution": "",
+                "document": "Northwind Ledger",
+                "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                "resolution_quote": "",
+            }],
+            "relationships": [],
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            built = build_teacher_artifact(
+                cards=cards,
+                sources=self.sources,
+                root=Path(tmp),
+                collection=self.fixture["collection"],
+                corpus=corpus_id(),
+                corpus_checksum=self.fixture["corpus_checksum"],
+            )
+            self.assertEqual(built["projection"]["format"], "entity-claims-v2")
+            ev_ids = {e["id"] for e in built["data"]["evidence"]}
+            for cl in built["data"]["claims"]:
+                for sid in cl.get("support") or []:
+                    self.assertIn(sid, ev_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

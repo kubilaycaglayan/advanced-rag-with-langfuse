@@ -1158,10 +1158,12 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
             evidence[record["id"]] = record
             return record["id"]
 
+        accepted_alias_eids: dict[int, str] = {}
         for index, alias in enumerate(card.get("aliases") or []):
             eid = _accept("alias", index)
             if eid:
                 mention.append(eid)
+                accepted_alias_eids[index] = eid
         for index, claim in enumerate(card.get("claims") or []):
             support = []
             eid = _accept("claim", index)
@@ -1200,10 +1202,12 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
                 "provenance": [{"window_id": window_id, "claim_index": len(claims), "topic": _topic_for(claim["topic"], card["entity_class"])}],
             })
         for index, alias in enumerate(card.get("aliases") or []):
+            support_id = accepted_alias_eids.get(index)
+            if not support_id:
+                continue
             row = _lookup_grounding(grounding_index, owner, "alias", index)
             if not row or row["status"] != "matched":
                 continue
-            support_id = stable_id("evidence", row["span"])
             claims.append({
                 "kind": "property",
                 "subject": entity_id,
