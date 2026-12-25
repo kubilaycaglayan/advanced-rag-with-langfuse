@@ -2463,6 +2463,78 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(grounding["quotes"][0]["status"], "mismatched")
         self.assertEqual(grounding["quotes"][0]["error"], "quotation document mismatch")
 
+    def test_merge_prevents_same_document_and_ambiguous_alias_collapse(self):
+        merged = merge_per_document_cards([
+            {
+                "document_title": "Harbor Notes",
+                "roster": [
+                    {"canonical_name": "Sora Lin", "entity_class": "person", "aliases": ["Ferry Ghost", "Nora Bell"]},
+                    {"canonical_name": "Kael Lin", "entity_class": "person", "aliases": ["Nora Bell", "Kael"]},
+                    {"canonical_name": "Orin Vance", "entity_class": "person", "aliases": ["Ferry Ghost"]},
+                    {"canonical_name": "Alex Rivera", "entity_class": "person", "aliases": ["Alex M. Rivera"]},
+                ],
+                "cards": [
+                    {
+                        "canonical_name": "Sora Lin",
+                        "entity_class": "person",
+                        "aliases": [
+                            {"name": "Ferry Ghost", "context": "nickname", "quote": "Sora was called Ferry Ghost."},
+                            {"name": "Nora Bell", "context": "disguise", "quote": "Sora used the passport of Nora Bell."},
+                        ],
+                        "claims": [],
+                        "relationships": [],
+                    },
+                    {
+                        "canonical_name": "Kael Lin",
+                        "entity_class": "person",
+                        "aliases": [
+                            {"name": "Nora Bell", "context": "borrowed alias", "quote": "Kael was mistaken for Nora Bell."},
+                        ],
+                        "claims": [],
+                        "relationships": [{"target": "Sora Lin", "relation": "cousin", "qualification": "", "quote": "Kael helped Sora."}],
+                    },
+                    {
+                        "canonical_name": "Orin Vance",
+                        "entity_class": "person",
+                        "aliases": [
+                            {"name": "Ferry Ghost", "context": "mistaken alias", "quote": "Orin spoke of the Ferry Ghost."},
+                        ],
+                        "claims": [],
+                        "relationships": [],
+                    },
+                    {
+                        "canonical_name": "Alex Rivera",
+                        "entity_class": "person",
+                        "aliases": [{"name": "Alex M. Rivera", "context": "full name", "quote": "Alex M. Rivera signed the log."}],
+                        "claims": [],
+                        "relationships": [],
+                    },
+                ],
+            },
+            {
+                "document_title": "Northwind Ledger",
+                "roster": [
+                    {"canonical_name": "Sora Lin", "entity_class": "person", "aliases": ["Sora"]},
+                    {"canonical_name": "Orin Vance", "entity_class": "person", "aliases": ["Captain Vance"]},
+                    {"canonical_name": "Alex M. Rivera", "entity_class": "person", "aliases": ["Alex Rivera"]},
+                ],
+                "cards": [
+                    {"canonical_name": "Sora Lin", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+                    {"canonical_name": "Orin Vance", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+                    {"canonical_name": "Alex M. Rivera", "entity_class": "person", "aliases": [{"name": "Alex Rivera", "context": "short", "quote": "Alex Rivera arrived."}], "claims": [], "relationships": []},
+                ],
+            },
+        ])
+        card_names = {c["canonical_name"] for c in merged["cards"]}
+        # Same-document distinct people must stay separate despite noisy shared aliases
+        self.assertIn("Sora Lin", card_names)
+        self.assertIn("Kael Lin", card_names)
+        self.assertIn("Orin Vance", card_names)
+        # Disjoint-document canonical-to-alias person pair merges cleanly
+        self.assertEqual(len(card_names), 4)
+        self.assertIn("Alex M. Rivera", card_names)
+        self.assertNotIn("Alex Rivera", card_names)
+
 
 if __name__ == "__main__":
     unittest.main()

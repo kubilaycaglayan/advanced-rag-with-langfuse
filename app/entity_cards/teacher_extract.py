@@ -555,28 +555,118 @@ def _dedupe_relationships(relationships: list[dict[str, Any]]) -> list[dict[str,
     return cleaned
 
 
+def _canonical_keys(entity: dict[str, Any]) -> set[str]:
+    from app.entity_cards.teacher_ground import entity_lookup_keys, normalize_entity_key
+
+    keys: set[str] = set()
+    name = str(entity.get("canonical_name") or "").strip()
+    keys.update(entity_lookup_keys(name))
+    primary = normalize_entity_key(name)
+    if primary:
+        keys.add(primary)
+    keys.discard("")
+    return keys
+
+
 def _cluster_entities(entities: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    clusters: list[list[dict[str, Any]]] = []
-    cluster_keys: list[set[str]] = []
-    cluster_classes: list[str] = []
+    """Cluster entities across documents without collapsing distinct same-document entities.
+
+    Enforces two corpus-agnostic invariants:
+    1. Same-document cannot-link: entities extracted separately within the same document
+       are never merged together (directly or transitively).
+    2. Ambiguous-alias suppression: any alias/key shared by >=2 distinct entities within
+       the same document is excluded from cross-document alias bridging; for person
+       entities, cross-document alias bridging additionally requires one entity's
+       canonical name to match an unambiguous alias of the other.
+    """
+    from app.entity_cards.teacher_ground import normalize_entity_key
+
+    # Track keys that collide across >=2 distinct entities within the same source document.
+    per_doc_key_counts: dict[tuple[str, str, str], int] = {}
     for entity in entities:
-        entity_class = str(entity.get("entity_class") or "").strip()
-        keys = _identity_keys(entity)
-        match_index = None
-        for index, existing_keys in enumerate(cluster_keys):
-            if cluster_classes[index] != entity_class:
-                continue
-            if keys & existing_keys:
-                match_index = index
-                break
-        if match_index is None:
-            clusters.append([entity])
-            cluster_keys.append(set(keys))
-            cluster_classes.append(entity_class)
+        e_cls = str(entity.get("entity_class") or "").strip()
+        src_doc = str(entity.get("_source_document") or "").strip()
+        if not src_doc:
             continue
-        clusters[match_index].append(entity)
-        cluster_keys[match_index].update(keys)
-    return clusters
+        for key in _identity_keys(entity):
+            k = (e_cls, src_doc, key)
+            per_doc_key_counts[k] = per_doc_key_counts.get(k, 0) + 1
+
+    ambiguous_by_class: dict[str, set[str]] = {}
+    for (e_cls, _src_doc, key), count in per_doc_key_counts.items():
+        if count >= 2:
+            ambiguous_by_class.setdefault(e_cls, set()).add(key)
+
+    # Pass 1: exact canonical-name clustering across disjoint documents.
+    p1_clusters: list[dict[str, Any]] = []
+    for entity in entities:
+        e_cls = str(entity.get("entity_class") or "").strip()
+        src_doc = str(entity.get("_source_document") or "").strip()
+        primary = normalize_entity_key(str(entity.get("canonical_name") or "").strip())
+        c_keys = _canonical_keys(entity)
+        all_keys = _identity_keys(entity)
+        match_idx = None
+        if primary:
+            for idx, cl in enumerate(p1_clusters):
+                if cl["entity_class"] != e_cls:
+                    continue
+                if src_doc and src_doc in cl["docs"]:
+                    continue
+                if primary in cl["primary_keys"]:
+                    match_idx = idx
+                    break
+        if match_idx is None:
+            p1_clusters.append({
+                "entity_class": e_cls,
+                "items": [entity],
+                "docs": {src_doc} if src_doc else set(),
+                "primary_keys": {primary} if primary else set(),
+                "canon_keys": set(c_keys),
+                "all_keys": set(all_keys),
+            })
+        else:
+            cl = p1_clusters[match_idx]
+            cl["items"].append(entity)
+            if src_doc:
+                cl["docs"].add(src_doc)
+            if primary:
+                cl["primary_keys"].add(primary)
+            cl["canon_keys"].update(c_keys)
+            cl["all_keys"].update(all_keys)
+
+    # Pass 2: cross-document alias bridging strictly between disjoint-document clusters.
+    merged: list[dict[str, Any]] = []
+    for cand in p1_clusters:
+        e_cls = cand["entity_class"]
+        amb = ambiguous_by_class.get(e_cls, set())
+        cand_safe = cand["all_keys"] - amb
+        cand_canon = cand["canon_keys"] - amb
+        match_idx = None
+        for idx, existing in enumerate(merged):
+            if existing["entity_class"] != e_cls:
+                continue
+            if cand["docs"] and existing["docs"] and not cand["docs"].isdisjoint(existing["docs"]):
+                continue
+            ex_safe = existing["all_keys"] - amb
+            ex_canon = existing["canon_keys"] - amb
+            if e_cls == "person":
+                matched = bool(cand_canon & ex_safe) or bool(ex_canon & cand_safe)
+            else:
+                matched = bool(cand_safe & ex_safe)
+            if matched:
+                match_idx = idx
+                break
+        if match_idx is None:
+            merged.append(cand)
+        else:
+            ex = merged[match_idx]
+            ex["items"].extend(cand["items"])
+            ex["docs"].update(cand["docs"])
+            ex["primary_keys"].update(cand["primary_keys"])
+            ex["canon_keys"].update(cand["canon_keys"])
+            ex["all_keys"].update(cand["all_keys"])
+
+    return [cl["items"] for cl in merged]
 
 
 def merge_per_document_cards(
@@ -586,17 +676,20 @@ def merge_per_document_cards(
     roster_rows: list[dict[str, Any]] = []
     card_rows: list[dict[str, Any]] = []
     document_titles: list[str] = []
-    for block in documents:
+    for block_idx, block in enumerate(documents):
         title = str(block.get("document_title") or block.get("title") or "").strip()
+        source_doc = title or f"__doc_{block_idx}"
         if title:
             document_titles.append(title)
         for entity in block.get("roster") or []:
             row = dict(entity)
+            row["_source_document"] = source_doc
             if title and title not in (row.get("documents") or []):
                 row["documents"] = _unique_strings(list(row.get("documents") or []) + [title])
             roster_rows.append(row)
         for card in block.get("cards") or []:
             payload = _card_payload(card)
+            payload["_source_document"] = source_doc
             if title:
                 payload["aliases"] = [_stamp_document(alias, title) if isinstance(alias, dict) else alias for alias in (payload.get("aliases") or [])]
                 payload["claims"] = [_stamp_document(claim, claim.get("document") or title) for claim in (payload.get("claims") or []) if isinstance(claim, dict)]
