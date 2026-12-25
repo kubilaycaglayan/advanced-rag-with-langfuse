@@ -36,11 +36,11 @@ flowchart TD
             P45["[DONE] Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish\n528 audited fixes (273 local qwen4 + 255 audited OpenAI Luna @ $1.13); published live to :8765"]
         end
 
-        subgraph rag_later["5. RAG Pipeline Wiring & Speed/Score Evaluation — ACTIVE"]
+        subgraph rag_later["5. RAG Pipeline Wiring, Benchmarks & Audit — ACTIVE"]
             P46["[DONE] Phase 4.6: Teacher Scene Summary Embeddings\n358 audited scenes embedded into Qdrant teacher_scenes_*; all 4/4 Teacher links live on :8765"]
             P5["[DONE] Phase 5: Corpus-Agnostic Draft Pipelines (v2.35-v2.45)\nManifest auto-resolution + Entity cards OPEN + 11 draft versions committed (v2.34 default untouched)"]
-            P6["[IN PROGRESS] Phase 6: Staged Langfuse A/B Benchmarks (12-Item -> Full 90)\nSingle-index switches, All-4 tool modes, smaller models (8B/4B/CPT/1.7B), pruned speed winners (<10s / <5s, >0.90)"]
-            P7["[LATER - OPTIONAL] Phase 7: Targeted Student Tuning\nFocused SFT/DPO only if small models still miss >0.90 | Visualizer: Legacy -> Model Chat"]
+            P6["[IN PROGRESS] Phase 6: Staged Benchmarks (12 Hard -> Full 90)\nSingle-index switches, All-4 tool modes, smaller models, speed-tuned v2.46+, full 90-Q runs for all greens (min top 3)"]
+            P65["[NEXT] Phase 6.5: Multi-Subagent Deep Audit & Promotion\nJudge audit, timing verification, 4-table index usefulness report, qm_* quality metrics -> user promotion pick"]
         end
 
         S0 --> S1
@@ -61,7 +61,7 @@ flowchart TD
         P46 --> P5
         S3B -. "pipeline fix applied" .-> P5
         P5 --> P6
-        P6 --> P7
+        P6 --> P65
     end
 
     classDef done fill:#d4edda,stroke:#28a745,color:#155724,stroke-width:2px
@@ -75,7 +75,7 @@ flowchart TD
     class S3A,S4A issue
     class S4B stopped
     class P6 active
-    class P7 later
+    class P65 next
 ```
 
 ## Status Legend & Step Breakdown
@@ -93,7 +93,7 @@ flowchart TD
 | **DONE** | **Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish** | Republished clean audited `Teacher-Generated` -> `Entity cards` (`ec2_0b9d2d5d...`), `Extracted Events` (`117` events), and `Hierarchical Summaries` (`95` chapters, `358` scenes, corpus arcs) on `:8765`; `Legacy` tab untouched | Completed single bounded local `qwen4:35b-a3b` full-book warm-KV pass (`273` verified fixes across all 3 books) + cost-capped OpenAI `gpt-5.6-luna` full-book & corpus-arc cross-check (**`$1.13` total project spend**, `255` human-audited fixes + rescued catches = **`528` total verified fixes**). Eliminated all 22 known error patterns (`0/0/0`), all self-loops (`0`), and bogus aliases; verified HTTP 200 live on `:8765`. |
 | **DONE** | **Phase 4.6 & Phase 5: Scene Embeddings & Draft Pipeline Wiring** | All **4/4** `Teacher-Generated` indexes live on `:8765` (`Entity cards`, `Scene Summary Embeddings`, `Extracted Events`, `Hierarchical Summaries`); `Legacy` untouched | Embedded all `358` audited scenes into Qdrant (`teacher_scenes_5359480156b5`), added corpus-local Teacher manifest auto-resolution (`use_teacher_*`), opened Entity cards tools + compact formatter, and committed 11 draft pipelines (`v2.35`–`v2.45`, `156/156` tests green, `v2.34` default untouched). |
 | **IN PROGRESS** | **Phase 6: Pipeline Variations & Speed/Score Benchmarks** | Reads all 4 audited `Teacher-Generated` indexes (`v2.35`–`v2.48+` drafts); `v2.34` and `Legacy` remain untouched | Orchestrator-led staged Langfuse A/B campaign (12-item diagnostic slice -> full 90-question runs for all `🟢` drafts / top 3 winners, `$0` extra OpenAI spend), followed by orchestrator-spawned audit subagents checking judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics (`app/evaluation/metrics.py`) before promotion approval. |
-| **LATER** | **Phase 7: Optional Student Tuning** | Optional tuned model in `Legacy` -> `Model Chat` (`/model-chat`) | Only if Phase 6 small-model drafts still fall short of `>0.90` after index + retrieval tuning. |
+| **NEXT** | **Phase 6.5: Multi-Subagent Deep Audit & Winner Promotion** | Compares all 4 `Teacher-Generated` indexes + `Legacy` metrics; keeps `v2.34` untouched until user approval | Orchestrator spawns dedicated audit subagents to verify judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics on all 90-question winners, then presents the final promotion table for user sign-off. |
 
 ## Phase 6 Pipeline Variations Outline (`v2.35`–`v2.48+`, `v2.34` Default Untouched)
 
