@@ -24,12 +24,16 @@ from app.entity_cards.teacher_extract import (
     completed_ledger_rows,
     corpus_system_prefix,
     extract_json_text,
+    frozen_prefix_think_compatible,
     ledger_key,
     message_content,
     message_reasoning_content,
+    per_document_mode_enabled,
     prefix_sha256,
+    resolve_document_selection,
     safe_target_filename,
     sha256_text,
+    single_document_system_prefix,
     teacher_messages,
     write_json,
 )
@@ -740,16 +744,45 @@ def run_timeline(
     live_path: Path | None = None,
     raw_dir: Path | None = None,
     sources: dict[str, dict[str, Any]] | None = None,
+    document_title: str | None = None,
+    document_index: int | None = None,
+    per_document: bool = False,
 ) -> dict[str, Any]:
-    system_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
     documents = list_corpus_documents(corpus_dir)
+    selected = resolve_document_selection(
+        documents,
+        document_title=document_title,
+        document_index=document_index,
+    )
+    use_per_document = per_document_mode_enabled(
+        document_title=document_title,
+        document_index=document_index,
+        per_document=per_document,
+    )
     resolved_live_path = Path(live_path) if live_path is not None else Path(ledger_path).parent / LIVE_STREAM_NAME
     resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
     rows = []
     document_events = []
+    prefixes = []
+    summary: dict[str, Any] | None = None
+    shared_prompt = None
+    if not use_per_document:
+        shared_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
 
-    for document in documents:
+    for document in selected:
         title = document["title"]
+        if use_per_document:
+            system_prompt, summary = single_document_system_prefix(
+                corpus_dir,
+                title,
+                system_instruction=system_instruction,
+            )
+        else:
+            system_prompt = shared_prompt
+        prefixes.append({
+            "title": title,
+            "system_prompt_sha256": prefix_sha256(system_prompt),
+        })
         row = run_document_timeline(
             document=document,
             ledger_path=ledger_path,
@@ -764,14 +797,16 @@ def run_timeline(
         document_events.append((title, row["payload"]["events"]))
     events, dedup_dropped = merge_document_events(document_events)
     return {
-        "system_prompt_sha256": summary["system_prompt_sha256"],
+        "system_prompt_sha256": (summary or {}).get("system_prompt_sha256"),
         "corpus": summary,
-        "documents": documents,
+        "documents": selected,
         "rows": rows,
         "events": events,
         "dedup_dropped": dedup_dropped,
         "live_path": str(resolved_live_path),
         "raw_dir": str(resolved_raw_dir),
+        "per_document": use_per_document,
+        "document_prefixes": prefixes,
     }
 
 
@@ -810,6 +845,15 @@ def cli(argv=None) -> int:
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
     parser.add_argument("--max-tokens", type=int, default=None)
     parser.add_argument("--repeat-penalty", type=float, default=None)
+    parser.add_argument("--top-p", type=float, default=None)
+    parser.add_argument("--top-k", type=int, default=None)
+    parser.add_argument("--document", default=None, help="Extract one document by title")
+    parser.add_argument("--document-index", type=int, default=None, help="Extract one document by 1-based index")
+    parser.add_argument(
+        "--per-document",
+        action="store_true",
+        help="Use a single-document system prefix for each extracted document",
+    )
     parser.add_argument(
         "--stream",
         action=argparse.BooleanOptionalAction,
@@ -822,6 +866,12 @@ def cli(argv=None) -> int:
     args = parser.parse_args(argv)
     if not args.confirm_inference:
         parser.error("live extraction requires --confirm-inference")
+    per_document = per_document_mode_enabled(
+        document_title=args.document,
+        document_index=args.document_index,
+        per_document=args.per_document,
+    )
+    frozen_prefix = frozen_prefix_think_compatible(args.think) and not per_document
     client = LlamaServerClient(
         args.llama_server_url,
         model=args.model,
@@ -834,6 +884,9 @@ def cli(argv=None) -> int:
         stream_log_path=args.ledger_dir / LIVE_STREAM_NAME,
         max_tokens=args.max_tokens,
         repeat_penalty=args.repeat_penalty,
+        top_p=args.top_p,
+        top_k=args.top_k,
+        frozen_prefix=frozen_prefix,
     )
     if args.restore_slot:
         client.restore_slot(args.slot_filename)
@@ -847,6 +900,9 @@ def cli(argv=None) -> int:
         live_path=args.ledger_dir / LIVE_STREAM_NAME,
         raw_dir=args.ledger_dir / "raw",
         sources=inventory["sources"],
+        document_title=args.document,
+        document_index=args.document_index,
+        per_document=args.per_document,
     )
     report = write_timeline_outputs(args.output_dir, extracted, inventory["sources"])
     print(json.dumps({

@@ -24,12 +24,16 @@ from app.entity_cards.teacher_extract import (
     completed_ledger_rows,
     corpus_system_prefix,
     extract_json_text,
+    frozen_prefix_think_compatible,
     ledger_key,
     message_content,
     message_reasoning_content,
+    per_document_mode_enabled,
     prefix_sha256,
+    resolve_document_selection,
     safe_target_filename,
     sha256_text,
+    single_document_system_prefix,
     teacher_messages,
     write_json,
 )
@@ -1228,26 +1232,56 @@ def run_summaries(
     live_path: Path | None = None,
     raw_dir: Path | None = None,
     sources: dict[str, dict[str, Any]] | None = None,
+    document_title: str | None = None,
+    document_index: int | None = None,
+    per_document: bool = False,
 ) -> dict[str, Any]:
-    system_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
     documents = list_corpus_documents(corpus_dir)
+    selected = resolve_document_selection(
+        documents,
+        document_title=document_title,
+        document_index=document_index,
+    )
+    use_per_document = per_document_mode_enabled(
+        document_title=document_title,
+        document_index=document_index,
+        per_document=per_document,
+    )
     resolved_live_path = Path(live_path) if live_path is not None else Path(ledger_path).parent / LIVE_STREAM_NAME
     resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
-    corpus_row = run_summary_call(
-        target_key="summaries:corpus",
-        user_prompt=corpus_user_prompt(),
-        ledger_path=ledger_path,
-        system_prompt=system_prompt,
-        client=client,
-        validator=validate_corpus_summary,
-        max_attempts=max_attempts,
-        live_path=resolved_live_path,
-        raw_dir=resolved_raw_dir,
-        quotes_from_payload=collect_corpus_quotes,
-        sources=sources,
-    )
+    prefixes = []
+    summary: dict[str, Any] | None = None
+    shared_prompt = None
+    corpus_row = None
+    if not use_per_document:
+        shared_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
+        corpus_row = run_summary_call(
+            target_key="summaries:corpus",
+            user_prompt=corpus_user_prompt(),
+            ledger_path=ledger_path,
+            system_prompt=shared_prompt,
+            client=client,
+            validator=validate_corpus_summary,
+            max_attempts=max_attempts,
+            live_path=resolved_live_path,
+            raw_dir=resolved_raw_dir,
+            quotes_from_payload=collect_corpus_quotes,
+            sources=sources,
+        )
     document_rows = []
-    for document in documents:
+    for document in selected:
+        if use_per_document:
+            system_prompt, summary = single_document_system_prefix(
+                corpus_dir,
+                document["title"],
+                system_instruction=system_instruction,
+            )
+        else:
+            system_prompt = shared_prompt
+        prefixes.append({
+            "title": document["title"],
+            "system_prompt_sha256": prefix_sha256(system_prompt),
+        })
         title = document["title"]
         inventory_chapters = list_document_chapters(sources, title) if sources is not None else []
         include_outline = not inventory_chapters
@@ -1313,13 +1347,15 @@ def run_summaries(
             "batch_rows": batch_rows,
         })
     return {
-        "system_prompt_sha256": summary["system_prompt_sha256"],
+        "system_prompt_sha256": (summary or {}).get("system_prompt_sha256"),
         "corpus": summary,
-        "documents_meta": documents,
+        "documents_meta": selected,
         "corpus_row": corpus_row,
         "document_rows": document_rows,
         "live_path": str(resolved_live_path),
         "raw_dir": str(resolved_raw_dir),
+        "per_document": use_per_document,
+        "document_prefixes": prefixes,
     }
 
 
@@ -1335,17 +1371,23 @@ def write_summary_outputs(
     output_dir.mkdir(parents=True, exist_ok=True)
     write_json(output_dir / "summaries-raw.json", extracted)
     documents = [row["payload"] for row in extracted["document_rows"]]
-    hierarchy = assemble_hierarchy(extracted["corpus_row"]["payload"], documents)
+    corpus_row = extracted.get("corpus_row")
+    corpus_payload = corpus_row["payload"] if isinstance(corpus_row, dict) else None
+    hierarchy = assemble_hierarchy(corpus_payload, documents)
     if sources is None:
         write_json(output_dir / "hierarchy.json", hierarchy)
         return {"hierarchy": hierarchy, "qdrant_write": False}
-    corpus_payload = extracted["corpus_row"]["payload"]
-    corpus_report = ground_quote_list(collect_corpus_quotes(corpus_payload), sources, workers=workers)
-    grounded_corpus = _attach_members(corpus_payload, corpus_report["quotes"])
+    if corpus_payload:
+        corpus_report = ground_quote_list(collect_corpus_quotes(corpus_payload), sources, workers=workers)
+        grounded_corpus = _attach_members(corpus_payload, corpus_report["quotes"])
+        total = corpus_report["total_quotes"]
+        matched = corpus_report["matched_quotes"]
+    else:
+        grounded_corpus = None
+        total = 0
+        matched = 0
     grounded_docs = []
     scenes = []
-    total = corpus_report["total_quotes"]
-    matched = corpus_report["matched_quotes"]
     for document in documents:
         grounded = ground_document_summary(document, sources, workers=workers)
         grounded_docs.append(grounded["document"])
@@ -1397,6 +1439,15 @@ def cli(argv=None) -> int:
     parser.add_argument("--slot-filename", default=DEFAULT_SLOT_FILENAME)
     parser.add_argument("--max-tokens", type=int, default=None)
     parser.add_argument("--repeat-penalty", type=float, default=None)
+    parser.add_argument("--top-p", type=float, default=None)
+    parser.add_argument("--top-k", type=int, default=None)
+    parser.add_argument("--document", default=None, help="Extract one document by title")
+    parser.add_argument("--document-index", type=int, default=None, help="Extract one document by 1-based index")
+    parser.add_argument(
+        "--per-document",
+        action="store_true",
+        help="Use a single-document system prefix and skip the corpus-level call",
+    )
     parser.add_argument(
         "--stream",
         action=argparse.BooleanOptionalAction,
@@ -1410,6 +1461,12 @@ def cli(argv=None) -> int:
     if not args.confirm_inference:
         parser.error("live extraction requires --confirm-inference")
     corpus_dir = args.corpus_dir or default_corpus_dir()
+    per_document = per_document_mode_enabled(
+        document_title=args.document,
+        document_index=args.document_index,
+        per_document=args.per_document,
+    )
+    frozen_prefix = frozen_prefix_think_compatible(args.think) and not per_document
     client = LlamaServerClient(
         args.llama_server_url,
         model=args.model,
@@ -1422,6 +1479,9 @@ def cli(argv=None) -> int:
         stream_log_path=args.ledger_dir / LIVE_STREAM_NAME,
         max_tokens=args.max_tokens,
         repeat_penalty=args.repeat_penalty,
+        top_p=args.top_p,
+        top_k=args.top_k,
+        frozen_prefix=frozen_prefix,
     )
     if args.restore_slot:
         client.restore_slot(args.slot_filename)
@@ -1435,6 +1495,9 @@ def cli(argv=None) -> int:
         live_path=args.ledger_dir / LIVE_STREAM_NAME,
         raw_dir=args.ledger_dir / "raw",
         sources=inventory["sources"],
+        document_title=args.document,
+        document_index=args.document_index,
+        per_document=args.per_document,
     )
     report = write_summary_outputs(
         args.output_dir,

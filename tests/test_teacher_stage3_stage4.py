@@ -11,10 +11,14 @@ import unittest
 from unittest.mock import patch
 
 from app.entity_cards.teacher_extract import (
+    LlamaServerClient,
+    _parse_sse_stream,
     corpus_system_prefix,
     llama_server_payload,
+    single_document_system_prefix,
     teacher_messages,
 )
+from app.entity_cards.validation import IncompleteWindow
 from app.entity_cards.validation import source_inventory
 from app.experiments.full_corpus_baseline import load_corpus_prompt
 from app.indexing.teacher_summaries import (
@@ -59,6 +63,7 @@ from app.indexing.teacher_timeline import (
     validate_timeline_payload,
     write_timeline_outputs,
 )
+from app.indexing.teacher_verify import entailment_user_prompt
 
 FIXTURE = Path("tests/fixtures/teacher_stage4/synthetic.json")
 STAGE3_PATH = Path("docs/experiments/2026-12-24-teacher-generated/stage3/run_stage3_eval.py")
@@ -1144,6 +1149,183 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertEqual(seen[0]["max_tokens"], 8192)
         self.assertEqual(seen[0]["repeat_penalty"], 1.05)
         self.assertTrue(seen[0]["stream_log_path"].endswith(SUMMARY_LIVE_STREAM_NAME))
+
+    def test_single_document_prefix_and_low_think_sampling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp)
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                encoding="utf-8",
+            )
+            (corpus / "Northwind Ledger.txt").write_text(
+                "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                encoding="utf-8",
+            )
+            prefix, summary = single_document_system_prefix(corpus, "Harbor Notes")
+            self.assertTrue(prefix.startswith("=== DOCUMENT: Harbor Notes ==="))
+            self.assertIn("=== END DOCUMENT: Harbor Notes ===", prefix)
+            self.assertNotIn("=== DOCUMENT: Northwind Ledger ===", prefix)
+            self.assertNotIn("Northwind Ledger", prefix)
+            self.assertEqual(summary["document_count"], 1)
+            self.assertTrue(summary["per_document"])
+            full_prefix, _ = corpus_system_prefix(corpus)
+            self.assertIn("=== DOCUMENT: Northwind Ledger ===", full_prefix)
+            self.assertNotEqual(prefix, full_prefix)
+        messages = teacher_messages("SINGLE DOCUMENT PREFIX", timeline_user_prompt("Harbor Notes"))
+        payload = llama_server_payload(
+            messages,
+            model="qwen4:35b-a3b",
+            temperature=1.0,
+            think="low",
+            frozen_prefix=False,
+            max_tokens=12288,
+            repeat_penalty=1.0,
+            top_p=0.95,
+            top_k=20,
+        )
+        self.assertEqual(payload["temperature"], 1.0)
+        self.assertEqual(payload["top_p"], 0.95)
+        self.assertEqual(payload["top_k"], 20)
+        self.assertEqual(payload["repeat_penalty"], 1.0)
+        self.assertEqual(payload["max_tokens"], 12288)
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": True})
+        self.assertEqual(payload["reasoning_effort"], "low")
+        self.assertNotIn("think", payload)
+        frozen = llama_server_payload(messages, model="qwen4:35b-a3b", temperature=0, think="off")
+        self.assertEqual(frozen["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertNotIn("reasoning_effort", frozen)
+        prompt = entailment_user_prompt(
+            claim="The clerk stored the key.",
+            quote="Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            document="Harbor Notes",
+            passages="[p-notes-2]\nMira Chen stored the brass key in the archive drawer after the inventory count.",
+        )
+        for word in CORPUS_SPECIFIC:
+            self.assertNotIn(word, prompt.casefold())
+            self.assertNotIn(word, prefix.casefold())
+
+    def test_per_document_timeline_and_summaries_skip_cross_document_prefix(self):
+        harbor_payload = {
+            "events": [
+                event for event in self.fixture["timeline"]["events"]
+                if event["document"] == "Harbor Notes"
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                encoding="utf-8",
+            )
+            (corpus / "Northwind Ledger.txt").write_text(
+                "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                encoding="utf-8",
+            )
+            prefix, _ = single_document_system_prefix(corpus, "Harbor Notes")
+            ledger = Path(tmp) / "timeline.jsonl"
+            client = FakeClient([json.dumps(harbor_payload)])
+            extracted = run_timeline(
+                corpus_dir=corpus,
+                ledger_path=ledger,
+                client=client,
+                document_title="Harbor Notes",
+            )
+            self.assertEqual(len(client.calls), 1)
+            self.assertEqual(client.calls[0][0]["content"], prefix)
+            self.assertTrue(extracted["per_document"])
+            self.assertEqual([row["title"] for row in extracted["documents"]], ["Harbor Notes"])
+            self.assertNotIn("Northwind Ledger", client.calls[0][0]["content"])
+
+            summaries_ledger = Path(tmp) / "summaries.jsonl"
+            macro = {
+                key: value for key, value in self.fixture["document_summary"].items()
+                if key != "chapters"
+            }
+            scene_batch = {"chapters": self.fixture["document_summary"]["chapters"]}
+            summary_client = FakeClient([
+                json.dumps(macro),
+                json.dumps(scene_batch),
+            ])
+            summaries = run_summaries(
+                corpus_dir=corpus,
+                ledger_path=summaries_ledger,
+                client=summary_client,
+                sources=self.sources,
+                document_index=1,
+            )
+            self.assertEqual(len(summary_client.calls), 2)
+            self.assertIsNone(summaries["corpus_row"])
+            self.assertTrue(summaries["per_document"])
+            self.assertEqual(summary_client.calls[0][0]["content"], prefix)
+            self.assertNotIn("corpus_main_plotline", summary_client.calls[0][1]["content"])
+            report = write_summary_outputs(Path(tmp) / "out", summaries, self.sources)
+            hierarchy = json.loads((Path(tmp) / "out" / "hierarchy.json").read_text())
+            self.assertNotIn("corpus_main_plotline", hierarchy)
+            self.assertEqual(hierarchy["documents"][0]["title"], "Harbor Notes")
+            self.assertGreaterEqual(report["quote_match_rate"], 0.90)
+
+    def test_sse_reasoning_does_not_trip_repetition_breaker(self):
+        repeated_reason = "The clerk reviews the same archive reasoning line before answering."
+        self.assertGreaterEqual(len(" ".join(repeated_reason.split())), 40)
+        lines = []
+        for _ in range(6):
+            chunk = json.dumps({"choices": [{"delta": {"reasoning_content": repeated_reason + "\n"}}]})
+            lines.append(f"data: {chunk}")
+        content = json.dumps({"events": [{"fact": "The clerk stored the key.", "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count."}]})
+        lines.append(f"data: {json.dumps({'choices': [{'delta': {'content': content}}]})}")
+        lines.append("data: [DONE]")
+
+        class FakeSSEResponse:
+            def __init__(self, sse_lines):
+                self._lines = list(sse_lines)
+                self.headers = {"Content-Type": "text/event-stream"}
+                self.closed = False
+
+            def iter_lines(self, decode_unicode=False):
+                for line in self._lines:
+                    yield line.encode("utf-8")
+
+            def close(self):
+                self.closed = True
+
+        parsed = _parse_sse_stream(FakeSSEResponse(lines))
+        self.assertEqual(parsed["choices"][0]["message"]["content"], content)
+        self.assertIn(repeated_reason, parsed["choices"][0]["message"]["reasoning_content"])
+        captured = {}
+
+        def fake_post(url, json=None, timeout=None, stream=False):
+            captured["json"] = json
+            return type("Resp", (), {
+                "raise_for_status": lambda self: None,
+                "json": lambda self: {"choices": [{"message": {"content": "{}"}}]},
+                "headers": {"Content-Type": "application/json"},
+            })()
+
+        client = LlamaServerClient(
+            "http://llama.example:11437",
+            post=fake_post,
+            think="low",
+            frozen_prefix=False,
+            temperature=1.0,
+            top_p=0.95,
+            top_k=20,
+            max_tokens=12288,
+            repeat_penalty=1.0,
+            stream=False,
+        )
+        client.complete(teacher_messages("PREFIX", "TASK"))
+        self.assertEqual(captured["json"]["chat_template_kwargs"], {"enable_thinking": True})
+        self.assertEqual(captured["json"]["reasoning_effort"], "low")
+        self.assertEqual(captured["json"]["top_k"], 20)
+        with self.assertRaises(IncompleteWindow):
+            repeated = '{"topic": "Identity", "fact": "The clerk repeated the same archive warning line.", "quote": "same"}'
+            breaker_lines = []
+            for _ in range(4):
+                breaker_lines.append(f"data: {json.dumps({'choices': [{'delta': {'content': repeated + chr(10)}}]})}")
+            breaker_lines.append("data: [DONE]")
+            _parse_sse_stream(FakeSSEResponse(breaker_lines))
 
 
 if __name__ == "__main__":

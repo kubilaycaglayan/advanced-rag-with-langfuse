@@ -22,7 +22,7 @@ from app.entity_cards.teacher_prompts import (
     retry_user_prompt,
 )
 from app.entity_cards.validation import IncompleteWindow, parse_response
-from app.experiments.full_corpus_baseline import load_corpus_prompt
+from app.experiments.full_corpus_baseline import extract_epub_text, load_corpus_prompt
 from app.identity import canonical_json
 
 DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:11437"
@@ -51,6 +51,109 @@ def corpus_system_prefix(corpus_dir: Path, *, system_instruction: str | None = N
     if system_instruction is not None:
         kwargs["system_instruction"] = system_instruction
     return load_corpus_prompt(Path(corpus_dir), **kwargs)
+
+
+def _norm_document_title(value: str | None) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def load_corpus_document_texts(corpus_dir: Path) -> list[dict[str, Any]]:
+    """Load readable corpus documents with titles and full text. Corpus-agnostic."""
+    documents: list[dict[str, Any]] = []
+    for path in sorted(Path(corpus_dir).iterdir()):
+        if not path.is_file():
+            continue
+        suffix = path.suffix.lower()
+        if suffix == ".epub":
+            title, text = extract_epub_text(path)
+        elif suffix in {".txt", ".md"}:
+            title = path.stem
+            text = path.read_text(encoding="utf-8", errors="ignore").strip()
+        else:
+            continue
+        if not text:
+            continue
+        documents.append({
+            "file": path.name,
+            "title": title,
+            "text": text,
+            "words": len(text.split()),
+            "chars": len(text),
+            "sha256": sha256_text(text),
+        })
+    if not documents:
+        raise ValueError(f"no readable corpus documents found in {corpus_dir}")
+    return documents
+
+
+def resolve_document_selection(
+    documents: list[dict[str, Any]],
+    *,
+    document_title: str | None = None,
+    document_index: int | None = None,
+) -> list[dict[str, Any]]:
+    """Select one document by title or 1-based index, or return every document."""
+    if document_title and document_index is not None:
+        raise ValueError("use either document title or document index, not both")
+    if document_index is not None:
+        if type(document_index) is not int or document_index < 1 or document_index > len(documents):
+            raise ValueError(f"document_index must be between 1 and {len(documents)}")
+        return [documents[document_index - 1]]
+    if document_title:
+        wanted = _norm_document_title(document_title)
+        matches = [
+            document for document in documents
+            if _norm_document_title(document.get("title")) == wanted
+            or _norm_document_title(Path(str(document.get("file") or "")).stem) == wanted
+        ]
+        if not matches:
+            raise ValueError(f"document not found: {document_title}")
+        if len(matches) > 1:
+            raise ValueError(f"document title is ambiguous: {document_title}")
+        return matches
+    return list(documents)
+
+
+def per_document_mode_enabled(
+    *,
+    document_title: str | None = None,
+    document_index: int | None = None,
+    per_document: bool = False,
+) -> bool:
+    return bool(per_document or document_title or document_index is not None)
+
+
+def single_document_system_prefix(
+    corpus_dir: Path,
+    document_title: str,
+    *,
+    system_instruction: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Build a system prefix that contains exactly one corpus document."""
+    documents = load_corpus_document_texts(Path(corpus_dir))
+    selected = resolve_document_selection(documents, document_title=document_title)
+    document = selected[0]
+    title = document["title"]
+    text = document["text"]
+    block = f"=== DOCUMENT: {title} ===\n\n{text}\n\n=== END DOCUMENT: {title} ==="
+    system_prompt = f"{system_instruction}\n\n{block}" if system_instruction else block
+    summary = {
+        "corpus_dir": str(corpus_dir),
+        "document_count": 1,
+        "total_words": document["words"],
+        "total_chars": len(system_prompt),
+        "system_prompt_sha256": sha256_text(system_prompt),
+        "documents": [{
+            "file": document["file"],
+            "title": title,
+            "words": document["words"],
+            "chars": document["chars"],
+            "sha256": document["sha256"],
+        }],
+        "per_document": True,
+        "document_title": title,
+    }
+    return system_prompt, summary
 
 
 def teacher_messages(
@@ -475,6 +578,13 @@ def assert_frozen_kv_payload(payload: dict[str, Any]) -> None:
         )
 
 
+def reasoning_effort_for_think(think: Any) -> str | None:
+    value = normalize_think(think)
+    if value in {"low", "medium", "high", "xhigh"}:
+        return str(value)
+    return None
+
+
 def llama_server_payload(
     messages: list[dict[str, str]],
     *,
@@ -487,6 +597,8 @@ def llama_server_payload(
     stream: bool = True,
     max_tokens: int | None = None,
     repeat_penalty: float | None = None,
+    top_p: float | None = None,
+    top_k: int | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -501,6 +613,10 @@ def llama_server_payload(
         payload["max_tokens"] = int(max_tokens)
     if repeat_penalty is not None:
         payload["repeat_penalty"] = float(repeat_penalty)
+    if top_p is not None:
+        payload["top_p"] = float(top_p)
+    if top_k is not None:
+        payload["top_k"] = int(top_k)
     if frozen_prefix_think_compatible(think):
         # Match freeze_qwen4_kv.py THINKING = {"enable_thinking": False} and
         # never emit a top-level "think" key.
@@ -512,6 +628,9 @@ def llama_server_payload(
         )
     else:
         payload["chat_template_kwargs"] = {"enable_thinking": True}
+        effort = reasoning_effort_for_think(think)
+        if effort:
+            payload["reasoning_effort"] = effort
     if frozen_prefix:
         assert_frozen_kv_payload(payload)
     return payload
@@ -662,6 +781,8 @@ def _parse_sse_stream(
                             live_handle.flush()
                         content_parts.append(content)
                         wrote_content = True
+                        # Repetition breaker watches JSON content only. Reasoning
+                        # traces are logged separately and must not trip it.
                         _note_content(content)
                         if live_handle is not None:
                             live_handle.write(content)
@@ -730,6 +851,8 @@ class LlamaServerClient:
         stream_log_path: Path | None = None,
         max_tokens: int | None = None,
         repeat_penalty: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
     ):
         self.base_url = (base_url or os.getenv("LLAMA_SERVER_URL") or DEFAULT_LLAMA_SERVER_URL).rstrip("/")
         self.model = model
@@ -743,6 +866,8 @@ class LlamaServerClient:
         self.stream_log_path = Path(stream_log_path) if stream_log_path is not None else None
         self.max_tokens = None if max_tokens is None else int(max_tokens)
         self.repeat_penalty = None if repeat_penalty is None else float(repeat_penalty)
+        self.top_p = None if top_p is None else float(top_p)
+        self.top_k = None if top_k is None else int(top_k)
         self._post = post or requests.post
 
     def restore_slot(self, filename: str | None = None) -> dict[str, Any]:
@@ -777,6 +902,8 @@ class LlamaServerClient:
             stream=self.stream,
             max_tokens=self.max_tokens,
             repeat_penalty=self.repeat_penalty,
+            top_p=self.top_p,
+            top_k=self.top_k,
         )
         post_kwargs: dict[str, Any] = {
             "json": payload,
