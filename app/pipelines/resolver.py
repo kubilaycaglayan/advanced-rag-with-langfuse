@@ -98,7 +98,9 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     compact_tool_schemas = overrides.get("compact_tool_schemas")
     allowed = set(block["settings"])
     allowed.add("onnx_retrieval_runtime")
-    allowed.update({"full_evidence_finalization", "tool_free_budget_answer"})
+    allowed.update({"full_evidence_finalization", "tool_free_budget_answer",
+                    "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
+                    "scene_collection_override", "teacher_events_path", "teacher_hierarchy_path"})
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
                     "agent_min_tool_calls", "agent_straightforward_min_tool_calls",
@@ -128,14 +130,16 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "final_turn_warning", "budget_handoff_mode", "verification_mode",
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
                            "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "compact_tool_outputs", "fast_retrieval_rerank", "turn5_tail_fixes", "parallel_prechecks_and_tools", "streaming_tool_pipeline"}
-    agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer"})
+    agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer",
+                                "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill"})
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
     agent_values = {key: value for key, value in block["agent"].items()
                     if key not in {"tools", "instruction_fingerprint", "conversation_handoff_fingerprint"}}
     agent_settings = AgentSettings(**agent_values)
-    for name in ("full_evidence_finalization", "tool_free_budget_answer"):
+    for name in ("full_evidence_finalization", "tool_free_budget_answer",
+                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill"):
         if name in overrides:
             validate_agent_value(name, overrides[name])
             agent_settings = AgentSettings(**{**agent_settings.__dict__, name: overrides[name]})

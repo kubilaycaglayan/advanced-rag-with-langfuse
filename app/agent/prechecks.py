@@ -65,7 +65,7 @@ def inspect_question_names(question: str, collection: str) -> tuple[str, list[di
 
 def _connection_precheck(state: AgentState) -> dict[str, Any] | None:
     """For a question that links two people, put the entity cards' connection facts in front of the model."""
-    if getattr(state.settings, "disable_unused_indexes", False):
+    if getattr(state.settings, "disable_unused_indexes", False) and not getattr(state.settings, "teacher_entity_prefill", False):
         return None
     if not _CONNECTION_CUE.search(state.question):
         return None

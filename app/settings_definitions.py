@@ -92,6 +92,9 @@ class AgentSettings:
     streaming_tool_pipeline: bool = setting(False, 'boolean', 'Stream Ollama chat responses on tool-selection turns and launch read-only search/scene tool prefetches as soon as each tool call finishes streaming, overlapping retrieval with remaining LLM decode (commit 1ac2d73; default True in v2.33).', 'app/agent/latency.py')
     full_evidence_finalization: bool = setting(False, 'boolean', 'Use complete selected passages in synthesis and always-on submission verification instead of the legacy 900-character cap; enabled in released v2.34.', 'app/agent/submission.py')
     tool_free_budget_answer: bool = setting(False, 'boolean', 'Omit tool schemas during preserve_cache budget-answer generation while retaining conversation history; may reduce provider prompt-cache reuse; enabled in released v2.34.', 'app/agent/latency.py')
+    teacher_entity_prefill: bool = setting(False, 'boolean', 'Opt-in Turn-1 prefill and support-passage loading from an audited entity-claims-v2 teacher entity index.', 'app/retrieval/teacher_indexes.py')
+    teacher_events_prefill: bool = setting(False, 'boolean', 'Opt-in Turn-1 prefill and support-passage loading from audited teacher extracted events.', 'app/retrieval/teacher_indexes.py')
+    teacher_hierarchy_prefill: bool = setting(False, 'boolean', 'Opt-in Turn-1 prefill and support-passage loading from audited teacher hierarchical summaries and plot reversals.', 'app/retrieval/teacher_indexes.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

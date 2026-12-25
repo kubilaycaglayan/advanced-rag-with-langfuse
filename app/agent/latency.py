@@ -849,7 +849,22 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
 
     # Pull only high-signal entity-card facts that overlap with non-name question words.
     entity_lines: list[str] = []
-    if not getattr(state.settings, "disable_unused_indexes", False):
+    teacher_event_lines: list[str] = []
+    teacher_hierarchy_lines: list[str] = []
+    teacher_support_rows: list[dict[str, Any]] = []
+    use_teacher_entity = bool(getattr(state.settings, "teacher_entity_prefill", False))
+    use_teacher_events = bool(getattr(state.settings, "teacher_events_prefill", False))
+    use_teacher_hierarchy = bool(getattr(state.settings, "teacher_hierarchy_prefill", False))
+
+    if use_teacher_entity:
+        try:
+            from app.retrieval.teacher_indexes import teacher_entity_prefill_bundle
+            bundle = teacher_entity_prefill_bundle(state)
+            entity_lines.extend(bundle.get("lines") or [])
+            teacher_support_rows.extend(bundle.get("passages") or [])
+        except Exception:
+            pass
+    elif not getattr(state.settings, "disable_unused_indexes", False):
         try:
             data = selected_cards(state.collection, state.config)
             if data and data.get("format") != "entity-claims-v2":
@@ -877,10 +892,44 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         except Exception:
             entity_lines = []
 
-    if not added_rows and not entity_lines:
+    if use_teacher_events:
+        try:
+            from app.retrieval.teacher_indexes import teacher_events_prefill_bundle
+            ev_bundle = teacher_events_prefill_bundle(state)
+            teacher_event_lines.extend(ev_bundle.get("lines") or [])
+            teacher_support_rows.extend(ev_bundle.get("passages") or [])
+        except Exception:
+            pass
+
+    if use_teacher_hierarchy:
+        try:
+            from app.retrieval.teacher_indexes import teacher_hierarchy_prefill_bundle
+            h_bundle = teacher_hierarchy_prefill_bundle(state)
+            teacher_hierarchy_lines.extend(h_bundle.get("lines") or [])
+            teacher_support_rows.extend(h_bundle.get("passages") or [])
+        except Exception:
+            pass
+
+    extra_teacher_passages: list[dict[str, Any]] = []
+    for row in teacher_support_rows:
+        short = str(row["id"])[:8]
+        if short not in existing and short not in seen_new:
+            seen_new.add(short)
+            extra_teacher_passages.append(row)
+    if extra_teacher_passages:
+        state.remember(extra_teacher_passages, query=state.question)
+
+    if not added_rows and not extra_teacher_passages and not entity_lines and not teacher_event_lines and not teacher_hierarchy_lines:
         return
 
-    prefill_sources = "BM25 + semantic" if getattr(state.settings, "disable_unused_indexes", False) else "BM25 + semantic + entity cards"
+    active_sources = ["BM25", "semantic"]
+    if use_teacher_entity or not getattr(state.settings, "disable_unused_indexes", False):
+        active_sources.append("entity cards")
+    if use_teacher_events:
+        active_sources.append("extracted events")
+    if use_teacher_hierarchy:
+        active_sources.append("hierarchical summaries")
+    prefill_sources = " + ".join(active_sources)
     answer_action = (
         "you may reply directly in plain text with inline [xxxxxxxx] passage citations"
         if getattr(state.settings, "native_plain_text_answers", False)
@@ -892,11 +941,25 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         f"{answer_action}; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
     ]
-    for row in added_rows[:5]:
+    shown_passages = (added_rows[:4] + extra_teacher_passages[:4]) if extra_teacher_passages else added_rows[:5]
+    for row in shown_passages:
         p = query_centered_passage(row, 340, state.question)
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
     if entity_lines:
-        lines.append("Entity-card leads (verify against passages before citing):\n" + "\n".join(entity_lines))
+        lines.append(
+            "Entity-card leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):\n"
+            + "\n".join(entity_lines)
+        )
+    if teacher_event_lines:
+        lines.append(
+            "Chronological event leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):\n"
+            + "\n".join(teacher_event_lines)
+        )
+    if teacher_hierarchy_lines:
+        lines.append(
+            "Narrative overview and reversal leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):\n"
+            + "\n".join(teacher_hierarchy_lines)
+        )
     if getattr(state.settings, "turn5_tail_fixes", False) and _BROAD_OVERVIEW_RE.search(state.question):
         try:
             from app.agent.tools.search import _scene_points
@@ -917,7 +980,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         "arguments": {"question": state.question},
         "seconds": round(time.perf_counter() - started, 2),
         "error": None,
-        "result_ids": [str(row["id"])[:8] for row in added_rows[:5]],
+        "result_ids": [str(row["id"])[:8] for row in shown_passages],
     })
 
 

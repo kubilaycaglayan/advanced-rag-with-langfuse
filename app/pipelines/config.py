@@ -67,12 +67,21 @@ class ResolvedPipelineConfig:
     scene_thinking: bool = False
     entity_index: str | None = None
     entity_index_checksum: str | None = None
+    scene_collection_override: str | None = None
+    teacher_events_path: str | None = None
+    teacher_hierarchy_path: str | None = None
     corpus_checksum: str = ""
     prompt_hashes: Mapping[str, str] | None = None
     onnx_retrieval_runtime: RetrievalRuntime = False
 
     def __post_init__(self) -> None:
-        for field_name in ("entity_index", "entity_index_checksum"):
+        for field_name in (
+            "entity_index",
+            "entity_index_checksum",
+            "scene_collection_override",
+            "teacher_events_path",
+            "teacher_hierarchy_path",
+        ):
             value = getattr(self, field_name)
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError(f"{field_name} must be a non-empty string or null")
@@ -118,6 +127,9 @@ class ResolvedPipelineConfig:
         if self.entity_index is None:
             value.pop("entity_index")
             value.pop("entity_index_checksum")
+        for opt_field in ("scene_collection_override", "teacher_events_path", "teacher_hierarchy_path"):
+            if getattr(self, opt_field) is None:
+                value.pop(opt_field)
         value["generation"]["output_budgets"] = list(self.generation.output_budgets)
         value["prompt_hashes"] = dict(self.prompt_hashes or {})
         return value

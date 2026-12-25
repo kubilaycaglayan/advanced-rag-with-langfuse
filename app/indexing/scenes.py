@@ -49,6 +49,8 @@ def _prompt_hash() -> str:
 
 
 def scene_collection(collection: str, config: ResolvedPipelineConfig) -> str:
+    if getattr(config, "scene_collection_override", None):
+        return str(config.scene_collection_override)
     identity = {"passages": collection, "window": config.scene_window, "stride": config.scene_stride,
                 "prompt": _prompt_hash(), "model": summary_model(config), "embedding_model": config.embedding_model.__dict__}
     return f"{collection}_scenes_{hashlib.sha256(canonical_json(identity).encode()).hexdigest()[:12]}"

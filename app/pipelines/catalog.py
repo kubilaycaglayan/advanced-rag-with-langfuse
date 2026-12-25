@@ -36,6 +36,7 @@ AGENT_OPTIONAL_KEYS = {
     "fast_retrieval_rerank", "turn5_tail_fixes",
     "parallel_prechecks_and_tools", "streaming_tool_pipeline",
     "full_evidence_finalization", "tool_free_budget_answer",
+    "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
 }
 
 
