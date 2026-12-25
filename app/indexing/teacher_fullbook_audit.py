@@ -311,6 +311,8 @@ def parse_audit_response(content: str, *, valid_node_ids: set[str]) -> list[dict
         if not node_id or node_id not in valid_node_ids or node_id in seen_ids:
             continue
         action = str(raw.get("action") or "rewrite").strip().casefold()
+        if action in {"keep", "none", "ok"}:
+            continue
         if action not in {"rewrite", "drop"}:
             raise IncompleteWindow(f"invalid action for {node_id}: {action}")
         err_cls = str(raw.get("error_class") or "factual_contradiction").strip().casefold()
@@ -330,8 +332,8 @@ def parse_audit_response(content: str, *, valid_node_ids: set[str]) -> list[dict
         corrected_qual = str(raw.get("corrected_qualification") or "").strip()
         if action == "rewrite":
             if is_rel:
-                if not corrected_relation:
-                    raise IncompleteWindow(f"missing corrected_relation for {node_id}")
+                if not any((corrected_relation, corrected_target, corrected_qual, corrected_text)):
+                    raise IncompleteWindow(f"missing relationship correction for {node_id}")
             else:
                 if not corrected_text:
                     raise IncompleteWindow(f"missing corrected_text for {node_id}")
@@ -571,7 +573,20 @@ def apply_audit_findings(
         if not row.get("script_clean", True):
             skipped.append({"node_id": node_id, "reason": "failed_script_check"})
             continue
-        if require_quote_verified and not row.get("quote_verified", False):
+        is_existing_self_loop = False
+        if node_id.startswith("entity:") and ":relationship:" in node_id and c_out is not None:
+            body_chk = node_id[len("entity:"):]
+            owner_chk, idx_chk = body_chk.rsplit(":relationship:", 1)
+            owner_row_chk = by_owner.get(owner_chk)
+            if owner_row_chk is not None:
+                try:
+                    rel_chk = (owner_row_chk.get("relationships") or [])[int(idx_chk)]
+                    tgt_chk = str(rel_chk.get("target") or rel_chk.get("name") or "").strip()
+                    if tgt_chk and owner_chk and tgt_chk.casefold() == owner_chk.casefold():
+                        is_existing_self_loop = True
+                except (ValueError, IndexError, AttributeError):
+                    pass
+        if require_quote_verified and not row.get("quote_verified", False) and not is_existing_self_loop:
             skipped.append({"node_id": node_id, "reason": "unverified_disproving_quote"})
             continue
         action = row.get("action") or "rewrite"
@@ -645,15 +660,30 @@ def apply_audit_findings(
                     card_drops.setdefault((owner, "relationships"), []).append(idx)
                     applied.append({"node_id": node_id, "action": "drop", "before": before, "after": None, "explanation": row.get("explanation")})
                 else:
-                    new_tgt = row.get("corrected_target") or before["target"]
+                    new_tgt = str(row.get("corrected_target") or "").strip() or before["target"]
+                    new_rel = str(row.get("corrected_relation") or "").strip()
+                    new_qual = str(row.get("corrected_qualification") or "").strip()
+                    corr_text = str(row.get("corrected_text") or "").strip()
+                    if not new_rel and not new_qual and corr_text:
+                        wrong_ex = str(row.get("wrong_excerpt") or "").strip().casefold()
+                        if (
+                            wrong_ex
+                            and wrong_ex in before["relation"].casefold()
+                            and wrong_ex not in before["qualification"].casefold()
+                        ):
+                            new_rel = corr_text
+                        else:
+                            new_qual = corr_text
+                    final_rel = new_rel or before["relation"]
+                    final_qual = new_qual or before["qualification"]
                     if new_tgt.casefold() == owner.casefold():
                         card_drops.setdefault((owner, "relationships"), []).append(idx)
                         applied.append({"node_id": node_id, "action": "drop", "before": before, "after": None, "explanation": "Dropped self-loop with unchanged target"})
                     else:
                         rels[idx]["target"] = new_tgt
-                        rels[idx]["relation"] = row["corrected_relation"]
-                        if "qualification" in rels[idx] or row.get("corrected_qualification"):
-                            rels[idx]["qualification"] = row.get("corrected_qualification") or ""
+                        rels[idx]["relation"] = final_rel
+                        if "qualification" in rels[idx] or final_qual:
+                            rels[idx]["qualification"] = final_qual
                         applied.append({
                             "node_id": node_id,
                             "action": "rewrite",
@@ -755,7 +785,19 @@ def cli(argv=None) -> int:
     if not batches:
         raise ValueError(f"no audit batches produced for document {document_title}")
 
-    client = LlamaServerClient(args.llama_server_url, model=args.model)
+    client = LlamaServerClient(
+        args.llama_server_url,
+        model=args.model,
+        temperature=args.temperature,
+        think=args.think,
+        stream=True,
+        stream_log_path=args.ledger_dir / "live-stream.txt",
+        max_tokens=args.max_tokens,
+        repeat_penalty=args.repeat_penalty,
+        top_p=args.top_p,
+        top_k=args.top_k,
+        frozen_prefix=False,
+    )
     report = run_document_audit(
         corpus_dir=args.corpus_dir,
         document_title=document_title,

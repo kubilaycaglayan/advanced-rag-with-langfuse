@@ -14,6 +14,7 @@ from app.indexing.teacher_fullbook_audit import (
     apply_audit_findings,
     build_document_audit_batches,
     cli,
+    parse_audit_response,
     run_document_audit,
 )
 
@@ -254,6 +255,149 @@ class TeacherFullbookAuditTests(unittest.TestCase):
     def test_cli_requires_confirm(self):
         with self.assertRaises(SystemExit):
             cli(["--corpus-dir", "/tmp", "--passages", "/tmp/p.json", "--ledger-dir", "/tmp", "--output-dir", "/tmp"])
+
+    def test_cli_wires_per_document_think_and_sampling(self):
+        captured = {}
+
+        class CapturingClient:
+            def __init__(self, base_url, **kwargs):
+                captured["base_url"] = base_url
+                captured.update(kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus_dir = root / "corpus"
+            corpus_dir.mkdir()
+            (corpus_dir / "01_harbor_notes.txt").write_text(
+                "Sora Lin was born in 1948, two years older than her cousin Kael Lin.",
+                encoding="utf-8",
+            )
+            passages = root / "passages.json"
+            passages.write_text(json.dumps({"passages": []}), encoding="utf-8")
+            hierarchy = root / "hierarchy.json"
+            hierarchy.write_text(json.dumps({
+                "documents": [{
+                    "id": "01_harbor_notes",
+                    "title": "01_harbor_notes",
+                    "summary": "Sora Lin was born in 1948.",
+                    "quote": "Sora Lin was born in 1948",
+                    "chapters": [],
+                }]
+            }), encoding="utf-8")
+            with patch("app.indexing.teacher_fullbook_audit.LlamaServerClient", CapturingClient), patch(
+                "app.indexing.teacher_fullbook_audit.run_document_audit",
+                return_value={"findings": [], "total_items_audited": 1, "total_findings": 0, "verified_findings": 0},
+            ):
+                rc = cli([
+                    "--corpus-dir", str(corpus_dir),
+                    "--document", "01_harbor_notes",
+                    "--passages", str(passages),
+                    "--hierarchy", str(hierarchy),
+                    "--ledger-dir", str(root / "ledger"),
+                    "--output-dir", str(root / "out"),
+                    "--think", "low",
+                    "--temperature", "0.2",
+                    "--confirm-inference",
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(captured.get("think"), "low")
+            self.assertEqual(captured.get("temperature"), 0.2)
+            self.assertIs(captured.get("frozen_prefix"), False)
+
+    def test_relationship_partial_rewrite_and_corrected_text_fallback(self):
+        cards = {
+            "cards": [{
+                "payload": {
+                    "canonical_name": "Harbor Guild",
+                    "entity_class": "organization",
+                    "claims": [],
+                    "relationships": [
+                        {
+                            "target": "Sora Lin",
+                            "relation": "director",
+                            "qualification": "served three months before retiring in 1990",
+                        },
+                        {
+                            "target": "Kael Lin",
+                            "relation": "rival bidder",
+                            "qualification": "worked with the guild in winter",
+                        },
+                        {
+                            "target": "Harbor Guild",
+                            "relation": "parent office",
+                            "qualification": "self-loop entry",
+                        },
+                    ],
+                }
+            }]
+        }
+        raw = json.dumps({
+            "findings": [
+                {
+                    "node_id": "entity:Harbor Guild:relationship:0",
+                    "error_class": "numeric_or_date",
+                    "wrong_excerpt": "served three months",
+                    "explanation": "Served thirty years, not three months.",
+                    "disproving_quote": "Sora Lin served thirty years before retiring in 1990.",
+                    "action": "rewrite",
+                    "corrected_text": "served thirty years before retiring in 1990",
+                    "corrected_target": "",
+                    "corrected_relation": "",
+                    "corrected_qualification": "",
+                },
+                {
+                    "node_id": "entity:Harbor Guild:relationship:1",
+                    "error_class": "kinship_or_role",
+                    "wrong_excerpt": "rival bidder",
+                    "explanation": "Kael was an advisor, not a rival.",
+                    "disproving_quote": "Kael Lin advised the guild in winter.",
+                    "action": "rewrite",
+                    "corrected_text": "",
+                    "corrected_target": "",
+                    "corrected_relation": "winter advisor",
+                    "corrected_qualification": "",
+                },
+                {
+                    "node_id": "entity:Harbor Guild:relationship:2",
+                    "error_class": "factual_contradiction",
+                    "wrong_excerpt": "self-loop entry",
+                    "explanation": "Self-loop should be dropped.",
+                    "disproving_quote": "",
+                    "action": "drop",
+                    "corrected_text": "",
+                    "corrected_target": "",
+                    "corrected_relation": "",
+                    "corrected_qualification": "",
+                },
+            ]
+        })
+        valid_ids = {
+            "entity:Harbor Guild:relationship:0",
+            "entity:Harbor Guild:relationship:1",
+            "entity:Harbor Guild:relationship:2",
+        }
+        parsed = parse_audit_response(raw, valid_node_ids=valid_ids)
+        self.assertEqual(len(parsed), 3)
+        parsed[0]["quote_verified"] = True
+        parsed[1]["quote_verified"] = True
+        parsed[2]["quote_verified"] = False  # existing self-loop should still apply
+        for item in parsed:
+            item["script_clean"] = True
+        applied = apply_audit_findings(
+            findings=parsed,
+            cards_payload=cards,
+            require_quote_verified=True,
+        )
+        self.assertEqual(applied["applied_count"], 3)
+        rels = applied["cards"]["cards"][0]["payload"]["relationships"]
+        self.assertEqual(len(rels), 2)
+        # Relationship 0: relation & target preserved, qualification updated via corrected_text fallback
+        self.assertEqual(rels[0]["target"], "Sora Lin")
+        self.assertEqual(rels[0]["relation"], "director")
+        self.assertEqual(rels[0]["qualification"], "served thirty years before retiring in 1990")
+        # Relationship 1: relation updated, existing qualification preserved (not wiped!)
+        self.assertEqual(rels[1]["relation"], "winter advisor")
+        self.assertEqual(rels[1]["qualification"], "worked with the guild in winter")
 
 
 if __name__ == "__main__":
