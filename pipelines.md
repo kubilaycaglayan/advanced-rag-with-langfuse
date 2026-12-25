@@ -2498,3 +2498,1577 @@ Released default for complete finalization evidence and tool-free forced answers
   "notes": "Released and adopted as default on 2026-12-22 after user approval. Carries forward v2.33 with full_evidence_finalization and tool_free_budget_answer enabled. Validated across QA.csv (36), Additional Questions (11), set3 (15), and right-set-3 (28): all 90 items completed with zero execution, evaluation, or telemetry errors. Scores and limitations are recorded in docs/experiments/2026-12-22-v2.34-full-validation/README.md. Regression coverage and a live forced-answer request check precede adoption."
 }
 ```
+
+## Version v2.35 — Teacher Entity cards enabled (tools open + Turn-1 prefill, qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.35",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft single-index ablation: opens audited Teacher Entity cards (entity_card/find_connections tools open + Turn-1 grounded prefill) on qwen4:35b-a3b; other indexes unchanged from v2.34."
+}
+```
+
+## Version v2.36 — Teacher Scene Summary Embeddings enabled (qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.36",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_scenes": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft single-index ablation: switches Scene Summary Embeddings to the audited Teacher scene collection on qwen4:35b-a3b; other indexes unchanged from v2.34."
+}
+```
+
+## Version v2.37 — Teacher Extracted Events enabled (qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.37",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft single-index ablation: enables audited Teacher Extracted Events Turn-1 chronological prefill on qwen4:35b-a3b; other indexes unchanged from v2.34."
+}
+```
+
+## Version v2.38 — Teacher Hierarchical Summaries enabled (qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.38",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft single-index ablation: enables audited Teacher Hierarchical Summaries and plot-reversal prefill on qwen4:35b-a3b; other indexes unchanged from v2.34."
+}
+```
+
+## Version v2.39 — All four Teacher-Generated indexes enabled with Entity cards open (qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.39",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft combined Teacher-Generated index pipeline on qwen4:35b-a3b: enables Entity cards (tools open + prefill), Scene Summary Embeddings, Extracted Events, and Hierarchical Summaries."
+}
+```
+
+## Version v2.40 — All four Teacher-Generated indexes with compact prefill-only tool schema (qwen4:35b-a3b)
+
+```json
+{
+  "id": "v2.40",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft speed-focused variant on qwen4:35b-a3b: enables all four Teacher-Generated indexes via Turn-1 prefill and Teacher scenes while keeping the compact 6-tool schema."
+}
+```
+
+## Version v2.41 — All four Teacher-Generated indexes on qwen3:8b (Entity cards open)
+
+```json
+{
+  "id": "v2.41",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen3:8b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft smaller-model pipeline on qwen3:8b with all four audited Teacher-Generated indexes enabled and Entity cards open, targeting >0.90 correctness under 5-10s."
+}
+```
+
+## Version v2.42 — All four Teacher-Generated indexes on qwen3:4b-instruct-2507-q4_K_M (Entity cards open)
+
+```json
+{
+  "id": "v2.42",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft fast small-model pipeline on qwen3:4b-instruct-2507-q4_K_M with all four audited Teacher-Generated indexes enabled and Entity cards open, targeting sub-5s latency."
+}
+```
+
+## Version v2.43 — All four Teacher-Generated indexes on qwen3-4b-2507:cpt-expB-dpo-q4km (Entity cards open)
+
+```json
+{
+  "id": "v2.43",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen3-4b-2507:cpt-expB-dpo-q4km",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft CPT/DPO 4B pipeline with all four audited Teacher-Generated indexes enabled and Entity cards open, targeting high correctness at sub-5s latency."
+}
+```
+
+## Version v2.44 — All four Teacher-Generated indexes on qwen3:1.7b (Entity cards open)
+
+```json
+{
+  "id": "v2.44",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen3:1.7b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft ultra-fast 1.7B pipeline with all four audited Teacher-Generated indexes enabled and Entity cards open."
+}
+```
+
+## Version v2.45 — All four Teacher-Generated indexes on qwen3-1.7b:cpt-expA-q4km (Entity cards open)
+
+```json
+{
+  "id": "v2.45",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen3-1.7b:cpt-expA-q4km",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 5,
+    "max_tool_calls": 16,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 1600,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": false,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": true,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft ultra-fast CPT 1.7B pipeline with all four audited Teacher-Generated indexes enabled and Entity cards open."
+}
+```

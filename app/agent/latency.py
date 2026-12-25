@@ -305,6 +305,26 @@ def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
                 lines.append(f"  [{rid}] {row.get('text', '')}")
             return _clip_text("\n".join(lines), limit)
 
+    if name == "entity_card" and payload.get("artifact_id"):
+        lines = [f"entity: {payload.get('name', '')} ({', '.join(payload.get('types') or [])})"]
+        if payload.get("aliases"):
+            lines.append("aliases: " + ", ".join((payload.get("aliases") or [])[:8]))
+        for claim in (payload.get("claims") or [])[:8]:
+            pids = ",".join(str(pid)[:8] for pid in (claim.get("support_passage_ids") or [])[:2])
+            prefix = f"[{pids}] " if pids else ""
+            lines.append(f"- {prefix}{claim.get('text') or claim.get('value') or ''}")
+        return _clip_text("\n".join(lines), limit)
+
+    if name == "find_connections" and payload.get("artifact_id"):
+        lines = [f"connections: {payload.get('person_a', '')} <-> {payload.get('person_b', '')}"]
+        for row in (payload.get("facts") or [])[:8]:
+            pids = ",".join(str(pid)[:8] for pid in (row.get("passage_ids") or [])[:2])
+            prefix = f"[{pids}] " if pids else ""
+            lines.append(f"- {prefix}{row.get('fact', '')}")
+        if len(lines) == 1:
+            lines.append("no direct entity-card claims found")
+        return _clip_text("\n".join(lines), limit)
+
     return _clip(payload, limit=limit)
 
 
@@ -851,7 +871,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     entity_lines: list[str] = []
     teacher_event_lines: list[str] = []
     teacher_hierarchy_lines: list[str] = []
-    teacher_support_rows: list[dict[str, Any]] = []
+    teacher_passage_groups: list[list[dict[str, Any]]] = []
     use_teacher_entity = bool(getattr(state.settings, "teacher_entity_prefill", False))
     use_teacher_events = bool(getattr(state.settings, "teacher_events_prefill", False))
     use_teacher_hierarchy = bool(getattr(state.settings, "teacher_hierarchy_prefill", False))
@@ -861,7 +881,8 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             from app.retrieval.teacher_indexes import teacher_entity_prefill_bundle
             bundle = teacher_entity_prefill_bundle(state)
             entity_lines.extend(bundle.get("lines") or [])
-            teacher_support_rows.extend(bundle.get("passages") or [])
+            if bundle.get("passages"):
+                teacher_passage_groups.append(list(bundle["passages"]))
         except Exception:
             pass
     elif not getattr(state.settings, "disable_unused_indexes", False):
@@ -897,7 +918,8 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             from app.retrieval.teacher_indexes import teacher_events_prefill_bundle
             ev_bundle = teacher_events_prefill_bundle(state)
             teacher_event_lines.extend(ev_bundle.get("lines") or [])
-            teacher_support_rows.extend(ev_bundle.get("passages") or [])
+            if ev_bundle.get("passages"):
+                teacher_passage_groups.append(list(ev_bundle["passages"]))
         except Exception:
             pass
 
@@ -906,9 +928,19 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             from app.retrieval.teacher_indexes import teacher_hierarchy_prefill_bundle
             h_bundle = teacher_hierarchy_prefill_bundle(state)
             teacher_hierarchy_lines.extend(h_bundle.get("lines") or [])
-            teacher_support_rows.extend(h_bundle.get("passages") or [])
+            if h_bundle.get("passages"):
+                teacher_passage_groups.append(list(h_bundle["passages"]))
         except Exception:
             pass
+
+    # Interleave support passages round-robin across active Teacher bundles so every enabled index gets visibility.
+    teacher_support_rows: list[dict[str, Any]] = []
+    if teacher_passage_groups:
+        max_len = max(len(g) for g in teacher_passage_groups)
+        for idx in range(max_len):
+            for group in teacher_passage_groups:
+                if idx < len(group):
+                    teacher_support_rows.append(group[idx])
 
     extra_teacher_passages: list[dict[str, Any]] = []
     for row in teacher_support_rows:
@@ -941,7 +973,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         f"{answer_action}; otherwise inspect surrounding context with read_passage "
         "or run targeted searches for any missing details."
     ]
-    shown_passages = (added_rows[:4] + extra_teacher_passages[:4]) if extra_teacher_passages else added_rows[:5]
+    shown_passages = (added_rows[:3] + extra_teacher_passages[:5]) if extra_teacher_passages else added_rows[:5]
     for row in shown_passages:
         p = query_centered_passage(row, 340, state.question)
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")

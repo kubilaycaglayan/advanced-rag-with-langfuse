@@ -185,6 +185,102 @@ class TeacherRagWiringTests(unittest.TestCase):
                 rev_res = teacher_hierarchy_prefill_bundle(st_rev)
                 self.assertTrue(any("breakwater" in line for line in rev_res["lines"]))
 
+    def test_who_query_prefers_person_and_cross_card_fallback_works_without_anchors(self):
+        data = _fake_v2_data()
+        # Add an event sharing a surname with a person, plus an organization with descriptive claims.
+        data["entities"]["ent_lin_event"] = {"id": "ent_lin_event", "label": "Disappearance of Lin", "class": "event", "mention_evidence": ["ev1"] * 20}
+        data["entities"]["ent_guild"] = {"id": "ent_guild", "label": "The Lantern Guild", "class": "organization", "mention_evidence": ["ev1"]}
+        data["claims"]["c5"] = {
+            "id": "c5", "kind": "property", "subject": "ent_guild", "object": None,
+            "predicate": "has_property", "property": "role",
+            "value": "Secret harbor faction protecting smugglers and forging passports.",
+            "unit": None, "time": None, "negated": False,
+            "support_assessment": {"status": "supported", "reason": ""},
+            "support": ["ev3"], "context_passage_ids": [], "extraction_context": [],
+        }
+        data["cards"].append({"key": "ent_lin_event", "name": "Disappearance of Lin", "types": ["event"], "mentions": 20, "members": ["11111111-0000-0000-0000-000000000001"], "claim_ids": ["c1"], "aliases": []})
+        data["cards"].append({"key": "ent_guild", "name": "The Lantern Guild", "types": ["organization"], "mentions": 3, "members": ["33333333-0000-0000-0000-000000000003"], "claim_ids": ["c5"], "aliases": []})
+        data["cards_by_id"]["ent_lin_event"] = data["cards"][-2]
+        data["cards_by_id"]["ent_guild"] = data["cards"][-1]
+        data["mentions"]["ent_lin_event"] = 20
+        data["mentions"]["ent_guild"] = 3
+        data["names_index"]["disappearance of lin"] = ["ent_lin_event"]
+        data["names_index"]["the lantern guild"] = ["ent_guild"]
+
+        anchors = resolve_teacher_entities("Who was Lin?", data)
+        self.assertEqual(anchors[0], "ent_sora")
+
+        cfg = ResolvedPipelineConfig()
+        fake_passages = [{"id": "33333333-0000-0000-0000-000000000003", "book": "Harbor Notes", "chapter": "Ch 3", "text": "The Lantern Guild protected smugglers."}]
+        with patch("app.retrieval.teacher_indexes.selected_cards", return_value=data), patch(
+            "app.retrieval.teacher_indexes.passage_access",
+            side_effect=lambda _col, fn, **_kw: fn(fake_passages),
+        ), patch("app.retrieval.teacher_indexes.remember_support"):
+            st = _DummyState("What is the secret harbor faction protecting smugglers and forging passports?", cfg)
+            bundle = teacher_entity_prefill_bundle(st)
+            self.assertTrue(any("The Lantern Guild" in line for line in bundle["lines"]))
+
+    def test_teacher_draft_catalog_versions_load_and_auto_resolve(self):
+        from app.pipelines.catalog import load_catalog
+
+        catalog = load_catalog()
+        self.assertEqual(catalog.default, "v2.34")
+        for vid in ("v2.35", "v2.36", "v2.37", "v2.38", "v2.39", "v2.40", "v2.41", "v2.42", "v2.43", "v2.44", "v2.45"):
+            self.assertIn(vid, catalog.versions)
+            self.assertEqual(catalog.versions[vid]["status"], "draft")
+            resolved = resolve(vid, catalog=catalog)
+            self.assertEqual(resolved.version, vid)
+            self.assertEqual(resolved.status, "draft")
+
+        r35 = resolve("v2.35", catalog=catalog)
+        self.assertFalse(r35.agent_settings.disable_unused_indexes)
+        self.assertTrue(r35.agent_settings.teacher_entity_prefill)
+        self.assertTrue(bool(r35.config.entity_index))
+        self.assertIsNone(r35.config.scene_collection_override)
+
+        r39 = resolve("v2.39", catalog=catalog)
+        self.assertFalse(r39.agent_settings.disable_unused_indexes)
+        self.assertTrue(bool(r39.config.entity_index))
+        self.assertTrue(bool(r39.config.scene_collection_override))
+        self.assertTrue(bool(r39.config.teacher_events_path))
+        self.assertTrue(bool(r39.config.teacher_hierarchy_path))
+
+        r40 = resolve("v2.40", catalog=catalog)
+        self.assertTrue(r40.agent_settings.disable_unused_indexes)
+        self.assertTrue(bool(r40.config.entity_index))
+
+        r41 = resolve("v2.41", catalog=catalog)
+        self.assertEqual(r41.agent_settings.model, "qwen3:8b")
+        self.assertFalse(r41.agent_settings.disable_unused_indexes)
+
+        r42 = resolve("v2.42", catalog=catalog)
+        self.assertEqual(r42.agent_settings.model, "qwen3:4b-instruct-2507-q4_K_M")
+
+    def test_compact_tool_formatter_for_v2_entity_tools(self):
+        from app.agent.latency import format_tool_message
+
+        class _MockSettings:
+            compact_tool_outputs = True
+            preserve_kv_cache_compaction = True
+
+        class _MockState:
+            settings = _MockSettings()
+            shown_snippet_ids = set()
+            shown_full_ids = set()
+            shown_scene_ids = set()
+            trace = []
+
+        txt = format_tool_message(_MockState(), "entity_card", {
+            "artifact_id": "ec2_test",
+            "name": "Sora Lin",
+            "types": ["person"],
+            "aliases": ["Ferry Ghost"],
+            "claims": [{"text": "Fled south", "support_passage_ids": ["11111111-0000-0000-0000-000000000001"]}],
+        })
+        self.assertIn("entity: Sora Lin", txt)
+        self.assertIn("[11111111]", txt)
+        self.assertNotIn("artifact_id", txt)
+
 
 if __name__ == "__main__":
     unittest.main()

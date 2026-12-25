@@ -29,6 +29,7 @@ not no nor so as than too very just also only own same such there here all any b
 other some story book books novel novels character characters person people name named called known
 """.split())
 
+_WHO_QUERY_RE = re.compile(r"^\s*who\b", re.I)
 _ALIAS_QUERY_RE = re.compile(
     r"\b(nicknames?|aliases?|fake\s+identit\w*|false\s+names?|cover\s+identit\w*|pseudonyms?|also\s+known\s+as|called)\b",
     re.I,
@@ -120,25 +121,35 @@ def resolve_teacher_entities(question: str, data: dict[str, Any], *, max_entitie
     for eid, card in cards_by_id.items():
         for label in [card.get("name") or "", *(card.get("aliases") or [])]:
             for tok in keywords(label):
-                if len(tok) >= 4 and tok not in _STOPWORDS:
+                if len(tok) >= 3 and tok not in _STOPWORDS:
                     word_to_eids.setdefault(tok, set()).add(eid)
 
     # Pass 2: unmatched single-word surname/first-name lookup & fuzzy typo recovery.
-    raw_tokens = re.findall(r"[A-Za-zÅÄÖåäöÉéÜü'-]{4,}", question or "")
+    wants_person = bool(_WHO_QUERY_RE.search(question or ""))
+    raw_tokens = re.findall(r"[A-Za-zÅÄÖåäöÉéÜü'-]{3,}", question or "")
     vocab = list(word_to_eids.keys())
     for raw_tok in dict.fromkeys(raw_tokens):
         tok = re.sub(r"[’']s$", "", raw_tok).casefold()
-        if len(tok) < 4 or tok in _STOPWORDS or tok in matched_tokens:
+        is_name_like = raw_tok[0].isupper() or any(ch.isupper() for ch in raw_tok[1:])
+        min_len = 3 if is_name_like else 4
+        if len(tok) < min_len or tok in _STOPWORDS or tok in matched_tokens:
             continue
         if tok in word_to_eids:
-            cands = sorted(word_to_eids[tok], key=lambda eid: mentions.get(eid, 0), reverse=True)
-            for rank_idx, eid in enumerate(cands[:2]):
-                scored[eid] = max(scored.get(eid, 0.0), 6.0 - rank_idx * 1.5)
+            cands = sorted(
+                word_to_eids[tok],
+                key=lambda eid: (
+                    1 if (wants_person and "person" in ((cards_by_id.get(eid) or {}).get("types") or [])) else 0,
+                    mentions.get(eid, 0),
+                ),
+                reverse=True,
+            )
+            for rank_idx, eid in enumerate(cands[:3]):
+                person_bonus = 1.5 if (wants_person and "person" in ((cards_by_id.get(eid) or {}).get("types") or [])) else 0.0
+                scored[eid] = max(scored.get(eid, 0.0), 6.0 + person_bonus - rank_idx * 1.0)
             matched_tokens.add(tok)
             continue
-        is_name_like = raw_tok[0].isupper() or any(ch.isupper() for ch in raw_tok[1:])
-        if is_name_like and vocab:
-            close = difflib.get_close_matches(tok, vocab, n=1, cutoff=0.78)
+        if is_name_like and len(tok) >= 4 and vocab:
+            close = difflib.get_close_matches(tok, vocab, n=1, cutoff=0.72)
             if close:
                 cands = sorted(word_to_eids[close[0]], key=lambda eid: mentions.get(eid, 0), reverse=True)
                 if cands:
@@ -284,10 +295,6 @@ def teacher_entity_prefill_bundle(state: Any) -> dict[str, Any]:
         )
         return {"lines": lines, "passages": passages, "entity_ids": []}
 
-    if not anchors:
-        record_entity_lookup(index_ids=[], provenance={}, started=started, status="empty")
-        return {"lines": [], "passages": [], "entity_ids": []}
-
     anchor_words = set()
     for eid in anchors:
         card = cards_by_id.get(eid) or {}
@@ -340,20 +347,65 @@ def teacher_entity_prefill_bundle(state: Any) -> dict[str, Any]:
             score -= a_rank * 0.25
             scored_claims.append((score, owner_label, cp))
 
+    # Cross-card fallback for descriptive/unnamed-entity queries (works with or without direct anchors).
+    q_all_words = _content_words(question)
+    if len(q_all_words) >= 2:
+        cross_hits: list[tuple[float, str, dict[str, Any]]] = []
+        for eid, card in cards_by_id.items():
+            if eid in anchor_set:
+                continue
+            owner_label = card["name"]
+            owner_words = _content_words(f"{owner_label} {' '.join(card.get('aliases') or [])}")
+            for cid in card.get("claim_ids") or []:
+                if cid in seen_cids or cid not in claims_map:
+                    continue
+                raw_c = claims_map[cid]
+                c_text = " ".join([
+                    str(raw_c.get("value") or ""),
+                    str((raw_c.get("support_assessment") or {}).get("reason") or ""),
+                    str((raw_c.get("time") or {}).get("text") or ""),
+                ])
+                sc = _stem_overlap(q_all_words, owner_words | _content_words(c_text))
+                if sc >= 7.5:
+                    cross_hits.append((sc, owner_label, claim_payload(data, raw_c)))
+        cross_hits.sort(key=lambda item: item[0], reverse=True)
+        for sc, owner_label, cp in cross_hits[:4]:
+            if cp["id"] not in seen_cids:
+                seen_cids.add(cp["id"])
+                scored_claims.append((sc + 1.0, owner_label, cp))
+
+    if not scored_claims:
+        record_entity_lookup(index_ids=anchors, provenance={}, started=started, status="empty")
+        return {"lines": [], "passages": [], "entity_ids": anchors}
+
     scored_claims.sort(key=lambda item: item[0], reverse=True)
 
-    # Select top claims, ensuring topic diversity for broad identity questions and alias completeness when requested.
+    # Select top claims, ensuring topic/entity diversity for broad identity questions and alias completeness.
     max_claims = 8 if wants_aliases else 6
     selected: list[tuple[str, dict[str, Any]]] = []
     if not q_non_name:
+        # Ensure each matched anchor contributes at least one leading claim before filling remaining slots.
+        covered_owners: set[str] = set()
         seen_props: set[tuple[str, str]] = set()
         for sc, owner_label, cp in scored_claims:
-            pk = (owner_label, str(cp.get("property") or cp.get("kind")))
-            if pk not in seen_props or len(selected) < 3:
+            if owner_label not in covered_owners:
                 selected.append((owner_label, cp))
-                seen_props.add(pk)
+                covered_owners.add(owner_label)
+                seen_props.add((owner_label, str(cp.get("property") or cp.get("kind"))))
             if len(selected) >= max_claims:
                 break
+        if len(selected) < max_claims:
+            chosen_ids = {cp["id"] for _, cp in selected}
+            for sc, owner_label, cp in scored_claims:
+                if cp["id"] in chosen_ids:
+                    continue
+                pk = (owner_label, str(cp.get("property") or cp.get("kind")))
+                if pk not in seen_props or len(selected) < 4:
+                    selected.append((owner_label, cp))
+                    chosen_ids.add(cp["id"])
+                    seen_props.add(pk)
+                if len(selected) >= max_claims:
+                    break
     else:
         for sc, owner_label, cp in scored_claims:
             if sc <= 0.5 and len(selected) >= 2:
@@ -383,9 +435,14 @@ def teacher_entity_prefill_bundle(state: Any) -> dict[str, Any]:
     if selected_claims:
         remember_support(state, selected_claims, data)
 
-    support_pids = list(dict.fromkeys(
-        pid for cp in selected_claims for pid in (cp.get("support_passage_ids") or [])
-    ))[:6]
+    # Round-robin primary support passage per claim first so every top claim's evidence is shown.
+    support_pids_ordered: list[str] = []
+    for depth in range(3):
+        for cp in selected_claims:
+            spids = cp.get("support_passage_ids") or []
+            if depth < len(spids) and spids[depth] not in support_pids_ordered:
+                support_pids_ordered.append(spids[depth])
+    support_pids = support_pids_ordered[:6]
     passages = _load_passages_by_ids(state.collection, support_pids, access_kind="entity_support_read")
     return {"lines": all_lines, "passages": passages, "entity_ids": anchors}
 

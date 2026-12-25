@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Mapping
 
-from app.corpus_config import corpus_config, corpus_id
+from app.corpus_config import corpus_config, corpus_data_dir, corpus_id
 from app.corpus_profiles import profile_identity, prompt_identity
 from app.settings_definitions import AgentSettings, validate_agent_value
 from app.agent.instructions import target_instruction_fingerprint
@@ -100,6 +101,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed.add("onnx_retrieval_runtime")
     allowed.update({"full_evidence_finalization", "tool_free_budget_answer",
                     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
+                    "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
                     "scene_collection_override", "teacher_events_path", "teacher_hierarchy_path"})
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
@@ -131,7 +133,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "preserve_kv_cache_compaction", "skip_redundant_synthesis",
                            "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "compact_tool_outputs", "fast_retrieval_rerank", "turn5_tail_fixes", "parallel_prechecks_and_tools", "streaming_tool_pipeline"}
     agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer",
-                                "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill"})
+                                "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
+                                "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy"})
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -139,7 +142,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     if key not in {"tools", "instruction_fingerprint", "conversation_handoff_fingerprint"}}
     agent_settings = AgentSettings(**agent_values)
     for name in ("full_evidence_finalization", "tool_free_budget_answer",
-                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill"):
+                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
+                 "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy"):
         if name in overrides:
             validate_agent_value(name, overrides[name])
             agent_settings = AgentSettings(**{**agent_settings.__dict__, name: overrides[name]})
@@ -296,6 +300,26 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     expected_collection = index_identity(config)[0]
     if collection is not None and collection != expected_collection:
         raise ValueError(f"{version}: collection must be {expected_collection!r}, got {collection!r}")
+    teacher_manifest_dir = corpus_data_dir() / "teacher-indexes"
+    teacher_manifest_path = teacher_manifest_dir / "manifest.json"
+    teacher_manifest = (
+        json.loads(teacher_manifest_path.read_text(encoding="utf-8"))
+        if teacher_manifest_path.exists()
+        else {}
+    )
+    from dataclasses import replace as _replace_cfg
+    if agent_settings.use_teacher_entity_cards and not config.entity_index and teacher_manifest.get("entity_index"):
+        config = _replace_cfg(config, entity_index=str(teacher_manifest["entity_index"]))
+    if agent_settings.use_teacher_scenes and not config.scene_collection_override and teacher_manifest.get("scene_collection"):
+        config = _replace_cfg(config, scene_collection_override=str(teacher_manifest["scene_collection"]))
+    if agent_settings.use_teacher_events and not config.teacher_events_path and teacher_manifest.get("events_file"):
+        ev_file = teacher_manifest_dir / str(teacher_manifest["events_file"])
+        if ev_file.exists():
+            config = _replace_cfg(config, teacher_events_path=str(ev_file))
+    if agent_settings.use_teacher_hierarchy and not config.teacher_hierarchy_path and teacher_manifest.get("hierarchy_file"):
+        h_file = teacher_manifest_dir / str(teacher_manifest["hierarchy_file"])
+        if h_file.exists():
+            config = _replace_cfg(config, teacher_hierarchy_path=str(h_file))
     entity_identity = {}
     if config.entity_index:
         from dataclasses import replace
@@ -304,6 +328,12 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
         config = replace(config, entity_index_checksum=artifact["manifest_checksum"])
         entity_identity = {"entity_index": config.entity_index, "entity_index_checksum": config.entity_index_checksum,
                            "entity_contract": "entity-card-view-v2"}
+    if config.scene_collection_override:
+        entity_identity["scene_collection_override"] = config.scene_collection_override
+    if config.teacher_events_path:
+        entity_identity["teacher_events_path"] = config.teacher_events_path
+    if config.teacher_hierarchy_path:
+        entity_identity["teacher_hierarchy_path"] = config.teacher_hierarchy_path
     definition_fingerprint = fingerprint(block) if block["status"] == "draft" else catalog.releases[version]
     digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": definition_fingerprint,
                                             "overrides": overrides, **entity_identity}).encode()).hexdigest()[:8]
