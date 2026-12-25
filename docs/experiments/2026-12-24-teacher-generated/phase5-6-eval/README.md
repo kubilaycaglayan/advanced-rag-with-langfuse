@@ -1,6 +1,6 @@
 # Phase 5 & Phase 6 — Teacher-Generated RAG Wiring & Speed/Score Evaluation
 
-**Last updated:** 2026-12-25 23:45 UTC  
+**Last updated:** 2026-12-26 00:00 UTC  
 **Target bar:** Protect **`>0.90` correctness** (and **`>=0.75` citation support**) while beating `docs/archive/best-performing-versions.md` latency (**`<10s`** = 🟢, stretch **`3–4s`** = 🎄) with **`$0` further OpenAI spend** (`$1.13` locked from Phase 4.5).  
 **Control baselines (full 90/90, `v2.34` untouched):**
 - `v2.34` + `qwen4:35b-a3b`: `0.9005` correctness @ `13.28s`
@@ -47,6 +47,18 @@ All runs executed strictly sequentially on GPU with cache bypass and 1 excluded 
 | `v2.49` Speed All-4 | `qwen3-4b:cpt-dpo` | All-4 (`probe=off`) | Done | 12 | `0.8458` | `0.3333` | `3.72s` | `0.925` | `0.500` | `0.975` | `0.875` |
 | **🎄 `v2.48` Speed 3-idx** | `qwen3:1.7b` | 3-Idx + Legacy scenes (`probe=off`) | **🎄🟢 Done** | 12 | **`0.9042`** | `0.3333` | **`3.87s`** | **`1.000`** | **`1.000`** | `0.975` | `0.725` |
 | `v2.47` Speed 3-idx | `qwen4:35b-a3b` | 3-Idx + Legacy scenes (`probe=off`) | Done | 12 | **`0.9833`** | `0.5000` | `11.03s` | `0.975` | `1.000` | `1.000` | `0.975` |
+
+### Wave 4b — Probe-ON Speed-Tuned Drafts (`v2.50`–`v2.52`, `probe=on`, full `8×340` prefill)
+
+| Variant | Model | Indexes / Mode | Status | Questions | Correctness | Citation (`v1`) | Latency | QA.csv (4) | Add. Q (2) | set3 (2) | right-set-3 (4) |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **🟢 `v2.50` Probe-ON 3-idx** | `qwen3-4b:cpt-dpo` | 3-Idx + Legacy scenes (`probe=on`) | **🟢 Done** | 12 | **`0.9781`** | `0.3750` | **`6.53s`** | **`0.975`** | **`1.000`** | **`0.969`** | **`0.975`** |
+| `v2.52` Probe-ON 3-idx | `qwen3:1.7b` | 3-Idx + Legacy scenes (`probe=on`) | Done | 12 | `0.7917` | `0.5000` | `4.31s` | `0.662` | `0.950` | `0.975` | `0.750` |
+| `v2.51` Probe-ON 3-idx | `qwen4:35b-a3b` | 3-Idx + Legacy scenes (`probe=on`) | Done | 12 | **`0.9507`** | `0.6667` | `13.03s` | `0.981` | `0.750` | `1.000` | `0.996` |
+
+### Full-90 Selection Gate (Running Next)
+
+Per user gate rule, **all 3 🟢 drafts** (`v2.50` `0.9781@6.53s`, `v2.43` `0.9385@7.45s`, `v2.48` `0.9042@3.87s`) plus top speed-tuned 35B (`v2.47` `0.9833@11.03s`, expected `<9s` on Full 90) advance to full 90-question Langfuse benchmarks across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU), followed by the 5-pillar deep subagent audit on the single top Full-90 winner.
 
 ### Key Stage A + Wave 1 + Wave 4 Evidence Driving Wave 4b (`v2.50`–`v2.52`)
 

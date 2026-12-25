@@ -1,6 +1,6 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-25 23:45 UTC  
+**Updated:** 2026-12-26 00:00 UTC  
 **Baseline pipeline:** `v2.34` (released default, untouched — `0.9005` @ `13.28s` on `qwen4:35b-a3b`; `0.5883` @ `3.46s` on `qwen3:4b`)  
 **Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` wired into corpus-agnostic draft pipelines (`v2.35+`) that protect `>0.90` correctness while beating archive speeds (`<10s`, stretch `3–4s`, `$0` further OpenAI spend).
 
@@ -124,9 +124,10 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Wave 4** | `v2.49` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.8458` | `0.3333` | **`3.72s`** | Faster than `v2.46`, same `probe=off` citation drop |
 | **Wave 4** | **🎄 `v2.48`** | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | **🎄🟢 Done** | **`0.9042`** | `0.3333` | **`3.87s`** | 🎄 First `3–4s` `>0.90` draft (`QA 1.0`, `Add 1.0`, `set3 0.975`) |
 | **Wave 4** | `v2.47` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9833`** | `0.5000` | `11.03s` | `-5.5s` faster than `v2.39` while holding `0.9833` |
-| **Wave 4b** | `v2.50` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=600` |
-| **Wave 4b** | `v2.51` | `qwen4:35b-a3b` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=700` |
-| **Wave 4b** | `v2.52` | `qwen3:1.7b` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=500` |
+| **Wave 4b** | **🟢 `v2.50`** | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | **🟢 Done** | **`0.9781`** | `0.3750` | **`6.53s`** | 🟢 Top small-model slice winner (`>=0.969` on all 4 datasets!) -> Running Full 90 |
+| **Wave 4b** | `v2.51` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9507`** | `0.6667` | `13.03s` | Higher citation than `v2.47`, slower (`+2.0s`) |
+| **Wave 4b** | `v2.52` | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7917` | `0.5000` | `4.31s` | `probe=on` helped citations (`0.50`) but hurt 1.7B score (`0.792` vs `v2.48` `0.904`) |
+| **Full 90** | `v2.50`, `v2.43`, `v2.48`, `v2.47` | `CPT-4b` / `1.7b` / `35b` | **`90`** × 4 | Per draft | Per draft | **Teacher ON** | **Teacher ON** | Per draft | Running | — | — | — | All 3 🟢 drafts + top speed 35B (`v2.47`) on full 4 datasets (1 warm-up each) |
 
 ## Index Visualizer Naming Reference (`http://127.0.0.1:8765`)
 
