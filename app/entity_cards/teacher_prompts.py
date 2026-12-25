@@ -74,6 +74,10 @@ Rules:
 - Never paraphrase, condense, or invent dialogue. Never use a bare document title as an alias quote.
 - If an exact verbatim quote cannot be recalled, omit that alias, claim, or relationship.
 - Do not infer or invent unsupported facts; omit uncertain claims.
+- ENTITY ANCHORING (critical): Every `fact`, `qualification`, and `target` that names a specific person, place, organization, or event MUST have that name (or a clear alias) literally appear in the supporting `quote` OR in the sentence immediately surrounding the quote in the corpus. Do NOT attribute a fact to a named entity when the quote only uses pronouns (he/she/they/it) or refers to a different character.
+- NO PRONOUN-ONLY ATTRIBUTION: Do NOT use a quote that consists primarily of first-person pronouns (I, my, me) or third-person pronouns (he, she, they) to support a claim about a named entity unless the quote also contains that entity's name or a unique identifying alias. If the quote is dialogue spoken by a character, the speaker must be identifiable as the target entity from the quote text itself or its immediate context.
+- NO CROSS-ENTITY BLEED: When multiple entities share similar roles (e.g., multiple parents, multiple siblings, multiple victims), verify that the quote's context unambiguously refers to the target entity. If a quote could plausibly belong to a different entity with the same role, omit it or choose a quote that explicitly names the target entity.
+- DOCUMENT MATCHING: The `document` field MUST be the title of the document from which the quote was actually taken. Verify the quote appears in that document before assigning it.
 
 Target entity: {canonical_name} ({entity_class})
 Known aliases from roster: {aliases}
@@ -153,6 +157,11 @@ def retry_user_prompt(
         if requested_class:
             text += f" ({requested_class})"
         text += ". Do not switch to a colliding entity of another class."
+        text += (
+            " Every fact, qualification, and relationship target that names a specific entity must have that name"
+            " (or a clear alias) literally appear in the supporting quote or its immediate surrounding context."
+            " Do not use pronoun-only quotes (I/my/he/she/they) to attribute facts to a named entity."
+        )
     hint = str(disambiguation or "").strip()
     if hint:
         text += " Use this disambiguation to keep colliding names separate: " + hint

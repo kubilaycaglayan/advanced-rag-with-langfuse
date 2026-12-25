@@ -45,6 +45,7 @@ from app.entity_cards.teacher_ground import (
     build_roster_preview_artifact,
     build_teacher_artifact,
     cards_to_windows,
+    check_entity_attribution,
     ground_cards,
     ground_quote,
     load_pass1_roster,
@@ -1727,6 +1728,222 @@ class TeacherEntityCardTests(unittest.TestCase):
             [(row["owner"], row["kind"], row["index"], row["status"], row.get("span")) for row in sequential["quotes"]],
             [(row["owner"], row["kind"], row["index"], row["status"], row.get("span")) for row in parallel["quotes"]],
         )
+
+    def test_entity_attribution_catches_conflated_name_in_fact(self):
+        """Reproduce: fact names entity X, but matched passage is about entity Y."""
+        # Synthetic corpus: two entities with similar roles
+        passages = [
+            {
+                "id": "p-conflate-1",
+                "text": "Maria told Elena that her father was a criminal. My father molested me for a year. Elena looked away.",
+                "book": "Volume One",
+                "book_file": "volume-one.txt",
+                "section": "s1",
+                "paragraph": 1,
+                "paragraph_end": 1,
+                "part": 1,
+                "part_end": 1,
+            },
+            {
+                "id": "p-conflate-2",
+                "text": "Alexander was born in 1940. He defected to the West in 1976. Alexander was a spy.",
+                "book": "Volume Two",
+                "book_file": "volume-two.txt",
+                "section": "s1",
+                "paragraph": 1,
+                "paragraph_end": 1,
+                "part": 1,
+                "part_end": 1,
+            },
+        ]
+        sources = source_inventory(passages)
+        
+        # Card for "Alexander" with a conflated claim
+        # The fact mentions "Maria's father" but the quote is about Maria, not Alexander
+        card = {
+            "canonical_name": "Alexander",
+            "entity_class": "person",
+            "aliases": [],
+            "claims": [
+                {
+                    "topic": "Relationships",
+                    "fact": "Alexander was Maria's father who molested her for a year.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Volume One",
+                    "quote": "My father molested me for a year.",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [],
+        }
+        
+        grounding = ground_cards([card], sources, workers=1)
+        
+        # The quote should match (it exists in the corpus)
+        claim_quote = None
+        for q in grounding["quotes"]:
+            if q["owner"] == "person:Alexander" and q["kind"] == "claim" and q["index"] == 0:
+                claim_quote = q
+                break
+        
+        self.assertIsNotNone(claim_quote)
+        self.assertEqual(claim_quote["status"], "matched")
+        
+        # But the attribution check should catch the conflation
+        # "Maria" appears in the passage, but "Alexander" does not
+        attribution = claim_quote.get("attribution")
+        self.assertIsNotNone(attribution)
+        self.assertIn(attribution["status"], ("attribution_mismatch", "pronoun_orphan"))
+        
+        # Verify that cards_to_windows drops the conflated claim
+        windows, dropped = cards_to_windows([card], grounding)
+        dropped_reasons = [d.get("status") for d in dropped]
+        self.assertIn("attribution_rejected", dropped_reasons)
+        
+        # The card should have no claims (all dropped due to attribution issues)
+        total_claims = sum(len(w["claims"]) for w in windows)
+        self.assertEqual(total_claims, 0)
+
+    def test_entity_attribution_catches_pronoun_orphan_quote(self):
+        """Reproduce: pronoun-only quote from another entity's dialogue."""
+        passages = [
+            {
+                "id": "p-orphan-1",
+                "text": "Martin said: 'I've never touched another man, except for my father. That was my duty.' Then he left.",
+                "book": "Volume One",
+                "book_file": "volume-one.txt",
+                "section": "s1",
+                "paragraph": 1,
+                "paragraph_end": 1,
+                "part": 1,
+                "part_end": 1,
+            },
+        ]
+        sources = source_inventory(passages)
+        
+        # Card for "Alexander" incorrectly using Martin's quote
+        card = {
+            "canonical_name": "Alexander",
+            "entity_class": "person",
+            "aliases": [],
+            "claims": [
+                {
+                    "topic": "Events",
+                    "fact": "Alexander initiated his son into violence when the son was fourteen.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Volume One",
+                    "quote": "I've never touched another man, except for my father. That was my duty.",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [],
+        }
+        
+        grounding = ground_cards([card], sources, workers=1)
+        
+        claim_quote = None
+        for q in grounding["quotes"]:
+            if q["owner"] == "person:Alexander" and q["kind"] == "claim" and q["index"] == 0:
+                claim_quote = q
+                break
+        
+        self.assertIsNotNone(claim_quote)
+        self.assertEqual(claim_quote["status"], "matched")
+        
+        # The attribution check should flag this as a pronoun orphan
+        # because "Alexander" doesn't appear in the passage and the quote is pronoun-heavy
+        attribution = claim_quote.get("attribution")
+        self.assertIsNotNone(attribution)
+        self.assertIn(attribution["status"], ("attribution_mismatch", "pronoun_orphan"))
+
+    def test_entity_attribution_verifies_correct_claim(self):
+        """Verify: correctly anchored claim passes attribution check."""
+        passages = [
+            {
+                "id": "p-correct-1",
+                "text": "Alexander Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 1,
+                "paragraph_end": 1,
+                "part": 1,
+                "part_end": 1,
+            },
+        ]
+        sources = source_inventory(passages)
+        
+        card = {
+            "canonical_name": "Alexander Rivera",
+            "entity_class": "person",
+            "aliases": [],
+            "claims": [
+                {
+                    "topic": "Work",
+                    "fact": "Alexander Rivera logged the serial number before dawn.",
+                    "epistemic_status": "verified_fact",
+                    "held_by": "",
+                    "resolution": "",
+                    "document": "Harbor Notes",
+                    "quote": "Alexander Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                    "resolution_quote": "",
+                },
+            ],
+            "relationships": [],
+        }
+        
+        grounding = ground_cards([card], sources, workers=1)
+        
+        claim_quote = None
+        for q in grounding["quotes"]:
+            if q["owner"] == "person:Alexander Rivera" and q["kind"] == "claim" and q["index"] == 0:
+                claim_quote = q
+                break
+        
+        self.assertIsNotNone(claim_quote)
+        self.assertEqual(claim_quote["status"], "matched")
+        
+        # Attribution should be verified (name appears in passage)
+        attribution = claim_quote.get("attribution")
+        if attribution:
+            self.assertEqual(attribution["status"], "verified")
+        
+        # The claim should be accepted
+        windows, dropped = cards_to_windows([card], grounding)
+        self.assertEqual(len(windows), 1)
+        self.assertEqual(len(windows[0]["claims"]), 1)
+
+    def test_prompt_contains_entity_anchoring_rules(self):
+        """Verify: Pass 2 prompt includes entity-anchoring rules."""
+        prompt = pass2_user_prompt("Alex Rivera", "person", ["Rivera"])
+        self.assertIn("ENTITY ANCHORING", prompt)
+        self.assertIn("NO PRONOUN-ONLY ATTRIBUTION", prompt)
+        self.assertIn("NO CROSS-ENTITY BLEED", prompt)
+        self.assertIn("DOCUMENT MATCHING", prompt)
+        
+        # Verify corpus-agnostic (no corpus-specific terms)
+        folded = prompt.casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+    def test_retry_prompt_includes_entity_anchoring(self):
+        """Verify: retry prompt includes entity-anchoring instructions."""
+        retry = retry_user_prompt(
+            "validation error",
+            canonical_name="Alex Rivera",
+            entity_class="person",
+        )
+        self.assertIn("ENTITY", retry.upper())
+        self.assertIn("pronoun", retry.lower())
+        self.assertIn("appear in the supporting quote", retry)
+        
+        folded = retry.casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
 
 
 if __name__ == "__main__":

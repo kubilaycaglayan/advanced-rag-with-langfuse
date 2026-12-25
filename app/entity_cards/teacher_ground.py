@@ -31,8 +31,11 @@ from app.identity import canonical_json
 
 AMBIGUOUS = "ambiguous quotation; need a longer unique quote"
 MISMATCH = "quotation mismatch"
+ATTRIBUTION_MISMATCH = "entity attribution mismatch; asserted names not supported by matched passage context"
+PRONOUN_ORPHAN = "pronoun-only quote; speaker cannot be confirmed as the card owner"
 PARALLEL_QUOTE_THRESHOLD = 32
 TARGET_RESOLUTION_VERSION = "normalized-v1"
+CONTEXT_WINDOW_PARAGRAPHS = 2  # Include ±2 paragraphs around the matched quote for attribution checks
 _TITLE_PREFIXES = (
     "detective superintendent",
     "superintendent",
@@ -420,6 +423,126 @@ def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str |
     }
 
 
+def _passage_context(row: dict[str, Any], start: int, end: int, window_chars: int = 2000) -> str:
+    """Extract surrounding context around a matched quote span for attribution checks."""
+    text = row["text"]
+    ctx_start = max(0, start - window_chars)
+    ctx_end = min(len(text), end + window_chars)
+    return text[ctx_start:ctx_end]
+
+
+def _name_variants(name: str) -> set[str]:
+    """Generate corpus-agnostic name variants for matching."""
+    variants = {name}
+    parts = name.split()
+    if len(parts) >= 2:
+        variants.add(parts[0])  # first name
+        variants.add(parts[-1])  # last name
+    # Also add normalized version (lowercase, no articles)
+    normalized = normalize_entity_key(name)
+    if normalized:
+        variants.add(normalized)
+    return {v for v in variants if v and len(v) >= 2}
+
+
+def _name_in_text(name: str, text: str) -> bool:
+    """Check if any variant of a name appears in text (case-insensitive)."""
+    text_lower = text.lower()
+    for variant in _name_variants(name):
+        if variant.lower() in text_lower:
+            return True
+    return False
+
+
+def _is_pronoun_only_quote(quote: str) -> bool:
+    """Detect quotes that are primarily first-person or third-person pronouns.
+
+    A quote is considered pronoun-only if >= 20% of its words are pronouns
+    (including common contractions) and it contains no obvious proper nouns
+    (capitalized words in the middle of the quote that aren't pronouns).
+    """
+    words = quote.lower().split()
+    if len(words) < 3:
+        return False
+    pronouns = {
+        "i", "my", "me", "mine", "myself", "he", "she", "they", "him", "her", "them",
+        "his", "hers", "their", "we", "our", "us", "i've", "i'm", "i'll", "i'd",
+        "he's", "she's", "they're", "we're", "we've", "it's", "that", "this", "these",
+        "those", "there", "here", "then", "than", "when", "where", "what", "which",
+    }
+    pronoun_count = sum(1 for w in words if w.strip(".,!?;:'\"") in pronouns)
+    # Look for proper nouns: capitalized words in positions 1+ (not sentence-initial)
+    # that are not pronouns/determiners
+    quote_words = quote.split()
+    for i, w in enumerate(quote_words):
+        if i == 0:
+            continue  # Skip sentence-initial word
+        cleaned = w.strip(".,!?;:'\"")
+        if len(cleaned) > 1 and cleaned[0].isupper() and cleaned.lower() not in pronouns:
+            return False  # Has a proper noun, not pronoun-only
+    return pronoun_count / len(words) >= 0.20
+
+
+def check_entity_attribution(
+    card: dict[str, Any],
+    grounding_row: dict[str, Any],
+    asserted_names: list[str],
+    sources: dict[str, Any],
+) -> dict[str, Any]:
+    """Verify that asserted entity names are supported by the matched passage context.
+
+    Returns a dict with 'status' ('verified', 'attribution_mismatch', 'pronoun_orphan')
+    and 'reason' describing the issue.
+    """
+    if grounding_row.get("status") != "matched":
+        return {"status": "not_matched", "reason": grounding_row.get("error", "unknown")}
+    
+    span = grounding_row.get("span")
+    if not span:
+        return {"status": "not_matched", "reason": "no span"}
+    
+    passage_id = span.get("passage_id")
+    if passage_id not in sources:
+        return {"status": "not_matched", "reason": "passage not found"}
+    
+    row = sources[passage_id]
+    context = _passage_context(row, span.get("start", 0), span.get("end", 0))
+    canonical_name = card.get("canonical_name", "")
+    quote = grounding_row.get("quote", "")
+    
+    # Check 1: Pronoun-only quote where card owner is not identifiable
+    if _is_pronoun_only_quote(quote):
+        # Check if the canonical name or any alias appears in the context
+        owner_found = _name_in_text(canonical_name, context)
+        if not owner_found:
+            # Check if any other known entity appears prominently
+            return {
+                "status": "pronoun_orphan",
+                "reason": PRONOUN_ORPHAN,
+                "passage_id": passage_id,
+                "context_preview": context[:200],
+            }
+    
+    # Check 2: Asserted names must appear in the passage context
+    missing_names = []
+    for name in asserted_names:
+        if not name or not name.strip():
+            continue
+        if not _name_in_text(name, context):
+            missing_names.append(name)
+    
+    if missing_names:
+        return {
+            "status": "attribution_mismatch",
+            "reason": ATTRIBUTION_MISMATCH,
+            "missing_names": missing_names,
+            "passage_id": passage_id,
+            "context_preview": context[:200],
+        }
+    
+    return {"status": "verified", "passage_id": passage_id}
+
+
 def collect_card_quotes(card: dict[str, Any]) -> list[dict[str, Any]]:
     quotes = []
     owner = f"{card['entity_class']}:{card['canonical_name']}"
@@ -509,15 +632,87 @@ def ground_cards(
     sources: dict[str, dict[str, Any]],
     *,
     workers: int | None = None,
+    check_attribution: bool = True,
 ) -> dict[str, Any]:
     inventory = prepare_inventory(source_inventory(sources.values() if isinstance(sources, dict) else sources))
     items = []
+    card_by_owner = {}
     for card in cards:
+        owner = f"{card['entity_class']}:{card['canonical_name']}"
+        card_by_owner[owner] = card
         items.extend(collect_card_quotes(card))
     results = _ground_quote_items(items, inventory, workers=workers)
+    
+    # Perform entity-attribution checks on matched quotes
+    if check_attribution:
+        for row in results:
+            if row.get("status") != "matched":
+                continue
+            owner = row.get("owner")
+            card = card_by_owner.get(owner)
+            if not card:
+                continue
+            kind = row.get("kind")
+            index = row.get("index")
+            
+            # Extract asserted names from the claim/relationship/alias
+            asserted_names = []
+            canonical_name = card.get("canonical_name", "")
+            if canonical_name:
+                asserted_names.append(canonical_name)
+            if kind == "claim":
+                claims = card.get("claims") or []
+                if index < len(claims):
+                    claim = claims[index]
+                    # Extract names from fact field: capitalized words/phrases
+                    fact = claim.get("fact", "")
+                    # Match capitalized words (including possessives like "Maria's")
+                    for match in re.finditer(r"\b([A-Z][a-z]+(?:'[a-z]+)?)\b", fact):
+                        name = match.group(1).rstrip("'s").rstrip("'")
+                        if len(name) >= 2 and name not in asserted_names:
+                            asserted_names.append(name)
+                    # Also match multi-word capitalized phrases
+                    for match in re.finditer(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b", fact):
+                        if match.group(1) not in asserted_names:
+                            asserted_names.append(match.group(1))
+            elif kind == "relationship":
+                relationships = card.get("relationships") or []
+                if index < len(relationships):
+                    rel = relationships[index]
+                    if rel.get("target"):
+                        target = rel["target"]
+                        if target not in asserted_names:
+                            asserted_names.append(target)
+                    qual = rel.get("qualification", "")
+                    for match in re.finditer(r"\b([A-Z][a-z]+(?:'[a-z]+)?)\b", qual):
+                        name = match.group(1).rstrip("'s").rstrip("'")
+                        if len(name) >= 2 and name not in asserted_names:
+                            asserted_names.append(name)
+                    for match in re.finditer(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b", qual):
+                        if match.group(1) not in asserted_names:
+                            asserted_names.append(match.group(1))
+            elif kind == "alias":
+                aliases = card.get("aliases") or []
+                if index < len(aliases):
+                    alias = aliases[index]
+                    if alias.get("name"):
+                        name = alias["name"]
+                        if name not in asserted_names:
+                            asserted_names.append(name)
+            
+            # Remove the canonical name from asserted names for the mismatch check
+            # (we want to check if OTHER names are supported, not if the owner is)
+            check_names = [n for n in asserted_names if n.lower() != canonical_name.lower()]
+            # Always run attribution check for matched quotes:
+            # - pronoun orphan detection works without asserted names
+            # - if there are asserted names, also check them
+            attribution = check_entity_attribution(card, row, check_names, inventory)
+            row["attribution"] = attribution
+    
     matched = [row for row in results if row["status"] == "matched"]
     ambiguous = [row for row in results if row["status"] == "ambiguous"]
     mismatched = [row for row in results if row["status"] == "mismatched"]
+    attribution_issues = [row for row in results if row.get("attribution", {}).get("status") in ("attribution_mismatch", "pronoun_orphan")]
     public_sources = {
         passage_id: {key: value for key, value in row.items() if not key.startswith("_")}
         for passage_id, row in inventory.items()
@@ -529,6 +724,7 @@ def ground_cards(
         "matched_quotes": len(matched),
         "ambiguous_quotes": len(ambiguous),
         "mismatched_quotes": len(mismatched),
+        "attribution_issues": len(attribution_issues),
         "quote_match_rate": (len(matched) / len(results)) if results else 0.0,
     }
 
@@ -707,6 +903,18 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
             if not row or row["status"] != "matched":
                 dropped.append(row or {"owner": owner, "kind": kind, "index": index, "status": "missing"})
                 return None
+            # Check entity-attribution status
+            attribution = row.get("attribution")
+            if attribution and attribution.get("status") in ("attribution_mismatch", "pronoun_orphan"):
+                dropped.append({
+                    "owner": owner,
+                    "kind": kind,
+                    "index": index,
+                    "status": "attribution_rejected",
+                    "reason": attribution.get("reason"),
+                    "missing_names": attribution.get("missing_names"),
+                })
+                return None
             record = _evidence_record(row["span"], window_id)
             evidence[record["id"]] = record
             return record["id"]
@@ -870,6 +1078,7 @@ def build_teacher_artifact(
         "matched_quotes": grounding["matched_quotes"],
         "ambiguous_quotes": grounding["ambiguous_quotes"],
         "mismatched_quotes": grounding["mismatched_quotes"],
+        "attribution_issues": grounding.get("attribution_issues", 0),
         "quote_match_rate": grounding["quote_match_rate"],
         "dropped": dropped,
         "quotes": grounding["quotes"],
@@ -1180,6 +1389,7 @@ def cli(argv=None) -> int:
             "matched_quotes": grounding["matched_quotes"],
             "ambiguous_quotes": grounding["ambiguous_quotes"],
             "mismatched_quotes": grounding["mismatched_quotes"],
+            "attribution_issues": grounding.get("attribution_issues", 0),
             "quote_match_rate": grounding["quote_match_rate"],
         }))
         return 0
@@ -1198,6 +1408,7 @@ def cli(argv=None) -> int:
         "quote_match_rate": built["grounding"]["quote_match_rate"],
         "matched_quotes": built["grounding"]["matched_quotes"],
         "total_quotes": built["grounding"]["total_quotes"],
+        "attribution_issues": built["grounding"].get("attribution_issues", 0),
     }))
     return 0
 
