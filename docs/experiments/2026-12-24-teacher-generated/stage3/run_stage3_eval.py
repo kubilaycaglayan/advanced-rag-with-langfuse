@@ -127,12 +127,36 @@ def summarize_executions(dataset_results: list[dict], settings: dict) -> dict:
     }
 
 
+def filter_selected_items(selected: list[dict], item_ids: list[str] | None) -> list[dict]:
+    if not item_ids:
+        return selected
+    wanted = {str(item_id).strip() for item_id in item_ids if str(item_id).strip()}
+    if not wanted:
+        return selected
+    filtered = []
+    found: set[str] = set()
+    for snapshot in selected:
+        matched = [item for item in snapshot.get("items") or [] if item["id"] in wanted]
+        if matched:
+            found.update(item["id"] for item in matched)
+            filtered.append({
+                **snapshot,
+                "warmup_item_id": snapshot["items"][0]["id"],
+                "items": matched,
+            })
+    missing = sorted(wanted - found)
+    if missing:
+        raise ValueError(f"requested item_id(s) not found in selected datasets: {', '.join(missing)}")
+    return filtered
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", default="v2.34")
     parser.add_argument("--entity-index", required=True, help="Teacher artifact id ec2_<build_id>")
     parser.add_argument("--model", default=PRIMARY_MODEL, help="Answering model; qwen3:8b is the optional fallback")
     parser.add_argument("--dataset", action="append")
+    parser.add_argument("--item-id", action="append", help="Optional dataset item ID(s) for targeted subset eval")
     parser.add_argument("--expected-total", type=int, default=90)
     parser.add_argument("--warmup-item-id", help="Run one excluded warm-up item and stop")
     parser.add_argument("--baseline", type=Path, default=STAGE1_SUMMARY)
@@ -181,8 +205,14 @@ def main(argv=None) -> int:
         })
     if not selected:
         raise SystemExit("No datasets selected.")
+    is_subset = bool(args.item_id)
+    if is_subset:
+        try:
+            selected = filter_selected_items(selected, args.item_id)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
     total = sum(len(snapshot["items"]) for snapshot in selected)
-    if wanted is None and total != args.expected_total:
+    if wanted is None and not is_subset and total != args.expected_total:
         raise SystemExit(f"Dataset item count {total} differs from expected {args.expected_total}.")
 
     snapshots = {
@@ -221,27 +251,48 @@ def main(argv=None) -> int:
             active.update(dataset=snapshot["dataset_name"], phase="warmup", completed=0, total=1)
             _run_phase(output, snapshot, "warmup", [args.warmup_item_id], args.pipeline, settings)
             return 0
-        for snapshot in selected:
-            slug = re.sub(r"[^a-z0-9]+", "-", snapshot["dataset_name"].casefold()).strip("-")
-            warmup_id = snapshot["items"][0]["id"]
-            for phase, item_ids in (("warmup", [warmup_id]), ("full", [item["id"] for item in snapshot["items"]])):
+        if is_subset:
+            first = selected[0]
+            first_slug = re.sub(r"[^a-z0-9]+", "-", first["dataset_name"].casefold()).strip("-")
+            warmup_id = first.get("warmup_item_id") or first["items"][0]["id"]
+            active.clear()
+            active.update(dataset=first["dataset_name"], phase="warmup", completed=0, total=1)
+            warmup_result = _run_phase(output, first, "warmup", [warmup_id], args.pipeline, settings, first_slug)
+            if warmup_result["status"] != "completed":
+                raise SystemExit("Warm-up failed; inspect the registered execution before proceeding.")
+            for snapshot in selected:
+                slug = re.sub(r"[^a-z0-9]+", "-", snapshot["dataset_name"].casefold()).strip("-")
+                item_ids = [item["id"] for item in snapshot["items"]]
                 active.clear()
-                active.update(dataset=snapshot["dataset_name"], phase=phase, completed=0, total=len(item_ids))
-                result = _run_phase(output, snapshot, phase, item_ids, args.pipeline, settings, slug)
-                if phase == "warmup" and result["status"] != "completed":
-                    raise SystemExit("Warm-up failed; inspect the registered execution before proceeding.")
-                if phase == "full" and result["status"] != "completed":
-                    raise SystemExit(f"{snapshot['dataset_name']} full run failed.")
-                if phase == "full":
-                    dataset_results.append(_dataset_summary(snapshot, result))
+                active.update(dataset=snapshot["dataset_name"], phase="subset", completed=0, total=len(item_ids))
+                result = _run_phase(output, snapshot, "subset", item_ids, args.pipeline, settings, slug)
+                if result["status"] != "completed":
+                    raise SystemExit(f"{snapshot['dataset_name']} subset run failed.")
+                dataset_results.append(_dataset_summary(snapshot, result))
+        else:
+            for snapshot in selected:
+                slug = re.sub(r"[^a-z0-9]+", "-", snapshot["dataset_name"].casefold()).strip("-")
+                warmup_id = snapshot["items"][0]["id"]
+                for phase, item_ids in (("warmup", [warmup_id]), ("full", [item["id"] for item in snapshot["items"]])):
+                    active.clear()
+                    active.update(dataset=snapshot["dataset_name"], phase=phase, completed=0, total=len(item_ids))
+                    result = _run_phase(output, snapshot, phase, item_ids, args.pipeline, settings, slug)
+                    if phase == "warmup" and result["status"] != "completed":
+                        raise SystemExit("Warm-up failed; inspect the registered execution before proceeding.")
+                    if phase == "full" and result["status"] != "completed":
+                        raise SystemExit(f"{snapshot['dataset_name']} full run failed.")
+                    if phase == "full":
+                        dataset_results.append(_dataset_summary(snapshot, result))
     finally:
         ExperimentLangfuse._process_experiment_item = original
 
     summary = summarize_executions(dataset_results, settings)
-    (output / "stage3-eval-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    summary_name = "stage3-subset-summary.json" if is_subset else "stage3-eval-summary.json"
+    compare_name = "stage3-subset-vs-stage1.json" if is_subset else "stage3-vs-stage1.json"
+    (output / summary_name).write_text(json.dumps(summary, indent=2) + "\n")
     if args.baseline.exists():
         comparison = compare_to_baseline(summary, json.loads(args.baseline.read_text()))
-        (output / "stage3-vs-stage1.json").write_text(json.dumps(comparison, indent=2) + "\n")
+        (output / compare_name).write_text(json.dumps(comparison, indent=2) + "\n")
         print("COMPARISON", json.dumps(comparison["aggregate"]), flush=True)
     return 0
 

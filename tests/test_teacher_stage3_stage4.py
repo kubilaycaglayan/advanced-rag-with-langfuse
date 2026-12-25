@@ -124,6 +124,21 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.stage3.main(["--entity-index", "ec2_deadbeef"])
 
+    def test_stage3_filters_selected_items_by_item_id(self):
+        selected = [
+            {"dataset_name": "ds-a", "items": [{"id": "a1", "question": "q1"}, {"id": "a2", "question": "q2"}]},
+            {"dataset_name": "ds-b", "items": [{"id": "b1", "question": "q3"}]},
+        ]
+        filtered = self.stage3.filter_selected_items(selected, ["a2"])
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["dataset_name"], "ds-a")
+        self.assertEqual([item["id"] for item in filtered[0]["items"]], ["a2"])
+        self.assertEqual(filtered[0]["warmup_item_id"], "a1")
+        args = self.stage3.parse_args(["--entity-index", "ec2_deadbeef", "--item-id", "a2", "--item-id", "b1"])
+        self.assertEqual(args.item_id, ["a2", "b1"])
+        with self.assertRaises(ValueError):
+            self.stage3.filter_selected_items(selected, ["missing-id"])
+
     def test_stage3_compares_against_baseline_summary(self):
         baseline = {
             "stage": "1-4b-baseline",
