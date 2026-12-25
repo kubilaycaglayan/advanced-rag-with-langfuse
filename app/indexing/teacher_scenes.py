@@ -158,6 +158,7 @@ def index_teacher_scenes(
     qdrant.create_collection(
         collection_name=target,
         vectors_config=models.VectorParams(size=len(vectors[0]), distance=models.Distance.COSINE),
+        optimizers_config=models.OptimizersConfigDiff(default_segment_number=1),
     )
     points = []
     for idx, (sc, text, vec) in enumerate(zip(expanded, texts, vectors)):
