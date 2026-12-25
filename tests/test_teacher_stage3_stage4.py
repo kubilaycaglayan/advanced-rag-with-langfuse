@@ -24,6 +24,8 @@ from app.experiments.full_corpus_baseline import load_corpus_prompt
 from app.indexing.teacher_summaries import (
     CHAPTER_BATCH_SIZE,
     LIVE_STREAM_NAME as SUMMARY_LIVE_STREAM_NAME,
+    SUMMARY_QUOTE_WORD_MAX,
+    TYPOGRAPHY_GROUNDING_NOTE,
     assemble_hierarchy,
     chapter_scene_batch_prompt,
     corpus_user_prompt,
@@ -1326,6 +1328,94 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
                 breaker_lines.append(f"data: {json.dumps({'choices': [{'delta': {'content': repeated + chr(10)}}]})}")
             breaker_lines.append("data: [DONE]")
             _parse_sse_stream(FakeSSEResponse(breaker_lines))
+
+    def test_summary_quote_ceiling_accepts_43_to_80_word_verbatim_quotes(self):
+        def words(count):
+            return " ".join(f"token{index}" for index in range(1, count + 1))
+
+        self.assertEqual(SUMMARY_QUOTE_WORD_MAX, 80)
+        for count in (43, 80):
+            payload = json.loads(json.dumps(self.fixture["document_summary"]))
+            payload["quote"] = words(count)
+            cleaned = validate_document_summary(payload, "Harbor Notes")
+            self.assertEqual(cleaned["quote"], words(count))
+            self.assertEqual(len(cleaned["quote"].split()), count)
+        too_long = json.loads(json.dumps(self.fixture["document_summary"]))
+        too_long["quote"] = words(81)
+        with self.assertRaises(IncompleteWindow):
+            validate_document_summary(too_long, "Harbor Notes")
+        prompts = [
+            corpus_user_prompt(),
+            summary_user_prompt("Harbor Notes"),
+            chapter_scene_batch_prompt("Harbor Notes", ["Inventory"]),
+        ]
+        for prompt in prompts:
+            self.assertIn("Target 8-25 words", prompt)
+            self.assertIn("3-80 words is allowed", prompt)
+
+    def test_list_document_chapters_skips_tiny_dividers_only_when_real_chapters_exist(self):
+        tiny_fixture = list_document_chapters(self.sources, "Harbor Notes")
+        self.assertEqual(tiny_fixture, ["Inventory"])
+        long_text = "The clerk recorded the archive inventory before dawn and sealed the drawer. " * 30
+        passages = [
+            {
+                "id": "p-divider",
+                "text": "Part divider.",
+                "book": "Harbor Notes",
+                "chapter": "Part Divider",
+                "section": "divider",
+                "paragraph": 1,
+            },
+            {
+                "id": "p-long-1",
+                "text": long_text,
+                "book": "Harbor Notes",
+                "chapter": "Inventory",
+                "section": "s1",
+                "paragraph": 2,
+            },
+            {
+                "id": "p-long-2",
+                "text": long_text,
+                "book": "Harbor Notes",
+                "chapter": "Inventory",
+                "section": "s1",
+                "paragraph": 3,
+            },
+            {
+                "id": "p-long-3",
+                "text": long_text,
+                "book": "Harbor Notes",
+                "chapter": "Inventory",
+                "section": "s1",
+                "paragraph": 4,
+            },
+            {
+                "id": "p-short-chapter",
+                "text": "A short closing notice remained posted on the pier.",
+                "book": "Harbor Notes",
+                "chapter": "Closing Notice",
+                "section": "s2",
+                "paragraph": 5,
+            },
+        ]
+        sources = source_inventory(passages)
+        chapters = list_document_chapters(sources, "Harbor Notes")
+        self.assertEqual(chapters, ["Inventory"])
+        self.assertGreaterEqual(len(long_text), 1500)
+
+    def test_summary_prompts_note_typography_normalization(self):
+        prompts = [
+            corpus_user_prompt(),
+            summary_user_prompt("Harbor Notes"),
+            summary_user_prompt("Harbor Notes", include_chapter_outline=False),
+            chapter_scene_batch_prompt("Harbor Notes", ["Inventory"]),
+        ]
+        for prompt in prompts:
+            self.assertIn(TYPOGRAPHY_GROUNDING_NOTE, prompt)
+            folded = prompt.casefold()
+            for word in CORPUS_SPECIFIC:
+                self.assertNotIn(word, folded)
 
 
 if __name__ == "__main__":

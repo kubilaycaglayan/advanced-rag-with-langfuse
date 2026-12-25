@@ -16,11 +16,9 @@ from app.entity_cards.teacher_extract import (
     DEFAULT_LLAMA_SERVER_URL,
     DEFAULT_SLOT_FILENAME,
     DEFAULT_TEACHER_MODEL,
-    QUOTE_WORD_MAX,
     QUOTE_WORD_MIN,
     LlamaServerClient,
     _accepts_kwarg,
-    _quote_in_bounds,
     completed_ledger_rows,
     corpus_system_prefix,
     extract_json_text,
@@ -35,6 +33,7 @@ from app.entity_cards.teacher_extract import (
     sha256_text,
     single_document_system_prefix,
     teacher_messages,
+    word_count,
     write_json,
 )
 from app.entity_cards.teacher_ground import (
@@ -53,6 +52,13 @@ SUMMARY_MAX_ATTEMPTS = 4
 SCENE_COLLECTION_PREFIX = "teacher_scenes"
 QUOTE_WORD_TARGET_MIN = 8
 QUOTE_WORD_TARGET_MAX = 25
+SUMMARY_QUOTE_WORD_MAX = 80
+SUMMARY_CHAPTER_MIN_CHARS = 1500
+SUMMARY_CHAPTER_MIN_PASSAGES = 3
+TYPOGRAPHY_GROUNDING_NOTE = (
+    "Downstream grounding automatically normalizes curly versus straight quotation marks, "
+    "apostrophes, and whitespace. Do not deliberate typography differences when selecting verbatim quotes."
+)
 CORPUS_SUBPLOT_MIN = 3
 CORPUS_SUBPLOT_MAX = 8
 CORPUS_REVERSAL_MIN = 3
@@ -94,6 +100,7 @@ Rules:
 - Return between {reversal_min} and {reversal_max} corpus reversals. Omit uncertain reversals rather than inventing them.
 - Every node MUST include an exact verbatim quote copied word-for-word from the corpus. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase.
 - Copy quotes exactly as written, including original wording and punctuation.
+- {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported arcs.
 - Keep wording corpus-agnostic and grounded in the provided documents.
@@ -137,6 +144,7 @@ Rules:
 - Return a bounded chapter or section outline for this document only. Do not include scenes in this call.
 - Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
 - Copy quotes exactly as written, including original wording and punctuation. Do not rewrite a quote into a summary sentence.
+- {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
 - Keep wording corpus-agnostic and grounded in the provided documents.
@@ -171,6 +179,7 @@ Rules:
 - Do not return chapter or scene lists in this call.
 - Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
 - Copy quotes exactly as written, including original wording and punctuation. Do not rewrite a quote into a summary sentence.
+- {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
 - Keep wording corpus-agnostic and grounded in the provided documents.
@@ -205,6 +214,7 @@ Rules:
 - Deduplicate chapter titles, scene titles, and summaries.
 - Every summary node MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
 - Copy quotes exactly as written, including original wording and punctuation.
+- {typography_note}
 - Escape quotation marks inside JSON strings.
 - Do not infer or invent unsupported plot points.
 - Keep wording corpus-agnostic and grounded in the provided documents.
@@ -288,8 +298,14 @@ def _quote_rule_values() -> dict[str, Any]:
         "quote_target_min": QUOTE_WORD_TARGET_MIN,
         "quote_target_max": QUOTE_WORD_TARGET_MAX,
         "quote_min": QUOTE_WORD_MIN,
-        "quote_max": QUOTE_WORD_MAX,
+        "quote_max": SUMMARY_QUOTE_WORD_MAX,
+        "typography_note": TYPOGRAPHY_GROUNDING_NOTE,
     }
+
+
+def _summary_quote_in_bounds(quote: str) -> bool:
+    count = word_count(quote)
+    return QUOTE_WORD_MIN <= count <= SUMMARY_QUOTE_WORD_MAX
 
 
 def corpus_user_prompt() -> str:
@@ -397,7 +413,7 @@ def _optional_summary_quote(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
-    if not text or not _quote_in_bounds(text):
+    if not text or not _summary_quote_in_bounds(text):
         return None
     return text
 
@@ -407,7 +423,7 @@ def _clean_quote_node(node: dict[str, Any], field: str) -> dict[str, Any]:
         raise IncompleteWindow(f"{field} must be an object")
     quote = _optional_summary_quote(node.get("quote"))
     if quote is None:
-        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quote")
     summary = node.get("summary")
     if not isinstance(summary, str) or not summary.strip():
         raise IncompleteWindow(f"{field}.summary must be a non-empty string")
@@ -441,7 +457,7 @@ def _clean_reversal(node: dict[str, Any], field: str) -> dict[str, Any]:
     premise_quote = _optional_summary_quote(node.get("premise_quote"))
     resolution_quote = _optional_summary_quote(node.get("resolution_quote"))
     if premise_quote is None or resolution_quote is None:
-        raise IncompleteWindow(f"{field} quotes must be exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quotes")
+        raise IncompleteWindow(f"{field} quotes must be exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quotes")
     held_by = node.get("held_by")
     if held_by is None:
         held_by = ""
@@ -513,7 +529,7 @@ def _clean_scene(scene: dict[str, Any], field: str, fallback_id: str) -> dict[st
         raise IncompleteWindow(f"{field} must be an object")
     quote = _optional_summary_quote(scene.get("quote"))
     if quote is None:
-        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quote")
     summary = scene.get("summary")
     if not isinstance(summary, str) or not summary.strip():
         raise IncompleteWindow(f"{field}.summary must be a non-empty string")
@@ -542,7 +558,7 @@ def _clean_chapter(
         raise IncompleteWindow(f"{field} must be an object")
     quote = _optional_summary_quote(chapter.get("quote"))
     if quote is None:
-        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+        raise IncompleteWindow(f"{field}.quote must be an exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quote")
     title = chapter.get("title")
     summary = chapter.get("summary")
     if not isinstance(title, str) or not title.strip():
@@ -637,7 +653,7 @@ def validate_document_macro(
         raise IncompleteWindow("summary must be a non-empty string")
     quote = _optional_summary_quote(payload.get("quote"))
     if quote is None:
-        raise IncompleteWindow(f"quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+        raise IncompleteWindow(f"quote must be an exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quote")
     subplots = payload.get("subplots") or []
     reversals = payload.get("reversals") or []
     if not isinstance(subplots, list) or not isinstance(reversals, list):
@@ -692,7 +708,7 @@ def validate_repair_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(owner, str) or not owner.strip():
             raise IncompleteWindow(f"repairs[{index}].owner must be a non-empty string")
         if quote is None:
-            raise IncompleteWindow(f"repairs[{index}].quote must be an exact {QUOTE_WORD_MIN}-{QUOTE_WORD_MAX} word quote")
+            raise IncompleteWindow(f"repairs[{index}].quote must be an exact {QUOTE_WORD_MIN}-{SUMMARY_QUOTE_WORD_MAX} word quote")
         cleaned.append({"owner": owner.strip(), "quote": quote})
     return {"repairs": cleaned}
 
@@ -704,18 +720,33 @@ def list_document_chapters(
     if not sources:
         return []
     inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
-    chapters: list[str] = []
-    seen: set[str] = set()
     wanted = _norm_title(document_title)
+    ordered_keys: list[str] = []
+    stats: dict[str, dict[str, Any]] = {}
     for row in inventory.values():
         if _norm_title(_document_title(row)) != wanted:
             continue
         title = str(row.get("chapter") or row.get("section") or "").strip()
         key = normalize_summary_text(title)
-        if not title or not key or key in seen:
+        if not title or not key:
             continue
-        seen.add(key)
-        chapters.append(title)
+        if key not in stats:
+            stats[key] = {"title": title, "chars": 0, "passages": 0}
+            ordered_keys.append(key)
+        stats[key]["chars"] += len(str(row.get("text") or ""))
+        stats[key]["passages"] += 1
+    has_real_chapter = any(
+        item["chars"] >= SUMMARY_CHAPTER_MIN_CHARS and item["passages"] >= SUMMARY_CHAPTER_MIN_PASSAGES
+        for item in stats.values()
+    )
+    chapters: list[str] = []
+    for key in ordered_keys:
+        item = stats[key]
+        if has_real_chapter and (
+            item["chars"] < SUMMARY_CHAPTER_MIN_CHARS or item["passages"] < SUMMARY_CHAPTER_MIN_PASSAGES
+        ):
+            continue
+        chapters.append(item["title"])
     return chapters
 
 
@@ -1123,10 +1154,16 @@ def run_summary_call(
                 message_reasoning_content(response),
             )
             cleaned = validator(parse_summary_json(raw_content))
+            pre_repair_report = None
             if sources is not None:
                 quotes = quotes_from_payload(cleaned)
                 report = ground_quote_list(quotes, sources)
                 report["quote_match_rate"] = honest_quote_match_rate(report)
+                pre_repair_report = {
+                    "quote_match_rate": report["quote_match_rate"],
+                    "total_quotes": report["total_quotes"],
+                    "matched_quotes": report["matched_quotes"],
+                }
                 if report["quote_match_rate"] < QUOTE_MATCH_GATE:
                     if not repairable_quotes(report):
                         raise IncompleteWindow(_gate_error(report))
@@ -1180,6 +1217,13 @@ def run_summary_call(
                 "payload": cleaned,
                 "raw_path": str(raw_file),
             }
+            if pre_repair_report is not None:
+                row["pre_repair_quote_match_rate"] = pre_repair_report["quote_match_rate"]
+                row["pre_repair_total_quotes"] = pre_repair_report["total_quotes"]
+                row["pre_repair_matched_quotes"] = pre_repair_report["matched_quotes"]
+                row["quote_match_rate"] = report["quote_match_rate"]
+                row["total_quotes"] = report["total_quotes"]
+                row["matched_quotes"] = report["matched_quotes"]
             append(ledger_path, row)
             return row
         except (IncompleteWindow, ValueError, KeyError, TypeError) as exc:
