@@ -27,26 +27,34 @@ from app.indexing.teacher_summaries import (
     SUMMARY_QUOTE_WORD_MAX,
     TYPOGRAPHY_GROUNDING_NOTE,
     assemble_hierarchy,
+    chapter_matches_selector,
     chapter_scene_batch_prompt,
+    corpus_arcs_from_summaries_prompt,
     corpus_user_prompt,
     failed_grounding_quotes,
     ground_document_summary,
     ground_quote_list,
     honest_quote_match_rate as summary_honest_quote_match_rate,
     list_document_chapters,
+    merge_document_hierarchies,
+    parse_only_chapters,
     repairable_quotes,
     run_summaries,
     scene_collection_name,
     summary_repair_prompt,
     summary_user_prompt,
+    synthesize_corpus_arcs,
     validate_corpus_summary,
     validate_document_summary,
     write_summary_outputs,
 )
 from app.indexing.teacher_timeline import (
+    DOCUMENT_EVENT_MAX,
     DOCUMENT_EVENT_MIN,
+    DOCUMENT_EVENT_TARGET_MAX,
     LIVE_STREAM_NAME,
     QUOTE_MATCH_GATE,
+    assert_no_stray_scripts,
     dedupe_people,
     deduplicate_events,
     excerpt_words,
@@ -55,10 +63,12 @@ from app.indexing.teacher_timeline import (
     honest_quote_match_rate,
     list_corpus_documents,
     merge_document_events,
+    merge_per_document_timelines,
     merge_repaired_events,
     parse_timeline_json,
     repairable_timeline,
     run_timeline,
+    stray_script_characters,
     timeline_repair_prompt,
     timeline_target_key,
     timeline_user_prompt,
@@ -869,6 +879,51 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertTrue(report["passed"])
         self.assertGreaterEqual(DOCUMENT_EVENT_MIN, 20)
 
+    def test_document_event_cap_allows_clean_overflow_while_prompt_targets_35(self):
+        self.assertEqual(DOCUMENT_EVENT_MIN, 20)
+        self.assertEqual(DOCUMENT_EVENT_TARGET_MAX, 35)
+        self.assertEqual(DOCUMENT_EVENT_MAX, 45)
+        prompt = timeline_user_prompt("Harbor Notes")
+        self.assertIn("between 20 and 35", prompt)
+        self.assertNotIn("between 20 and 45", prompt)
+        repair = timeline_repair_prompt("Harbor Notes", [], kept_count=20)
+        self.assertIn("20", repair)
+        self.assertIn("35", repair)
+        self.assertTrue(DOCUMENT_EVENT_MIN <= 42 <= DOCUMENT_EVENT_MAX)
+        self.assertFalse(42 <= DOCUMENT_EVENT_TARGET_MAX)
+        cleaned = {"events": [{"fact": f"event {index}"} for index in range(42)]}
+        report = {"total_quotes": 42, "matched_quotes": 30, "quote_match_rate": 30 / 42}
+        self.assertTrue(repairable_timeline(cleaned, report))
+        too_many = {"events": [{"fact": f"event {index}"} for index in range(46)]}
+        self.assertFalse(repairable_timeline(too_many, report))
+
+    def test_stray_script_detector_is_source_aware(self):
+        latin_source = "Mira Chen stored the brass key after the inventory count."
+        swedish_source = "Björck öppnade dörren i Göteborg efter mötet."
+        cjk_source = "The clerk copied the mark 绑 into the archive ledger."
+        self.assertEqual(stray_script_characters("and 绑 binds the rope", latin_source), ["绑"])
+        self.assertEqual(stray_script_characters("Björck öppnade dörren i Göteborg.", swedish_source), [])
+        self.assertEqual(stray_script_characters("the mark 绑 stayed in the ledger", cjk_source), [])
+        with self.assertRaises(IncompleteWindow):
+            assert_no_stray_scripts({"summary": "and 绑 binds the rope"}, latin_source, field="summary")
+        assert_no_stray_scripts({"summary": "Björck öppnade dörren."}, swedish_source, field="summary")
+        assert_no_stray_scripts({"summary": "the mark 绑 stayed"}, cjk_source, field="summary")
+        with self.assertRaises(IncompleteWindow):
+            validate_timeline_payload(
+                {
+                    "events": [{
+                        "fact": "Mira Chen stored the brass key 绑 after the inventory count.",
+                        "people": ["Mira Chen"],
+                        "document": "Harbor Notes",
+                        "chapter": "Inventory",
+                        "order": 1,
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    }]
+                },
+                "Harbor Notes",
+                latin_source,
+            )
+
     def test_summary_prompts_are_bounded_and_use_document_boundaries(self):
         corpus_prompt = corpus_user_prompt()
         self.assertIn("corpus_main_plotline", corpus_prompt)
@@ -894,6 +949,7 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertIn("between 2 and 4 concise scenes", batch)
         with self.assertRaises(ValueError):
             chapter_scene_batch_prompt("Harbor Notes", [f"Chapter {index}" for index in range(CHAPTER_BATCH_SIZE + 1)])
+        self.assertEqual(CHAPTER_BATCH_SIZE, 3)
         chapters = list_document_chapters(self.sources, "Harbor Notes")
         self.assertEqual(chapters, ["Inventory"])
 
@@ -1416,6 +1472,253 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             folded = prompt.casefold()
             for word in CORPUS_SPECIFIC:
                 self.assertNotIn(word, folded)
+
+    def test_corpus_arcs_synthesis_and_unified_multidoc_merge(self):
+        harbor = validate_document_summary(self.fixture["document_summary"], "Harbor Notes")
+        northwind = {
+            "id": "northwind-ledger",
+            "title": "Northwind Ledger",
+            "summary": "Northwind Ledger records the cabinet opening and the serial log.",
+            "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+            "main_plotline": {
+                "title": "Cabinet opening",
+                "summary": "Alex Rivera opened the brass key cabinet before dawn.",
+                "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+            },
+            "subplots": [{
+                "title": "Serial log",
+                "summary": "The clerk logged the serial number after opening the cabinet.",
+                "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+            }],
+            "reversals": [],
+            "chapters": [{
+                "id": "northwind-ledger-ch-1",
+                "title": "Opening",
+                "summary": "Alex Rivera opened the brass key cabinet before dawn.",
+                "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                "scenes": [
+                    {
+                        "id": "northwind-ledger-ch-1-sc-1",
+                        "title": "Cabinet",
+                        "summary": "Alex Rivera opened the brass key cabinet before dawn.",
+                        "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                    },
+                    {
+                        "id": "northwind-ledger-ch-1-sc-2",
+                        "title": "Serial",
+                        "summary": "The clerk logged the serial number after opening the cabinet.",
+                        "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                    },
+                ],
+            }],
+        }
+        northwind = validate_document_summary(northwind, "Northwind Ledger")
+        prompt = corpus_arcs_from_summaries_prompt([harbor, northwind])
+        self.assertIn("Verified per-document summaries:", prompt)
+        self.assertIn("Harbor Notes", prompt)
+        self.assertIn("Northwind Ledger", prompt)
+        self.assertIn("Do not request or rely on raw full-corpus source text.", prompt)
+        self.assertLess(len(prompt.split()), 8000)
+        folded = prompt.casefold()
+        for word in CORPUS_SPECIFIC:
+            self.assertNotIn(word, folded)
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "Harbor City closed the east pier during the winter storm and posted a public notice. "
+                "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                encoding="utf-8",
+            )
+            (corpus / "Northwind Ledger.txt").write_text(
+                "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                encoding="utf-8",
+            )
+            harbor_path = Path(tmp) / "harbor.json"
+            northwind_path = Path(tmp) / "northwind.json"
+            harbor_path.write_text(json.dumps({"documents": [harbor]}), encoding="utf-8")
+            northwind_path.write_text(json.dumps({"documents": [northwind]}), encoding="utf-8")
+            ledger = Path(tmp) / "summaries.jsonl"
+            client = FakeClient([json.dumps(self.fixture["corpus_summary"])])
+            corpus_row = synthesize_corpus_arcs(
+                documents=[harbor, northwind],
+                ledger_path=ledger,
+                client=client,
+                sources=self.sources,
+                source_text=(corpus / "Harbor Notes.txt").read_text(encoding="utf-8")
+                + "\n"
+                + (corpus / "Northwind Ledger.txt").read_text(encoding="utf-8"),
+            )
+            self.assertEqual(len(client.calls), 1)
+            self.assertIn("Verified per-document summaries:", client.calls[0][1]["content"])
+            self.assertNotEqual(client.calls[0][0]["content"], corpus_system_prefix(corpus)[0])
+            merged = merge_document_hierarchies(
+                corpus_dir=corpus,
+                hierarchy_paths=[northwind_path, harbor_path],
+                corpus_payload=corpus_row["payload"],
+            )
+            self.assertEqual(
+                [row["payload"]["title"] for row in merged["document_rows"]],
+                ["Harbor Notes", "Northwind Ledger"],
+            )
+            report = write_summary_outputs(Path(tmp) / "out", merged, self.sources)
+            hierarchy = json.loads((Path(tmp) / "out" / "hierarchy.json").read_text())
+            self.assertIn("corpus_main_plotline", hierarchy)
+            self.assertEqual(len(hierarchy["documents"]), 2)
+            self.assertGreaterEqual(report["quote_match_rate"], 0.90)
+            chapter_ids = [
+                chapter["id"]
+                for document in hierarchy["documents"]
+                for chapter in document["chapters"]
+            ]
+            scene_ids = [
+                scene["id"]
+                for document in hierarchy["documents"]
+                for chapter in document["chapters"]
+                for scene in chapter["scenes"]
+            ]
+            self.assertEqual(len(chapter_ids), len(set(chapter_ids)))
+            self.assertEqual(len(scene_ids), len(set(scene_ids)))
+
+            harbor_events = {
+                "events": [
+                    {
+                        "fact": "Mira Chen stored the brass key after the inventory count.",
+                        "people": ["Mira Chen", "Mira Chen"],
+                        "document": "Harbor Notes",
+                        "chapter": "Inventory",
+                        "order": 1,
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    },
+                    {
+                        "fact": "Mira Chen stored the brass key after the inventory count.",
+                        "people": ["Mira Chen"],
+                        "document": "Harbor Notes",
+                        "chapter": "Inventory",
+                        "order": 2,
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    },
+                ]
+            }
+            northwind_events = {
+                "events": [{
+                    "fact": "Alex Rivera opened the brass key cabinet before dawn.",
+                    "people": ["Alex Rivera", "alex rivera"],
+                    "document": "Northwind Ledger",
+                    "chapter": "Opening",
+                    "order": 1,
+                    "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                }]
+            }
+            harbor_timeline = Path(tmp) / "harbor-timeline.json"
+            northwind_timeline = Path(tmp) / "northwind-timeline.json"
+            harbor_timeline.write_text(json.dumps(harbor_events), encoding="utf-8")
+            northwind_timeline.write_text(json.dumps(northwind_events), encoding="utf-8")
+            merged_timeline = merge_per_document_timelines(
+                corpus_dir=corpus,
+                input_paths=[northwind_timeline, harbor_timeline],
+                sources=self.sources,
+            )
+            facts = [event["fact"] for event in merged_timeline["events"]]
+            self.assertEqual(len(facts), len(set(facts)))
+            self.assertEqual(merged_timeline["events"][0]["document"], "Harbor Notes")
+            self.assertEqual(merged_timeline["events"][-1]["document"], "Northwind Ledger")
+            for event in merged_timeline["events"]:
+                people = event.get("people") or []
+                self.assertEqual(len(people), len({name.casefold() for name in people}))
+            timeline_report = write_timeline_outputs(
+                Path(tmp) / "timeline-out",
+                merged_timeline,
+                self.sources,
+            )
+            self.assertGreaterEqual(timeline_report["quote_match_rate"], 0.90)
+            self.assertTrue((Path(tmp) / "timeline-out" / "events.json").exists())
+            self.assertTrue((Path(tmp) / "timeline-out" / "timeline-grounded.json").exists())
+            self.assertTrue((Path(tmp) / "timeline-out" / "timeline-gate.json").exists())
+
+    def test_only_chapters_reuses_verified_macro_and_unselected_scenes(self):
+        self.assertEqual(parse_only_chapters("31-32, CHAPTER 4"), ["31-32", "CHAPTER 4"])
+        self.assertTrue(chapter_matches_selector("CHAPTER 31", ["31-32"]))
+        self.assertTrue(chapter_matches_selector("CHAPTER 32", ["31-32"]))
+        self.assertFalse(chapter_matches_selector("CHAPTER 30", ["31-32"]))
+        reused = json.loads(json.dumps(self.fixture["document_summary"]))
+        reused["chapters"].append({
+            "id": "harbor-notes-ch-2",
+            "title": "Release",
+            "summary": "The brass key stayed locked until Mira Chen signed the release form.",
+            "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+            "scenes": [
+                {
+                    "id": "harbor-notes-ch-2-sc-1",
+                    "title": "Locked drawer",
+                    "summary": "The brass key remained in the locked archive drawer.",
+                    "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                },
+                {
+                    "id": "harbor-notes-ch-2-sc-2",
+                    "title": "Signed release",
+                    "summary": "Mira Chen signed the release form for the brass key.",
+                    "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                },
+            ],
+        })
+        replacement = {
+            "chapters": [{
+                "title": "Release",
+                "summary": "Mira Chen signed the release form after the key stayed locked.",
+                "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                "scenes": [
+                    {
+                        "title": "Release form",
+                        "summary": "Mira Chen signed the release form for the brass key.",
+                        "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                    },
+                    {
+                        "title": "Locked key",
+                        "summary": "The brass key remained locked until the release form was signed.",
+                        "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                    },
+                ],
+            }]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus_dir = Path(tmp) / "corpus"
+            corpus_dir.mkdir()
+            (corpus_dir / "Harbor Notes.txt").write_text(
+                "Mira Chen stored the brass key in the archive drawer after the inventory count. "
+                "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                encoding="utf-8",
+            )
+            reuse_path = Path(tmp) / "reuse.json"
+            reuse_path.write_text(json.dumps({"documents": [reused]}), encoding="utf-8")
+            ledger = Path(tmp) / "summaries.jsonl"
+            client = FakeClient([json.dumps(replacement)])
+            extracted = run_summaries(
+                corpus_dir=corpus_dir,
+                ledger_path=ledger,
+                client=client,
+                document_title="Harbor Notes",
+                per_document=True,
+                only_chapters=["Release"],
+                reuse_hierarchy=reuse_path,
+            )
+            self.assertEqual(len(client.calls), 1)
+            self.assertIn("Release", client.calls[0][1]["content"])
+            self.assertNotIn("1. Inventory", client.calls[0][1]["content"])
+            chapters = extracted["document_rows"][0]["payload"]["chapters"]
+            self.assertEqual([chapter["title"] for chapter in chapters], ["Inventory", "Release"])
+            self.assertEqual(chapters[0]["summary"], reused["chapters"][0]["summary"])
+            self.assertEqual(chapters[1]["summary"], replacement["chapters"][0]["summary"])
+            with self.assertRaises(ValueError):
+                run_summaries(
+                    corpus_dir=corpus_dir,
+                    ledger_path=Path(tmp) / "missing-reuse.jsonl",
+                    client=FakeClient([]),
+                    document_title="Harbor Notes",
+                    per_document=True,
+                    only_chapters=["Release"],
+                )
 
 
 if __name__ == "__main__":

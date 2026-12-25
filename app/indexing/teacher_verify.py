@@ -24,8 +24,9 @@ DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_VERIFY_MODEL = "qwen3:8b"
 VERIFY_NUM_CTX = 8192
 VERIFY_TEMPERATURE = 0
-NEIGHBOR_RADIUS = 2
+NEIGHBOR_RADIUS = 3
 VERDICTS = ("supported", "contradicted", "unsupported")
+LOCAL_SPAN_KINDS = ("timeline_event", "scene", "entity_claim", "entity_relationship")
 LEDGER_NAME = "verify.jsonl"
 SUMMARY_NAME = "verify-summary.json"
 
@@ -344,15 +345,67 @@ def collect_entity_claim_items(payload: dict[str, Any] | list[Any]) -> list[dict
             )
             if item:
                 items.append(item)
+        for rel_index, relationship in enumerate(row.get("relationships") or []):
+            if not isinstance(relationship, dict):
+                continue
+            members = relationship.get("members") or relationship.get("support") or []
+            passage_id = None
+            if isinstance(members, list) and members:
+                first = members[0]
+                passage_id = first.get("passage_id") if isinstance(first, dict) else str(first)
+            target = str(relationship.get("target") or relationship.get("name") or "").strip()
+            relation = str(relationship.get("relation") or relationship.get("fact") or "").strip()
+            claim_text = " ".join(part for part in (owner, relation, target) if part)
+            item = _claim_item(
+                item_id=f"entity:{owner}:relationship:{rel_index}",
+                kind="entity_relationship",
+                claim=claim_text,
+                quote=relationship.get("quote") or "",
+                document=relationship.get("document"),
+                passage_id=passage_id,
+            )
+            if item:
+                items.append(item)
     return items
+
+
+def is_local_span_item(item: dict[str, Any]) -> bool:
+    return str(item.get("kind") or "") in LOCAL_SPAN_KINDS
+
+
+def filter_local_span_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [item for item in items if is_local_span_item(item)]
+
+
+def verify_row_complete(row: dict[str, Any]) -> bool:
+    if row.get("status") != "success" or not row.get("item_id"):
+        return False
+    if row.get("needs_adjudication") and not row.get("adjudicated"):
+        return False
+    return True
 
 
 def completed_verify_rows(path: Path) -> dict[str, dict[str, Any]]:
     done: dict[str, dict[str, Any]] = {}
     for row in read_rows(path):
-        if row.get("status") == "success" and row.get("item_id"):
+        if verify_row_complete(row):
             done[str(row["item_id"])] = row
     return done
+
+
+def pending_adjudication_rows(path: Path) -> dict[str, dict[str, Any]]:
+    pending: dict[str, dict[str, Any]] = {}
+    for row in read_rows(path):
+        item_id = row.get("item_id")
+        if not item_id:
+            continue
+        key = str(item_id)
+        if verify_row_complete(row):
+            pending.pop(key, None)
+            continue
+        if row.get("status") == "success" and row.get("needs_adjudication"):
+            pending[key] = row
+    return pending
 
 
 class OllamaVerifyClient:
@@ -375,12 +428,12 @@ class OllamaVerifyClient:
         self.timeout = None if timeout is None or timeout == 0 else timeout
         self._post = post or requests.post
 
-    def complete(self, messages: list[dict[str, str]]) -> dict[str, Any]:
+    def complete(self, messages: list[dict[str, str]], think: bool = False) -> dict[str, Any]:
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "think": False,
+            "think": bool(think),
             "options": {
                 "num_ctx": self.num_ctx,
                 "temperature": self.temperature,
@@ -406,6 +459,20 @@ def message_content_from_ollama(response: dict[str, Any]) -> str:
     raise IncompleteWindow("missing Ollama response content")
 
 
+def _complete_verify(client, messages: list[dict[str, str]], *, think: bool) -> dict[str, Any]:
+    complete = client.complete
+    try:
+        import inspect
+        signature = inspect.signature(complete)
+        if "think" in signature.parameters or any(
+            param.kind == inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()
+        ):
+            return complete(messages, think=think)
+    except (TypeError, ValueError):
+        pass
+    return complete(messages)
+
+
 def verify_item(
     item: dict[str, Any],
     sources: dict[str, dict[str, Any]],
@@ -413,6 +480,8 @@ def verify_item(
     *,
     neighborhood: dict[str, list[str]] | None = None,
     max_attempts: int = 3,
+    think: bool = False,
+    neighbor_count: int = NEIGHBOR_RADIUS,
 ) -> dict[str, Any]:
     passage_id = item.get("passage_id")
     if not passage_id or passage_id not in sources:
@@ -428,7 +497,12 @@ def verify_item(
             "reason": "matched passage is missing from the inventory",
             "neighbor_ids": [],
         }
-    window = neighbor_passages(str(passage_id), sources, neighborhood)
+    window = neighbor_passages(
+        str(passage_id),
+        sources,
+        neighborhood,
+        neighbor_count=neighbor_count,
+    )
     neighbor_ids = [str(row.get("id")) for row in window]
     prompt = entailment_user_prompt(
         claim=item["claim"],
@@ -443,7 +517,7 @@ def verify_item(
     last_error = None
     for attempt in range(1, max_attempts + 1):
         try:
-            response = client.complete(messages)
+            response = _complete_verify(client, messages, think=think)
             parsed = parse_verdict_payload(message_content_from_ollama(response))
             return {
                 "item_id": item["item_id"],
@@ -458,6 +532,7 @@ def verify_item(
                 "status": "success",
                 "verdict": parsed["verdict"],
                 "reason": parsed["reason"],
+                "think": bool(think),
             }
         except (IncompleteWindow, ValueError, requests.RequestException, KeyError, TypeError) as exc:
             last_error = str(exc)
@@ -478,9 +553,18 @@ def verify_item(
 def summarize_verdicts(rows: list[dict[str, Any]]) -> dict[str, Any]:
     counts = {verdict: 0 for verdict in VERDICTS}
     flagged = []
+    stage1_contradicted = 0
+    stage2_adjudicated = 0
+    stage2_overturned = 0
     for row in rows:
         verdict = row.get("verdict") if row.get("verdict") in VERDICTS else "unsupported"
         counts[verdict] += 1
+        if row.get("stage1_verdict") == "contradicted":
+            stage1_contradicted += 1
+        if row.get("adjudicated"):
+            stage2_adjudicated += 1
+            if row.get("stage2_verdict") and row.get("stage2_verdict") != "contradicted":
+                stage2_overturned += 1
         if verdict != "supported":
             flagged.append({
                 "item_id": row.get("item_id"),
@@ -491,6 +575,10 @@ def summarize_verdicts(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 "passage_id": row.get("passage_id"),
                 "verdict": verdict,
                 "reason": row.get("reason"),
+                "stage1_verdict": row.get("stage1_verdict"),
+                "stage1_reason": row.get("stage1_reason"),
+                "stage2_verdict": row.get("stage2_verdict"),
+                "stage2_reason": row.get("stage2_reason"),
             })
     total = len(rows)
     rates = {
@@ -503,7 +591,45 @@ def summarize_verdicts(rows: list[dict[str, Any]]) -> dict[str, Any]:
         **rates,
         "flagged": flagged,
         "flagged_count": len(flagged),
+        "stage1_contradicted": stage1_contradicted,
+        "stage2_adjudicated": stage2_adjudicated,
+        "stage2_overturned": stage2_overturned,
+        "neighbor_radius": NEIGHBOR_RADIUS,
+        "local_span_kinds": list(LOCAL_SPAN_KINDS),
     }
+
+
+def _finalize_verify_row(
+    stage1: dict[str, Any],
+    stage2: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    row = dict(stage1)
+    row["stage1_verdict"] = stage1.get("verdict")
+    row["stage1_reason"] = stage1.get("reason")
+    row["stage1_think"] = False
+    row["needs_adjudication"] = False
+    if stage2 is None:
+        row["adjudicated"] = False
+        row["stage2_verdict"] = None
+        row["stage2_reason"] = None
+        row["stage2_think"] = None
+        row["think"] = False
+        return row
+    row["adjudicated"] = True
+    row["stage2_verdict"] = stage2.get("verdict")
+    row["stage2_reason"] = stage2.get("reason")
+    row["stage2_think"] = True
+    row["think"] = True
+    if stage2.get("status") == "success" and stage2.get("verdict") in VERDICTS:
+        row["verdict"] = stage2["verdict"]
+        row["reason"] = stage2.get("reason")
+        row["status"] = "success"
+    else:
+        row["verdict"] = stage1.get("verdict")
+        row["reason"] = stage1.get("reason")
+        row["stage2_status"] = stage2.get("status") or "failed"
+        row["stage2_error"] = stage2.get("reason")
+    return row
 
 
 def run_verify(
@@ -513,31 +639,74 @@ def run_verify(
     client,
     ledger_path: Path,
     max_attempts: int = 3,
+    local_span_only: bool = True,
 ) -> dict[str, Any]:
+    selected = filter_local_span_items(items) if local_span_only else list(items)
+    if not selected:
+        raise ValueError("no verifiable items found")
     neighborhood = build_document_neighborhood(sources, neighbor_count=NEIGHBOR_RADIUS)
     done = completed_verify_rows(ledger_path)
+    pending = pending_adjudication_rows(ledger_path)
     rows = []
-    for item in items:
+    for item in selected:
         cached = done.get(item["item_id"])
         if cached:
             rows.append(cached)
             continue
+        stage1 = pending.get(item["item_id"])
+        if stage1 is None:
+            append(ledger_path, {
+                "item_id": item["item_id"],
+                "kind": item.get("kind"),
+                "status": "dispatched",
+                "stage": 1,
+                "think": False,
+            })
+            stage1 = verify_item(
+                item,
+                sources,
+                client,
+                neighborhood=neighborhood,
+                max_attempts=max_attempts,
+                think=False,
+                neighbor_count=NEIGHBOR_RADIUS,
+            )
+            stage1["stage"] = 1
+            stage1["stage1_verdict"] = stage1.get("verdict")
+            stage1["stage1_reason"] = stage1.get("reason")
+            stage1["stage1_think"] = False
+            if stage1.get("status") == "success" and stage1.get("verdict") == "contradicted":
+                stage1["needs_adjudication"] = True
+                stage1["adjudicated"] = False
+                append(ledger_path, stage1)
+            else:
+                final = _finalize_verify_row(stage1)
+                append(ledger_path, final)
+                rows.append(final)
+                continue
         append(ledger_path, {
             "item_id": item["item_id"],
             "kind": item.get("kind"),
             "status": "dispatched",
+            "stage": 2,
+            "think": True,
         })
-        row = verify_item(
+        stage2 = verify_item(
             item,
             sources,
             client,
             neighborhood=neighborhood,
             max_attempts=max_attempts,
+            think=True,
+            neighbor_count=NEIGHBOR_RADIUS,
         )
-        append(ledger_path, row)
-        rows.append(row)
+        stage2["stage"] = 2
+        final = _finalize_verify_row(stage1, stage2)
+        append(ledger_path, final)
+        rows.append(final)
     summary = summarize_verdicts(rows)
     summary["items"] = rows
+    summary["local_span_only"] = bool(local_span_only)
     return summary
 
 
@@ -578,6 +747,11 @@ def cli(argv=None) -> int:
     parser.add_argument("--timeout", type=int, default=None)
     parser.add_argument("--max-attempts", type=int, default=3)
     parser.add_argument("--confirm-inference", action="store_true")
+    parser.add_argument(
+        "--include-macro",
+        action="store_true",
+        help="Also verify whole-document, plotline, subplot, chapter, and reversal items",
+    )
     args = parser.parse_args(argv)
     if not args.confirm_inference:
         parser.error("live verification requires --confirm-inference")
@@ -591,6 +765,10 @@ def cli(argv=None) -> int:
         hierarchy_path=args.hierarchy,
         cards_path=args.cards,
     )
+    if not args.include_macro:
+        items = filter_local_span_items(items)
+        if not items:
+            raise ValueError("no local-span items found")
     client = OllamaVerifyClient(
         args.ollama_url,
         model=args.model,
@@ -604,6 +782,7 @@ def cli(argv=None) -> int:
         client=client,
         ledger_path=args.ledger_dir / LEDGER_NAME,
         max_attempts=args.max_attempts,
+        local_span_only=not args.include_macro,
     )
     write_json(args.output_dir / SUMMARY_NAME, summary)
     (args.output_dir / "verify.jsonl").write_text(
@@ -617,6 +796,10 @@ def cli(argv=None) -> int:
         "unsupported": summary["unsupported"],
         "flagged_count": summary["flagged_count"],
         "supported_rate": summary["supported_rate"],
+        "stage1_contradicted": summary["stage1_contradicted"],
+        "stage2_adjudicated": summary["stage2_adjudicated"],
+        "stage2_overturned": summary["stage2_overturned"],
+        "local_span_only": summary["local_span_only"],
     }))
     return 0
 

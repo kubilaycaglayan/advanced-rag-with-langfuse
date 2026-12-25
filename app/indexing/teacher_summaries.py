@@ -45,7 +45,11 @@ from app.entity_cards.teacher_ground import (
 )
 from app.entity_cards.validation import IncompleteWindow, parse_response, source_inventory
 from app.identity import canonical_json
-from app.indexing.teacher_timeline import list_corpus_documents
+from app.indexing.teacher_timeline import (
+    assert_no_stray_scripts,
+    document_source_texts,
+    list_corpus_documents,
+)
 
 QUOTE_MATCH_GATE = 0.90
 SUMMARY_MAX_ATTEMPTS = 4
@@ -67,7 +71,7 @@ DOCUMENT_SUBPLOT_MIN = 3
 DOCUMENT_SUBPLOT_MAX = 6
 DOCUMENT_REVERSAL_MIN = 2
 DOCUMENT_REVERSAL_MAX = 6
-CHAPTER_BATCH_SIZE = 5
+CHAPTER_BATCH_SIZE = 3
 SCENE_MIN = 2
 SCENE_MAX = 4
 LIVE_STREAM_NAME = "summaries-live-stream.txt"
@@ -76,6 +80,40 @@ QUOTE_MISMATCH = "quotation mismatch"
 REVERSAL_KINDS = ("false_premise_disproven", "dismissed_truth_confirmed")
 _PUNCT_RE = re.compile(r"[^\w\s]+", re.UNICODE)
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+CORPUS_ARCS_FROM_SUMMARIES_PROMPT = """Synthesize corpus-level narrative arcs using ONLY the verified per-document summaries below.
+Return valid JSON matching this schema and nothing else:
+{{
+  "corpus_main_plotline": {{"title": "string", "summary": "string", "quote": "exact verbatim quote copied from the verified quotes below"}},
+  "corpus_subplots": [{{"title": "string", "summary": "string", "quote": "exact verbatim quote copied from the verified quotes below"}}],
+  "corpus_reversals": [
+    {{
+      "kind": "false_premise_disproven|dismissed_truth_confirmed",
+      "title": "string",
+      "premise": "string",
+      "held_by": "string",
+      "reality": "string",
+      "premise_quote": "exact verbatim quote copied from the verified quotes below",
+      "resolution_quote": "exact verbatim quote copied from the verified quotes below"
+    }}
+  ]
+}}
+Rules:
+- Summarize plotlines that span the provided documents.
+- Return between {subplot_min} and {subplot_max} corpus subplots. Deduplicate titles and summaries.
+- Return between {reversal_min} and {reversal_max} corpus reversals. Omit uncertain reversals rather than inventing them.
+- Every node MUST include an exact verbatim quote copied word-for-word from the verified quotes listed below. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase.
+- Copy quotes exactly as written, including original wording and punctuation.
+- {typography_note}
+- Escape quotation marks inside JSON strings.
+- Do not infer or invent unsupported arcs.
+- Keep wording corpus-agnostic and grounded in the provided verified summaries.
+- Do not return chapter or scene lists in this call.
+- Do not request or rely on raw full-corpus source text.
+
+Verified per-document summaries:
+{document_summaries}
+"""
 
 CORPUS_USER_PROMPT = """Extract corpus-level narrative arcs using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
@@ -314,6 +352,44 @@ def corpus_user_prompt() -> str:
         subplot_max=CORPUS_SUBPLOT_MAX,
         reversal_min=CORPUS_REVERSAL_MIN,
         reversal_max=CORPUS_REVERSAL_MAX,
+        **_quote_rule_values(),
+    )
+
+
+def compact_document_summary_block(document: dict[str, Any]) -> str:
+    lines = [
+        f"Document: {document.get('title') or ''}",
+        f"Summary: {document.get('summary') or ''}",
+        f"Document quote: {document.get('quote') or ''}",
+    ]
+    main = document.get("main_plotline") if isinstance(document.get("main_plotline"), dict) else None
+    if main:
+        lines.append(f"Main plotline: {main.get('title') or ''} — {main.get('summary') or ''}")
+        lines.append(f"Main plotline quote: {main.get('quote') or ''}")
+    for index, subplot in enumerate(document.get("subplots") or [], start=1):
+        if not isinstance(subplot, dict):
+            continue
+        lines.append(f"Subplot {index}: {subplot.get('title') or ''} — {subplot.get('summary') or ''}")
+        lines.append(f"Subplot {index} quote: {subplot.get('quote') or ''}")
+    for index, reversal in enumerate(document.get("reversals") or [], start=1):
+        if not isinstance(reversal, dict):
+            continue
+        lines.append(
+            f"Reversal {index}: {reversal.get('title') or ''} — {reversal.get('premise') or ''} -> {reversal.get('reality') or ''}"
+        )
+        lines.append(f"Reversal {index} premise quote: {reversal.get('premise_quote') or ''}")
+        lines.append(f"Reversal {index} resolution quote: {reversal.get('resolution_quote') or ''}")
+    return "\n".join(lines)
+
+
+def corpus_arcs_from_summaries_prompt(documents: list[dict[str, Any]]) -> str:
+    blocks = [compact_document_summary_block(document) for document in documents]
+    return CORPUS_ARCS_FROM_SUMMARIES_PROMPT.format(
+        subplot_min=CORPUS_SUBPLOT_MIN,
+        subplot_max=CORPUS_SUBPLOT_MAX,
+        reversal_min=CORPUS_REVERSAL_MIN,
+        reversal_max=CORPUS_REVERSAL_MAX,
+        document_summaries="\n\n".join(blocks) if blocks else "(no verified document summaries)",
         **_quote_rule_values(),
     )
 
@@ -1113,6 +1189,7 @@ def run_summary_call(
     quotes_from_payload,
     sources: dict[str, dict[str, Any]] | None = None,
     document: dict[str, str] | None = None,
+    source_text: str | None = None,
 ) -> dict[str, Any]:
     prompt_digest = sha256_text(user_prompt)
     key = ledger_key(target_key, prompt_digest)
@@ -1154,6 +1231,7 @@ def run_summary_call(
                 message_reasoning_content(response),
             )
             cleaned = validator(parse_summary_json(raw_content))
+            assert_no_stray_scripts(cleaned, source_text, field="summary")
             pre_repair_report = None
             if sources is not None:
                 quotes = quotes_from_payload(cleaned)
@@ -1203,6 +1281,7 @@ def run_summary_call(
                         )
                     repaired = validate_repair_payload(parse_summary_json(repair_content))
                     cleaned = validator(apply_quote_repairs(cleaned, repaired["repairs"], quotes))
+                    assert_no_stray_scripts(cleaned, source_text, field="summary")
                     quotes = quotes_from_payload(cleaned)
                     report = ground_quote_list(quotes, sources)
                     report["quote_match_rate"] = honest_quote_match_rate(report)
@@ -1266,6 +1345,51 @@ def _assign_chapter_ids(document_id: str, chapters: list[dict[str, Any]]) -> lis
     return _dedupe_nodes(assigned)
 
 
+def parse_only_chapters(value: str | list[str] | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items = [part.strip() for part in value.split(",") if part.strip()]
+    else:
+        items = [str(part).strip() for part in value if str(part).strip()]
+    return items
+
+
+def chapter_matches_selector(title: str, selectors: list[str]) -> bool:
+    wanted = normalize_summary_text(title)
+    for selector in selectors:
+        folded = normalize_summary_text(selector)
+        if not folded:
+            continue
+        if wanted == folded or folded in wanted or wanted in folded:
+            return True
+        range_match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", selector.strip())
+        if range_match:
+            start, end = int(range_match.group(1)), int(range_match.group(2))
+            numbers = [int(item) for item in re.findall(r"\d+", title)]
+            if numbers and start <= numbers[-1] <= end:
+                return True
+        if selector.strip().isdigit():
+            numbers = [int(item) for item in re.findall(r"\d+", title)]
+            if numbers and numbers[-1] == int(selector.strip()):
+                return True
+    return False
+
+
+def load_reuse_document(path: Path, document_title: str) -> dict[str, Any]:
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    documents = payload.get("documents") if isinstance(payload, dict) else payload
+    if isinstance(payload, dict) and payload.get("title") and not documents:
+        documents = [payload]
+    if not isinstance(documents, list):
+        raise ValueError(f"reuse hierarchy has no documents: {path}")
+    wanted = _norm_title(document_title)
+    for document in documents:
+        if isinstance(document, dict) and _norm_title(document.get("title")) == wanted:
+            return document
+    raise ValueError(f"reuse hierarchy does not contain document {document_title}")
+
+
 def run_summaries(
     *,
     corpus_dir: Path,
@@ -1279,6 +1403,8 @@ def run_summaries(
     document_title: str | None = None,
     document_index: int | None = None,
     per_document: bool = False,
+    only_chapters: list[str] | None = None,
+    reuse_hierarchy: Path | None = None,
 ) -> dict[str, Any]:
     documents = list_corpus_documents(corpus_dir)
     selected = resolve_document_selection(
@@ -1297,6 +1423,11 @@ def run_summaries(
     summary: dict[str, Any] | None = None
     shared_prompt = None
     corpus_row = None
+    source_texts = document_source_texts(corpus_dir)
+    corpus_source_text = "\n".join(source_texts.values())
+    selected_chapters = parse_only_chapters(only_chapters)
+    if selected_chapters and reuse_hierarchy is None:
+        raise ValueError("only_chapters requires reuse_hierarchy")
     if not use_per_document:
         shared_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
         corpus_row = run_summary_call(
@@ -1311,6 +1442,7 @@ def run_summaries(
             raw_dir=resolved_raw_dir,
             quotes_from_payload=collect_corpus_quotes,
             sources=sources,
+            source_text=corpus_source_text,
         )
     document_rows = []
     for document in selected:
@@ -1327,35 +1459,61 @@ def run_summaries(
             "system_prompt_sha256": prefix_sha256(system_prompt),
         })
         title = document["title"]
+        source_text = source_texts.get(title)
         inventory_chapters = list_document_chapters(sources, title) if sources is not None else []
         include_outline = not inventory_chapters
-        macro_row = run_summary_call(
-            target_key=f"summaries:document:{title}:macro",
-            user_prompt=summary_user_prompt(
-                title,
-                opening_excerpt=document.get("opening_excerpt"),
-                closing_excerpt=document.get("closing_excerpt"),
-                include_chapter_outline=include_outline,
-            ),
-            ledger_path=ledger_path,
-            system_prompt=system_prompt,
-            client=client,
-            validator=lambda payload, doc_title=title, outline=include_outline: validate_document_macro(
-                payload, doc_title, require_chapter_outline=outline
-            ),
-            max_attempts=max_attempts,
-            live_path=resolved_live_path,
-            raw_dir=resolved_raw_dir,
-            quotes_from_payload=collect_summary_quotes,
-            sources=sources,
-            document=document,
-        )
+        reused = load_reuse_document(reuse_hierarchy, title) if reuse_hierarchy is not None else None
+        if reused is not None and selected_chapters:
+            macro_payload = {
+                key: value for key, value in reused.items()
+                if key != "chapters"
+            }
+            macro_row = {
+                "target_key": f"summaries:document:{title}:macro",
+                "status": "reused",
+                "payload": validate_document_macro(macro_payload, title, require_chapter_outline=False),
+            }
+        else:
+            macro_row = run_summary_call(
+                target_key=f"summaries:document:{title}:macro",
+                user_prompt=summary_user_prompt(
+                    title,
+                    opening_excerpt=document.get("opening_excerpt"),
+                    closing_excerpt=document.get("closing_excerpt"),
+                    include_chapter_outline=include_outline,
+                ),
+                ledger_path=ledger_path,
+                system_prompt=system_prompt,
+                client=client,
+                validator=lambda payload, doc_title=title, outline=include_outline: validate_document_macro(
+                    payload, doc_title, require_chapter_outline=outline
+                ),
+                max_attempts=max_attempts,
+                live_path=resolved_live_path,
+                raw_dir=resolved_raw_dir,
+                quotes_from_payload=collect_summary_quotes,
+                sources=sources,
+                document=document,
+                source_text=source_text,
+            )
         chapter_titles = inventory_chapters or [chapter["title"] for chapter in macro_row["payload"].get("chapters") or []]
+        if not chapter_titles and reused is not None:
+            chapter_titles = [chapter["title"] for chapter in reused.get("chapters") or []]
         if not chapter_titles:
             raise IncompleteWindow(f"{title} chapter outline was empty")
+        reused_by_title = {
+            normalize_summary_text(chapter.get("title")): chapter
+            for chapter in (reused.get("chapters") or [])
+            if isinstance(chapter, dict)
+        } if reused is not None else {}
+        extract_titles = [
+            chapter_title for chapter_title in chapter_titles
+            if not selected_chapters or chapter_matches_selector(chapter_title, selected_chapters)
+        ]
         assembled_chapters = []
         batch_rows = []
-        for batch_index, chapter_batch in enumerate(batched(chapter_titles), start=1):
+        extracted_by_title: dict[str, dict[str, Any]] = {}
+        for batch_index, chapter_batch in enumerate(batched(extract_titles), start=1):
             batch_row = run_summary_call(
                 target_key=f"summaries:document:{title}:scenes:{batch_index}",
                 user_prompt=chapter_scene_batch_prompt(
@@ -1376,13 +1534,41 @@ def run_summaries(
                 ),
                 sources=sources,
                 document=document,
+                source_text=source_text,
             )
             batch_rows.append(batch_row)
-            assembled_chapters.extend(batch_row["payload"]["chapters"])
+            for chapter in batch_row["payload"]["chapters"]:
+                extracted_by_title[normalize_summary_text(chapter["title"])] = chapter
+        for chapter_title in chapter_titles:
+            key = normalize_summary_text(chapter_title)
+            if key in extracted_by_title:
+                assembled_chapters.append(extracted_by_title[key])
+                continue
+            reused_chapter = reused_by_title.get(key)
+            if reused_chapter is None:
+                raise IncompleteWindow(f"missing reused chapter {chapter_title}")
+            assembled_chapters.append({
+                "id": reused_chapter.get("id"),
+                "title": reused_chapter.get("title") or chapter_title,
+                "summary": reused_chapter.get("summary"),
+                "quote": reused_chapter.get("quote"),
+                "scenes": [
+                    {
+                        "id": scene.get("id"),
+                        "title": scene.get("title"),
+                        "summary": scene.get("summary"),
+                        "quote": scene.get("quote"),
+                    }
+                    for scene in reused_chapter.get("scenes") or []
+                ],
+            })
         assembled = dict(macro_row["payload"])
         assembled["id"] = assembled.get("id") or slug_id(title, "document")
         assembled["chapters"] = _assign_chapter_ids(assembled["id"], assembled_chapters)
         assembled = validate_document_summary(assembled, title)
+        if selected_chapters and reuse_hierarchy is None:
+            raise ValueError("only_chapters requires reuse_hierarchy")
+        assert_no_stray_scripts(assembled, source_text, field="summary")
         document_rows.append({
             **macro_row,
             "target_key": f"summaries:document:{title}",
@@ -1401,6 +1587,101 @@ def run_summaries(
         "per_document": use_per_document,
         "document_prefixes": prefixes,
     }
+
+
+def load_hierarchy_documents(paths: list[Path]) -> list[dict[str, Any]]:
+    documents = []
+    for path in paths:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if isinstance(payload, dict) and isinstance(payload.get("documents"), list):
+            documents.extend(row for row in payload["documents"] if isinstance(row, dict))
+        elif isinstance(payload, dict) and payload.get("title"):
+            documents.append(payload)
+        elif isinstance(payload, list):
+            documents.extend(row for row in payload if isinstance(row, dict))
+        else:
+            raise ValueError(f"hierarchy input has no documents: {path}")
+    return documents
+
+
+def merge_document_hierarchies(
+    *,
+    corpus_dir: Path,
+    hierarchy_paths: list[Path],
+    corpus_payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    documents = list_corpus_documents(corpus_dir)
+    loaded = load_hierarchy_documents(hierarchy_paths)
+    by_title = {_norm_title(row.get("title")): row for row in loaded}
+    ordered = []
+    for document in documents:
+        match = by_title.get(_norm_title(document["title"]))
+        if match is None:
+            continue
+        cleaned = validate_document_summary(match, document["title"])
+        ordered.append(cleaned)
+    if len(ordered) != len(documents) and len(hierarchy_paths) >= len(documents):
+        missing = [
+            document["title"]
+            for document in documents
+            if _norm_title(document["title"]) not in {_norm_title(row.get("title")) for row in ordered}
+        ]
+        raise ValueError(f"missing per-document hierarchy outputs for: {missing}")
+    titles = [normalize_summary_text(row.get("title")) for row in ordered]
+    if len(titles) != len(set(titles)):
+        raise ValueError("merged hierarchy contains duplicate documents")
+    chapter_ids = []
+    scene_ids = []
+    for document in ordered:
+        for chapter in document.get("chapters") or []:
+            chapter_ids.append(chapter.get("id"))
+            for scene in chapter.get("scenes") or []:
+                scene_ids.append(scene.get("id"))
+    if len(chapter_ids) != len(set(chapter_ids)):
+        raise ValueError("merged hierarchy contains duplicate chapters")
+    if len(scene_ids) != len(set(scene_ids)):
+        raise ValueError("merged hierarchy contains duplicate scenes")
+    corpus_clean = validate_corpus_summary(corpus_payload) if corpus_payload else None
+    return {
+        "corpus_row": {"payload": corpus_clean} if corpus_clean else None,
+        "document_rows": [{"payload": document} for document in ordered],
+        "per_document": True,
+        "merged": True,
+        "system_prompt_sha256": None,
+    }
+
+
+def synthesize_corpus_arcs(
+    *,
+    documents: list[dict[str, Any]],
+    ledger_path: Path,
+    client,
+    max_attempts: int = SUMMARY_MAX_ATTEMPTS,
+    live_path: Path | None = None,
+    raw_dir: Path | None = None,
+    sources: dict[str, dict[str, Any]] | None = None,
+    source_text: str | None = None,
+) -> dict[str, Any]:
+    resolved_live_path = Path(live_path) if live_path is not None else Path(ledger_path).parent / LIVE_STREAM_NAME
+    resolved_raw_dir = Path(raw_dir) if raw_dir is not None else Path(ledger_path).parent / "raw"
+    system_prompt = (
+        "Synthesize corpus-level narrative arcs from the verified per-document summaries. "
+        "Use only the provided summaries and quotes. Return valid JSON and nothing else."
+    )
+    return run_summary_call(
+        target_key="summaries:corpus-arcs",
+        user_prompt=corpus_arcs_from_summaries_prompt(documents),
+        ledger_path=ledger_path,
+        system_prompt=system_prompt,
+        client=client,
+        validator=validate_corpus_summary,
+        max_attempts=max_attempts,
+        live_path=resolved_live_path,
+        raw_dir=resolved_raw_dir,
+        quotes_from_payload=collect_corpus_quotes,
+        sources=sources,
+        source_text=source_text,
+    )
 
 
 def write_summary_outputs(
@@ -1501,16 +1782,75 @@ def cli(argv=None) -> int:
     parser.add_argument("--restore-slot", action="store_true")
     parser.add_argument("--max-attempts", type=int, default=SUMMARY_MAX_ATTEMPTS)
     parser.add_argument("--confirm-inference", action="store_true")
+    parser.add_argument(
+        "--only-chapters",
+        default=None,
+        help="Comma-separated chapter titles or numeric ranges to re-extract",
+    )
+    parser.add_argument(
+        "--reuse-hierarchy",
+        type=Path,
+        default=None,
+        help="Existing verified per-document hierarchy JSON used with --only-chapters",
+    )
+    parser.add_argument(
+        "--synthesize-corpus-arcs",
+        nargs="+",
+        type=Path,
+        help="Verified per-document hierarchy JSON files used to synthesize corpus arcs",
+    )
+    parser.add_argument(
+        "--merge-hierarchies",
+        nargs="+",
+        type=Path,
+        help="Per-document hierarchy JSON files to merge in corpus order",
+    )
+    parser.add_argument(
+        "--corpus-arcs",
+        type=Path,
+        default=None,
+        help="Synthesized corpus-arcs JSON used when merging hierarchies",
+    )
     args = parser.parse_args(argv)
+    corpus_dir = args.corpus_dir or default_corpus_dir()
+    if args.merge_hierarchies:
+        inventory = load_passages_file(args.passages)
+        corpus_payload = None
+        if args.corpus_arcs is not None:
+            loaded = json.loads(Path(args.corpus_arcs).read_text(encoding="utf-8"))
+            corpus_payload = loaded.get("payload") if isinstance(loaded, dict) and "corpus_main_plotline" not in loaded else loaded
+            if isinstance(corpus_payload, dict) and "payload" in corpus_payload and "corpus_main_plotline" not in corpus_payload:
+                corpus_payload = corpus_payload["payload"]
+        extracted = merge_document_hierarchies(
+            corpus_dir=corpus_dir,
+            hierarchy_paths=args.merge_hierarchies,
+            corpus_payload=corpus_payload,
+        )
+        report = write_summary_outputs(
+            args.output_dir,
+            extracted,
+            inventory["sources"],
+            collection=inventory.get("collection") or args.collection,
+            build_id=args.build_id,
+        )
+        print(json.dumps({
+            "documents": len(extracted["document_rows"]),
+            "quote_match_rate": report.get("quote_match_rate"),
+            "passed": report.get("passed"),
+            "merged": True,
+            "qdrant_write": False,
+        }))
+        return 0 if report.get("passed") else 1
     if not args.confirm_inference:
         parser.error("live extraction requires --confirm-inference")
-    corpus_dir = args.corpus_dir or default_corpus_dir()
     per_document = per_document_mode_enabled(
         document_title=args.document,
         document_index=args.document_index,
         per_document=args.per_document,
     )
     frozen_prefix = frozen_prefix_think_compatible(args.think) and not per_document
+    if args.synthesize_corpus_arcs:
+        frozen_prefix = False
     client = LlamaServerClient(
         args.llama_server_url,
         model=args.model,
@@ -1531,6 +1871,28 @@ def cli(argv=None) -> int:
         client.restore_slot(args.slot_filename)
     args.ledger_dir.mkdir(parents=True, exist_ok=True)
     inventory = load_passages_file(args.passages)
+    if args.synthesize_corpus_arcs:
+        documents = load_hierarchy_documents(args.synthesize_corpus_arcs)
+        source_text = "\n".join(document_source_texts(corpus_dir).values())
+        corpus_row = synthesize_corpus_arcs(
+            documents=documents,
+            ledger_path=args.ledger_dir / "summaries.jsonl",
+            client=client,
+            max_attempts=args.max_attempts,
+            live_path=args.ledger_dir / LIVE_STREAM_NAME,
+            raw_dir=args.ledger_dir / "raw",
+            sources=inventory["sources"],
+            source_text=source_text,
+        )
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        write_json(args.output_dir / "corpus-arcs.json", corpus_row["payload"])
+        report = ground_quote_list(collect_corpus_quotes(corpus_row["payload"]), inventory["sources"])
+        print(json.dumps({
+            "quote_match_rate": report["quote_match_rate"],
+            "passed": report["quote_match_rate"] >= QUOTE_MATCH_GATE,
+            "synthesized": True,
+        }))
+        return 0 if report["quote_match_rate"] >= QUOTE_MATCH_GATE else 1
     extracted = run_summaries(
         corpus_dir=corpus_dir,
         ledger_path=args.ledger_dir / "summaries.jsonl",
@@ -1542,6 +1904,8 @@ def cli(argv=None) -> int:
         document_title=args.document,
         document_index=args.document_index,
         per_document=args.per_document,
+        only_chapters=parse_only_chapters(args.only_chapters),
+        reuse_hierarchy=args.reuse_hierarchy,
     )
     report = write_summary_outputs(
         args.output_dir,

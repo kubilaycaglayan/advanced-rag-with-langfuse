@@ -12,12 +12,14 @@ from app.entity_cards.validation import source_inventory
 from app.indexing.teacher_verify import (
     ENTAILMENT_SYSTEM_PROMPT,
     ENTAILMENT_USER_PROMPT,
+    LOCAL_SPAN_KINDS,
     NEIGHBOR_RADIUS,
     cli,
     collect_entity_claim_items,
     collect_hierarchy_items,
     collect_timeline_items,
     entailment_user_prompt,
+    filter_local_span_items,
     neighbor_passages,
     parse_verdict_payload,
     run_verify,
@@ -44,9 +46,11 @@ class FakeVerifyClient:
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls = []
+        self.thinks = []
 
-    def complete(self, messages):
+    def complete(self, messages, think=False):
         self.calls.append(messages)
+        self.thinks.append(bool(think))
         if not self.replies:
             raise AssertionError("unexpected extra verify call")
         return {"message": {"content": self.replies.pop(0)}}
@@ -77,7 +81,7 @@ class TeacherVerifyTests(unittest.TestCase):
 
     def test_neighbor_window_stays_inside_the_same_document(self):
         passages = []
-        for index in range(1, 7):
+        for index in range(1, 9):
             passages.append({
                 "id": f"p-notes-{index}",
                 "text": f"Harbor clerk {index:02d} stored brass key {index:02d} in archive drawer {index:02d} after count {index:02d}.",
@@ -101,13 +105,16 @@ class TeacherVerifyTests(unittest.TestCase):
             "part_end": 1,
         })
         sources = source_inventory(passages)
-        window = neighbor_passages("p-notes-3", sources)
+        window = neighbor_passages("p-notes-4", sources)
         ids = [row["id"] for row in window]
-        self.assertEqual(ids, ["p-notes-1", "p-notes-2", "p-notes-3", "p-notes-4", "p-notes-5"])
-        self.assertEqual(NEIGHBOR_RADIUS, 2)
+        self.assertEqual(
+            ids,
+            ["p-notes-1", "p-notes-2", "p-notes-3", "p-notes-4", "p-notes-5", "p-notes-6", "p-notes-7"],
+        )
+        self.assertEqual(NEIGHBOR_RADIUS, 3)
         self.assertTrue(all(row["book"] == "Harbor Notes" for row in window))
         edge = neighbor_passages("p-notes-1", sources)
-        self.assertEqual([row["id"] for row in edge], ["p-notes-1", "p-notes-2", "p-notes-3"])
+        self.assertEqual([row["id"] for row in edge], ["p-notes-1", "p-notes-2", "p-notes-3", "p-notes-4"])
         self.assertNotIn("p-ledger-1", [row["id"] for row in edge])
 
     def test_collectors_cover_timeline_hierarchy_and_entity_claims(self):
@@ -230,17 +237,25 @@ class TeacherVerifyTests(unittest.TestCase):
             client = FakeVerifyClient([
                 json.dumps({"verdict": "supported", "reason": "The passage states the clerk stored the key."}),
                 json.dumps({"verdict": "contradicted", "reason": "The passage says the pier was closed."}),
+                json.dumps({"verdict": "contradicted", "reason": "The thinking pass still finds the opposite pier claim."}),
                 json.dumps({"verdict": "unsupported", "reason": "The passages do not mention a lighthouse."}),
             ])
             first = run_verify(items=items, sources=self.sources, client=client, ledger_path=ledger)
-            self.assertEqual(len(client.calls), 3)
+            self.assertEqual(len(client.calls), 4)
+            self.assertEqual(client.thinks, [False, False, True, False])
             self.assertEqual(first["supported"], 1)
             self.assertEqual(first["contradicted"], 1)
             self.assertEqual(first["unsupported"], 1)
             self.assertEqual(first["flagged_count"], 2)
+            self.assertEqual(first["stage1_contradicted"], 1)
+            self.assertEqual(first["stage2_adjudicated"], 1)
             self.assertAlmostEqual(first["supported_rate"], 1 / 3)
             self.assertIn("p-notes-2", client.calls[0][1]["content"])
             self.assertIn("neighbor", client.calls[0][1]["content"].casefold())
+            contradicted = next(row for row in first["items"] if row["verdict"] == "contradicted")
+            self.assertEqual(contradicted["stage1_verdict"], "contradicted")
+            self.assertEqual(contradicted["stage2_verdict"], "contradicted")
+            self.assertTrue(contradicted["adjudicated"])
             resumed = FakeVerifyClient([])
             second = run_verify(items=items, sources=self.sources, client=resumed, ledger_path=ledger)
             self.assertEqual(resumed.calls, [])
@@ -287,6 +302,106 @@ class TeacherVerifyTests(unittest.TestCase):
                 "--output-dir", "/tmp",
                 "--confirm-inference",
             ])
+
+    def test_local_span_filter_skips_macro_summary_kinds(self):
+        mixed = collect_timeline_items({
+            "events": [{
+                "fact": "Mira Chen stored the brass key after the inventory count.",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "document": "Harbor Notes",
+                "order": 1,
+                "status": "matched",
+                "members": ["p-notes-2"],
+            }]
+        }) + collect_hierarchy_items({
+            "documents": [{
+                "id": "harbor-notes",
+                "title": "Harbor Notes",
+                "summary": "The archive clerk stored and later released the brass key.",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "members": ["p-notes-2"],
+                "main_plotline": {
+                    "title": "Key custody",
+                    "summary": "The brass key stays in the archive until release.",
+                    "quote": "The brass key remained in the locked archive drawer until Mira Chen signed the release form.",
+                    "members": ["p-notes-4"],
+                },
+                "chapters": [{
+                    "id": "harbor-notes-ch-1",
+                    "title": "Inventory",
+                    "summary": "The clerk stored the brass key during inventory.",
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    "members": ["p-notes-2"],
+                    "scenes": [{
+                        "id": "harbor-notes-ch-1-sc-1",
+                        "title": "Drawer",
+                        "summary": "Mira Chen stored the brass key in the archive drawer.",
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                        "members": ["p-notes-2"],
+                    }],
+                }],
+            }]
+        })
+        kinds = {item["kind"] for item in mixed}
+        self.assertTrue({"document", "plotline", "chapter", "scene", "timeline_event"} <= kinds)
+        local = filter_local_span_items(mixed)
+        self.assertEqual({item["kind"] for item in local}, {"timeline_event", "scene"})
+        self.assertEqual(set(LOCAL_SPAN_KINDS), {"timeline_event", "scene", "entity_claim", "entity_relationship"})
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "verify.jsonl"
+            client = FakeVerifyClient([
+                json.dumps({"verdict": "supported", "reason": "The passage states the clerk stored the key."}),
+                json.dumps({"verdict": "supported", "reason": "The scene quote is stated in the passage."}),
+            ])
+            summary = run_verify(items=mixed, sources=self.sources, client=client, ledger_path=ledger)
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(len(client.calls), 2)
+            self.assertEqual({row["kind"] for row in summary["items"]}, {"timeline_event", "scene"})
+            self.assertTrue(summary["local_span_only"])
+
+    def test_two_stage_adjudication_runs_think_only_on_contradicted(self):
+        items = collect_timeline_items({
+            "events": [
+                {
+                    "fact": "Mira Chen stored the brass key after the inventory count.",
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    "document": "Harbor Notes",
+                    "order": 1,
+                    "status": "matched",
+                    "members": ["p-notes-2"],
+                },
+                {
+                    "fact": "Harbor City opened the east pier during the winter storm.",
+                    "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                    "document": "Harbor Notes",
+                    "order": 2,
+                    "status": "matched",
+                    "members": ["p-notes-3"],
+                },
+            ]
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "verify.jsonl"
+            client = FakeVerifyClient([
+                json.dumps({"verdict": "supported", "reason": "The passage states the clerk stored the key."}),
+                json.dumps({"verdict": "contradicted", "reason": "The first pass inverted the pier claim."}),
+                json.dumps({"verdict": "supported", "reason": "The thinking pass recovered the closed-pier wording."}),
+            ])
+            summary = run_verify(items=items, sources=self.sources, client=client, ledger_path=ledger)
+            self.assertEqual(client.thinks, [False, False, True])
+            self.assertEqual(summary["supported"], 2)
+            self.assertEqual(summary["contradicted"], 0)
+            self.assertEqual(summary["stage1_contradicted"], 1)
+            self.assertEqual(summary["stage2_adjudicated"], 1)
+            self.assertEqual(summary["stage2_overturned"], 1)
+            overturned = next(row for row in summary["items"] if row.get("adjudicated"))
+            self.assertEqual(overturned["stage1_verdict"], "contradicted")
+            self.assertEqual(overturned["stage2_verdict"], "supported")
+            self.assertEqual(overturned["verdict"], "supported")
+            self.assertTrue(overturned["adjudicated"])
+            ledger_rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertTrue(any(row.get("needs_adjudication") for row in ledger_rows))
+            self.assertTrue(any(row.get("stage") == 2 and row.get("think") is True for row in ledger_rows))
 
 
 if __name__ == "__main__":

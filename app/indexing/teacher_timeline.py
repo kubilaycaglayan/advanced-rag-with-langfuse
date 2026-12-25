@@ -26,6 +26,7 @@ from app.entity_cards.teacher_extract import (
     extract_json_text,
     frozen_prefix_think_compatible,
     ledger_key,
+    load_corpus_document_texts,
     message_content,
     message_reasoning_content,
     per_document_mode_enabled,
@@ -51,7 +52,8 @@ from app.identity import canonical_json
 QUOTE_MATCH_GATE = 0.90
 TIMELINE_MAX_ATTEMPTS = 4
 DOCUMENT_EVENT_MIN = 20
-DOCUMENT_EVENT_MAX = 35
+DOCUMENT_EVENT_TARGET_MAX = 35
+DOCUMENT_EVENT_MAX = 45
 QUOTE_WORD_TARGET_MIN = 8
 QUOTE_WORD_TARGET_MAX = 25
 EXCERPT_WORD_COUNT = 20
@@ -60,6 +62,85 @@ DOCUMENT_MISMATCH = "quotation document mismatch"
 QUOTE_MISMATCH = "quotation mismatch"
 EVENT_FIELDS = ("fact", "people", "document", "chapter", "order", "quote")
 _PUNCT_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+WATCHED_SCRIPT_RANGES = {
+    "cjk": (
+        (0x3400, 0x4DBF),
+        (0x4E00, 0x9FFF),
+        (0xF900, 0xFAFF),
+        (0x20000, 0x2A6DF),
+        (0x2A700, 0x2B73F),
+        (0x2B740, 0x2B81F),
+        (0x2B820, 0x2CEAF),
+    ),
+    "cyrillic": ((0x0400, 0x04FF), (0x0500, 0x052F), (0x2DE0, 0x2DFF), (0xA640, 0xA69F)),
+    "arabic": ((0x0600, 0x06FF), (0x0750, 0x077F), (0x08A0, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)),
+    "hangul": ((0x1100, 0x11FF), (0x3130, 0x318F), (0xAC00, 0xD7AF)),
+    "devanagari": ((0x0900, 0x097F), (0xA8E0, 0xA8FF)),
+}
+
+
+def _char_watched_script(character: str) -> str | None:
+    code = ord(character)
+    for name, ranges in WATCHED_SCRIPT_RANGES.items():
+        if any(start <= code <= end for start, end in ranges):
+            return name
+    return None
+
+
+def scripts_in_text(text: str | None) -> set[str]:
+    found: set[str] = set()
+    for character in str(text or ""):
+        script = _char_watched_script(character)
+        if script:
+            found.add(script)
+    return found
+
+
+def stray_script_characters(extracted: str | None, source_text: str | None) -> list[str]:
+    """Return unexpected watched-script characters absent from the source text."""
+    allowed = scripts_in_text(source_text)
+    stray: list[str] = []
+    seen: set[str] = set()
+    for character in str(extracted or ""):
+        script = _char_watched_script(character)
+        if script and script not in allowed and character not in seen:
+            seen.add(character)
+            stray.append(character)
+    return stray
+
+
+def collect_payload_strings(value: Any) -> list[str]:
+    found: list[str] = []
+    if isinstance(value, str):
+        found.append(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            found.extend(collect_payload_strings(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.extend(collect_payload_strings(item))
+    return found
+
+
+def assert_no_stray_scripts(extracted: Any, source_text: str | None, *, field: str = "text") -> None:
+    if source_text is None:
+        return
+    stray: list[str] = []
+    seen: set[str] = set()
+    for chunk in collect_payload_strings(extracted):
+        for character in stray_script_characters(chunk, source_text):
+            if character not in seen:
+                seen.add(character)
+                stray.append(character)
+    if stray:
+        raise IncompleteWindow(
+            f"{field} contains unexpected non-source-script characters: {''.join(stray[:8])}"
+        )
+
+
+def document_source_texts(corpus_dir: Path) -> dict[str, str]:
+    return {row["title"]: row["text"] for row in load_corpus_document_texts(corpus_dir)}
+
 
 TIMELINE_USER_PROMPT = """Extract chronological plot events using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
@@ -170,7 +251,7 @@ def timeline_user_prompt(
 ) -> str:
     prompt = TIMELINE_USER_PROMPT.format(
         event_min=DOCUMENT_EVENT_MIN,
-        event_max=DOCUMENT_EVENT_MAX,
+        event_max=DOCUMENT_EVENT_TARGET_MAX,
         quote_target_min=QUOTE_WORD_TARGET_MIN,
         quote_target_max=QUOTE_WORD_TARGET_MAX,
         quote_min=QUOTE_WORD_MIN,
@@ -210,7 +291,7 @@ def timeline_repair_prompt(
         opening=str(opening_excerpt or "").strip() or "(opening excerpt unavailable)",
         closing=str(closing_excerpt or "").strip() or "(closing excerpt unavailable)",
         event_min=DOCUMENT_EVENT_MIN,
-        event_max=DOCUMENT_EVENT_MAX,
+        event_max=DOCUMENT_EVENT_TARGET_MAX,
         kept_count=kept_count,
         failed_events="\n".join(lines) if lines else "- none",
     )
@@ -285,6 +366,7 @@ def _optional_event_quote(value: Any) -> str | None:
 def validate_timeline_payload(
     payload: dict[str, Any],
     document_title: str | None = None,
+    source_text: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise IncompleteWindow("timeline payload must be an object")
@@ -326,7 +408,9 @@ def validate_timeline_payload(
     if not cleaned:
         raise IncompleteWindow("timeline events were empty after dropping invalid quotes")
     cleaned.sort(key=lambda row: (row["order"], row["document"], row["fact"]))
-    return {"events": deduplicate_events(cleaned)}
+    cleaned_payload = {"events": deduplicate_events(cleaned)}
+    assert_no_stray_scripts(cleaned_payload, source_text, field="timeline")
+    return cleaned_payload
 
 
 def _event_keys(event: dict[str, Any]) -> set[str]:
@@ -587,6 +671,7 @@ def run_document_timeline(
     live_path: Path,
     raw_dir: Path,
     sources: dict[str, dict[str, Any]] | None = None,
+    source_text: str | None = None,
 ) -> dict[str, Any]:
     title = document["title"]
     target_key = timeline_target_key(title)
@@ -633,7 +718,7 @@ def run_document_timeline(
                 raw_content,
                 message_reasoning_content(response),
             )
-            cleaned = validate_timeline_payload(parse_timeline_json(raw_content), title)
+            cleaned = validate_timeline_payload(parse_timeline_json(raw_content), title, source_text)
             if sources is not None:
                 event_count = len(cleaned["events"])
                 if not (DOCUMENT_EVENT_MIN <= event_count <= DOCUMENT_EVENT_MAX):
@@ -682,7 +767,7 @@ def run_document_timeline(
                             repair_reasoning,
                             encoding="utf-8",
                         )
-                    repaired = validate_timeline_payload(parse_timeline_json(repair_content), title)
+                    repaired = validate_timeline_payload(parse_timeline_json(repair_content), title, source_text)
                     merged_events = merge_repaired_events(kept, repaired["events"], title)
                     merged_count = len(merged_events)
                     if not (DOCUMENT_EVENT_MIN <= merged_count <= DOCUMENT_EVENT_MAX):
@@ -766,6 +851,7 @@ def run_timeline(
     prefixes = []
     summary: dict[str, Any] | None = None
     shared_prompt = None
+    source_texts = document_source_texts(corpus_dir)
     if not use_per_document:
         shared_prompt, summary = corpus_system_prefix(corpus_dir, system_instruction=system_instruction)
 
@@ -792,6 +878,7 @@ def run_timeline(
             live_path=resolved_live_path,
             raw_dir=resolved_raw_dir,
             sources=sources,
+            source_text=source_texts.get(title),
         )
         rows.append(row)
         document_events.append((title, row["payload"]["events"]))
@@ -808,6 +895,93 @@ def run_timeline(
         "per_document": use_per_document,
         "document_prefixes": prefixes,
     }
+
+
+def _load_json(path: Path) -> Any:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def load_document_timeline_events(path: Path, document_title: str | None = None) -> list[dict[str, Any]]:
+    payload = _load_json(path)
+    events: list[dict[str, Any]] = []
+    if isinstance(payload, dict):
+        if isinstance(payload.get("events"), list):
+            events = [row for row in payload["events"] if isinstance(row, dict)]
+        elif isinstance(payload.get("rows"), list):
+            for row in payload["rows"]:
+                if isinstance(row, dict) and isinstance(row.get("payload"), dict):
+                    events.extend(
+                        event for event in (row["payload"].get("events") or []) if isinstance(event, dict)
+                    )
+        elif isinstance(payload.get("payload"), dict):
+            events = [row for row in (payload["payload"].get("events") or []) if isinstance(row, dict)]
+    elif isinstance(payload, list):
+        events = [row for row in payload if isinstance(row, dict)]
+    cleaned = []
+    for event in events:
+        row = public_event(event, document_title or event.get("document"))
+        if row.get("fact") and row.get("quote"):
+            cleaned.append(row)
+    return cleaned
+
+
+def resolve_timeline_input(path: Path) -> Path:
+    candidate = Path(path)
+    if candidate.is_file():
+        return candidate
+    for name in ("timeline-grounded.json", "timeline-raw.json", "events.json"):
+        nested = candidate / name
+        if nested.is_file():
+            return nested
+        nested = candidate / "timeline" / name
+        if nested.is_file():
+            return nested
+    raise FileNotFoundError(f"no timeline output found in {path}")
+
+
+def merge_per_document_timelines(
+    *,
+    corpus_dir: Path,
+    input_paths: list[Path],
+    sources: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    documents = list_corpus_documents(corpus_dir)
+    by_title: dict[str, list[dict[str, Any]]] = {}
+    for path in input_paths:
+        resolved = resolve_timeline_input(path)
+        loaded = load_document_timeline_events(resolved)
+        for event in loaded:
+            title = str(event.get("document") or "").strip()
+            if not title:
+                continue
+            by_title.setdefault(title, []).append(event)
+    document_events = []
+    selected = []
+    for document in documents:
+        title = document["title"]
+        events = by_title.get(title) or []
+        if not events:
+            continue
+        selected.append(document)
+        document_events.append((title, events))
+    missing = [document["title"] for document in documents if document["title"] not in {row["title"] for row in selected}]
+    if missing and len(input_paths) >= len(documents):
+        raise ValueError(f"missing per-document timeline outputs for: {missing}")
+    events, dedup_dropped = merge_document_events(document_events)
+    extracted = {
+        "system_prompt_sha256": None,
+        "corpus": None,
+        "documents": selected,
+        "rows": [],
+        "events": events,
+        "dedup_dropped": dedup_dropped,
+        "per_document": True,
+        "merged": True,
+    }
+    if sources is not None:
+        report = ground_timeline(events, sources)
+        extracted["grounded"] = report
+    return extracted
 
 
 def write_timeline_outputs(output_dir: Path, extracted: dict[str, Any], sources: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -863,7 +1037,31 @@ def cli(argv=None) -> int:
     parser.add_argument("--restore-slot", action="store_true")
     parser.add_argument("--max-attempts", type=int, default=TIMELINE_MAX_ATTEMPTS)
     parser.add_argument("--confirm-inference", action="store_true")
+    parser.add_argument(
+        "--merge-inputs",
+        nargs="+",
+        type=Path,
+        help="Merge per-document timeline outputs in corpus order without a teacher call",
+    )
     args = parser.parse_args(argv)
+    if args.merge_inputs:
+        args.ledger_dir.mkdir(parents=True, exist_ok=True)
+        inventory = load_passages_file(args.passages)
+        extracted = merge_per_document_timelines(
+            corpus_dir=args.corpus_dir,
+            input_paths=args.merge_inputs,
+            sources=inventory["sources"],
+        )
+        report = write_timeline_outputs(args.output_dir, extracted, inventory["sources"])
+        print(json.dumps({
+            "events": len(extracted["events"]),
+            "documents": len(extracted["documents"]),
+            "quote_match_rate": report["quote_match_rate"],
+            "passed": report["passed"],
+            "dedup_dropped": int(extracted.get("dedup_dropped") or 0) + int(report.get("dedup_dropped") or 0),
+            "merged": True,
+        }))
+        return 0 if report.get("passed") else 1
     if not args.confirm_inference:
         parser.error("live extraction requires --confirm-inference")
     per_document = per_document_mode_enabled(
