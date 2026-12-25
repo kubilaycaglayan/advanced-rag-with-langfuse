@@ -94,7 +94,7 @@ Return valid JSON matching this schema and nothing else:
 High-priority factual traps to hunt systematically:
 1. simile_literalization: check EVERY strong literal label (e.g. twin, sibling, biological parent, spouse, owner, murderer). If the text only uses a simile or comparison ("could have been X", "like X", "resembled X"), asserting literal X is a serious error.
 2. agency_or_direction: verify WHO actually committed each death, crime, assault, imprisonment, discovery, or betrayal. Never allow "A killed/murdered B" if B died by suicide, accident, or another actor C. Never invert subject and object (who harmed whom).
-3. kinship_or_role: verify exact family/biological/legal/professional links, multi-step relations (a sibling's grandchild is a great-niece/great-nephew, not a grandchild), and possessives ("A's relative" wrongly attributed to B).
+3. kinship_or_role: verify exact family/biological/legal/professional links, multi-step relations (a sibling's grandchild is a great-niece/great-nephew, not a grandchild), and possessives ("A's relative" wrongly attributed to B). Before rewriting any kinship link, verify pronoun antecedents across surrounding sentences (e.g., if a sentence says "X was not the one — it was her sister Y", verify whose sister Y is and what Y's true relationship to every other named person is before writing the correction).
 4. gender_or_pronoun: verify character genders, pronoun referents, and duplicated/garbled character names.
 5. borrowed_identity: if person A uses person B's passport, name, or identity, do NOT attribute A's actions literally to B.
 6. numeric_or_date: verify specific numbers, ages, counts, dates, durations (e.g. weeks vs months vs years), and chapter-boundary drift (a chapter summary attributing events from a different chapter).
@@ -594,6 +594,19 @@ def run_cross_document_audit(
             try:
                 res = client.complete(messages, prompt_cache_key=cache_key)
                 last_usage = res.get("usage")
+                if res.get("finish_reason") == "length" and not str(res.get("content") or "").strip():
+                    last_error = "completion exhausted max_completion_tokens on reasoning with empty content (skipping retry to save budget)"
+                    append(ledger_path, {
+                        "batch_id": batch["batch_id"],
+                        "batch_kind": batch["batch_kind"],
+                        "model": client.model,
+                        "prompt_sha256": p_sha,
+                        "status": "failed",
+                        "attempt": attempt,
+                        "error": last_error,
+                        "usage": last_usage,
+                    })
+                    break
                 parsed = parse_audit_response(res["content"], valid_node_ids=valid_ids)
                 verified = verify_finding_quotes(
                     parsed,
