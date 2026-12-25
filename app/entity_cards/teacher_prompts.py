@@ -13,6 +13,24 @@ PASS1_CLASS_LIMITS: dict[str, int] = {
     "unknown": 5,
 }
 
+PASS1_PER_DOCUMENT_CLASS_LIMITS: dict[str, int] = {
+    "person": 25,
+    "organization": 10,
+    "place": 10,
+    "event": 10,
+    "object": 6,
+    "publication": 5,
+    "unknown": 3,
+}
+
+QUOTE_WORD_TARGET_MIN = 8
+QUOTE_WORD_TARGET_MAX = 25
+ENTITY_QUOTE_WORD_MAX = 80
+TYPOGRAPHY_GROUNDING_NOTE = (
+    "Downstream grounding automatically normalizes curly versus straight quotation marks, "
+    "apostrophes, and whitespace. Do not deliberate typography differences when selecting verbatim quotes."
+)
+
 PASS1_USER_PROMPT = """Extract a global canonical entity roster for one entity class using ONLY the provided corpus.
 Return valid JSON matching this schema and nothing else:
 {
@@ -38,6 +56,35 @@ Rules:
 - entity_class on every row MUST equal the requested class.
 
 Requested class: {entity_class}
+"""
+
+PASS1_PER_DOCUMENT_USER_PROMPT = """Extract a canonical entity roster for one entity class using ONLY the single provided document.
+Return valid JSON matching this schema and nothing else:
+{
+  "entity_class": "person|organization|place|object|event|publication|unknown",
+  "entities": [
+    {
+      "canonical_name": "string",
+      "entity_class": "person|organization|place|object|event|publication|unknown",
+      "aliases": ["string"],
+      "disambiguation": "string",
+      "documents": ["document title"]
+    }
+  ]
+}
+Rules:
+- Include at most {max_entities} entities for the requested class, ordered from most central to least central.
+- Prioritize: (1) the most frequently mentioned and plot-central entities in this document, (2) any entity that has nicknames, aliases, titles, code names, or alternate identities (including official vs informal names), and (3) entities whose names collide with another distinct entity.
+- Omit minor one-off background mentions that have no aliases, name collisions, or recurring plot role (downstream keyword/passage search handles those).
+- Resolve nicknames, titles, and alternate identities to one canonical name.
+- Keep distinct referents separate when names collide; explain the distinction in disambiguation.
+- The documents array on every row MUST contain exactly this document title: {document_title}
+- Do not infer or invent unsupported entities; omit uncertain names.
+- Do not import entities, roles, or aliases that appear only in other documents.
+- entity_class on every row MUST equal the requested class.
+
+Requested class: {entity_class}
+Document title: {document_title}
 """
 
 PASS2_USER_PROMPT = """Extract a complete, grounded entity card for the target entity below using ONLY the provided corpus.
@@ -83,6 +130,53 @@ Target entity: {canonical_name} ({entity_class})
 Known aliases from roster: {aliases}
 """
 
+PASS2_PER_DOCUMENT_USER_PROMPT = """Extract a complete, grounded entity card for the target entity below using ONLY the single provided document.
+Return valid JSON matching this schema and nothing else:
+{
+  "canonical_name": "string",
+  "entity_class": "person|organization|place|object|event|publication|unknown",
+  "aliases": [{"name": "string", "context": "string", "quote": "exact short verbatim quote", "document": "document title"}],
+  "claims": [
+    {"topic": "Identity|Skills|Work|Relationships|Places|Possessions|Events|Other",
+     "fact": "concise factual statement",
+     "epistemic_status": "verified_fact|false_premise_disproven|dismissed_truth_confirmed|alleged_unverified",
+     "held_by": "who believed/claimed it if not ground truth (empty string if verified_fact)",
+     "resolution": "what proved it false or confirmed it true (empty string if none)",
+     "document": "document title",
+     "quote": "exact 8-25 word verbatim quote from the document",
+     "resolution_quote": "optional exact 8-25 word verbatim quote establishing the reversal"}
+  ],
+  "relationships": [
+    {"target": "canonical name of other entity",
+     "relation": "short relation label",
+     "qualification": "brief context/timeframe",
+     "document": "document title",
+     "quote": "exact 8-25 word verbatim quote from the document"}
+  ]
+}
+Rules:
+- Include facts and aliases from THIS document only, resolving nicknames, titles, and alternate identities to this entity.
+- Keep the card concise: at most 10 distinct aliases, at most 25 highest-value claims, and at most 15 key relationships.
+- Do not emit redundant variations of the same fact. Cover core traits, work, places, and events, and include ALL major epistemic reversals or false premises that occur in this document.
+- Distinguish established ground truth from in-universe false premises, cover stories, or dismissed truths that are later reversed; label `epistemic_status` accurately so small downstream models never confuse an early false belief with final ground truth.
+- Every quote MUST be copied character-for-character from the provided document, preserving exact spelling, wording, and punctuation.
+- Target quotes of 8-25 words. A valid verbatim sentence of 3-80 words is allowed when a shorter contiguous span cannot carry the fact.
+- Every alias and relationship quote MUST be an exact contiguous phrase copied directly from the document (never a summary or paraphrase), and every alias quote must literally contain that alias as written in the document.
+- Never paraphrase, condense, or invent dialogue. Never use a bare document title as an alias quote.
+- If an exact verbatim quote cannot be recalled, omit that alias, claim, or relationship.
+- Do not infer or invent unsupported facts; omit uncertain claims.
+- Do not import facts, roles, aliases, or quotes from any other document.
+- ENTITY ANCHORING (critical): Every `fact`, `qualification`, and `target` that names a specific person, place, organization, or event MUST have that name (or a clear alias) literally appear in the supporting `quote` OR in the sentence immediately surrounding the quote in the document. Do NOT attribute a fact to a named entity when the quote only uses pronouns (he/she/they/it) or refers to a different character.
+- NO PRONOUN-ONLY ATTRIBUTION: Do NOT use a quote that consists primarily of first-person pronouns (I, my, me) or third-person pronouns (he, she, they) to support a claim about a named entity unless the quote also contains that entity's name or a unique identifying alias. If the quote is dialogue spoken by a character, the speaker must be identifiable as the target entity from the quote text itself or its immediate context.
+- NO CROSS-ENTITY BLEED: When multiple entities share similar roles (e.g., multiple parents, multiple siblings, multiple victims), verify that the quote's context unambiguously refers to the target entity. If a quote could plausibly belong to a different entity with the same role, omit it or choose a quote that explicitly names the target entity.
+- DOCUMENT MATCHING: The `document` field on every alias, claim, and relationship MUST be exactly this document title: {document_title}
+- TYPOGRAPHY: {typography_note}
+
+Target entity: {canonical_name} ({entity_class})
+Known aliases from roster: {aliases}
+Document title: {document_title}
+"""
+
 EPISTEMIC_STATUSES = (
     "verified_fact",
     "false_premise_disproven",
@@ -108,9 +202,24 @@ CLAIM_TOPICS = (
 )
 
 
-def pass1_user_prompt(entity_class: str) -> str:
+def pass1_user_prompt(
+    entity_class: str,
+    *,
+    per_document: bool = False,
+    document_title: str | None = None,
+) -> str:
     if entity_class not in CLASSES:
         raise ValueError(f"unknown entity class: {entity_class}")
+    if per_document:
+        title = str(document_title or "").strip()
+        if not title:
+            raise ValueError("document_title is required for per-document Pass 1")
+        max_entities = PASS1_PER_DOCUMENT_CLASS_LIMITS[entity_class]
+        return (
+            PASS1_PER_DOCUMENT_USER_PROMPT.replace("{entity_class}", entity_class)
+            .replace("{max_entities}", str(max_entities))
+            .replace("{document_title}", title)
+        )
     max_entities = PASS1_CLASS_LIMITS[entity_class]
     return (
         PASS1_USER_PROMPT.replace("{entity_class}", entity_class)
@@ -118,7 +227,14 @@ def pass1_user_prompt(entity_class: str) -> str:
     )
 
 
-def pass2_user_prompt(canonical_name: str, entity_class: str, aliases) -> str:
+def pass2_user_prompt(
+    canonical_name: str,
+    entity_class: str,
+    aliases,
+    *,
+    per_document: bool = False,
+    document_title: str | None = None,
+) -> str:
     if entity_class not in CLASSES:
         raise ValueError(f"unknown entity class: {entity_class}")
     name = str(canonical_name).strip()
@@ -128,6 +244,17 @@ def pass2_user_prompt(canonical_name: str, entity_class: str, aliases) -> str:
         alias_text = aliases
     else:
         alias_text = ", ".join(str(item).strip() for item in (aliases or []) if str(item).strip()) or "(none)"
+    if per_document:
+        title = str(document_title or "").strip()
+        if not title:
+            raise ValueError("document_title is required for per-document Pass 2")
+        return (
+            PASS2_PER_DOCUMENT_USER_PROMPT.replace("{canonical_name}", name)
+            .replace("{entity_class}", entity_class)
+            .replace("{aliases}", alias_text)
+            .replace("{document_title}", title)
+            .replace("{typography_note}", TYPOGRAPHY_GROUNDING_NOTE)
+        )
     return (
         PASS2_USER_PROMPT.replace("{canonical_name}", name)
         .replace("{entity_class}", entity_class)

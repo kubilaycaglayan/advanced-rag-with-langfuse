@@ -29,12 +29,14 @@ from app.entity_cards.teacher_extract import (
     corpus_system_prefix,
     deduplicate_roster,
     llama_server_payload,
+    merge_per_document_cards,
     pass1_target_key,
     run_ledger_call,
     run_pass1,
     run_pass2,
     safe_target_filename,
     select_pilot_entities,
+    single_document_system_prefix,
     teacher_messages,
     validate_pass1_payload,
     validate_pass2_payload,
@@ -59,9 +61,13 @@ from app.entity_cards.teacher_ground import (
     _is_pronoun_only_quote,
 )
 from app.entity_cards.teacher_prompts import (
+    ENTITY_QUOTE_WORD_MAX,
     PASS1_CLASS_LIMITS,
+    PASS1_PER_DOCUMENT_CLASS_LIMITS,
     PASS1_USER_PROMPT,
+    PASS2_PER_DOCUMENT_USER_PROMPT,
     PASS2_USER_PROMPT,
+    TYPOGRAPHY_GROUNDING_NOTE,
     pass1_user_prompt,
     pass2_user_prompt,
     retry_user_prompt,
@@ -728,7 +734,7 @@ class TeacherEntityCardTests(unittest.TestCase):
                     "slot_filename": slot_filename,
                 })
 
-        def fake_run_pass1(*, corpus_dir, ledger_path, client, system_instruction=None):
+        def fake_run_pass1(*, corpus_dir, ledger_path, client, system_instruction=None, **_kwargs):
             return {"system_prompt_sha256": "abc", "corpus": {}, "classes": [], "roster": []}
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -2156,6 +2162,306 @@ class TeacherEntityCardTests(unittest.TestCase):
         self.assertEqual(attr["status"], "attribution_mismatch")
         missing = attr.get("missing_entities", [])
         self.assertTrue(any(e["canonical_name"] == "Alexander Zalachenko" for e in missing))
+
+    def test_per_document_pass1_caps_and_prompts_are_corpus_agnostic(self):
+        expected = {
+            "person": 25,
+            "organization": 10,
+            "place": 10,
+            "event": 10,
+            "object": 6,
+            "publication": 5,
+            "unknown": 3,
+        }
+        self.assertEqual(PASS1_PER_DOCUMENT_CLASS_LIMITS, expected)
+        self.assertEqual(PASS1_CLASS_LIMITS["person"], 40)
+        for entity_class in CLASSES:
+            prompt = pass1_user_prompt(entity_class, per_document=True, document_title="Harbor Notes")
+            self.assertIn(f"Include at most {expected[entity_class]} entities", prompt)
+            self.assertIn("Document title: Harbor Notes", prompt)
+            self.assertIn("ONLY the single provided document", prompt)
+            folded = prompt.casefold()
+            for term in CORPUS_SPECIFIC_TERMS:
+                self.assertNotIn(term, folded)
+        overflow = {
+            "entity_class": "unknown",
+            "entities": [
+                {
+                    "canonical_name": f"Relic {index}",
+                    "entity_class": "unknown",
+                    "aliases": [],
+                    "disambiguation": "",
+                    "documents": ["Other Title"],
+                }
+                for index in range(5)
+            ],
+        }
+        cleaned = validate_pass1_payload(
+            overflow,
+            "unknown",
+            per_document=True,
+            document_title="Harbor Notes",
+            source_text="A clerk opened the archive before dawn.",
+        )
+        self.assertEqual(len(cleaned["entities"]), 3)
+        self.assertTrue(all(row["documents"] == ["Harbor Notes"] for row in cleaned["entities"]))
+
+    def test_per_document_pass2_quote_ceiling_typography_and_stray_script(self):
+        prompt = pass2_user_prompt(
+            "Alex Rivera",
+            "person",
+            ["Rivera"],
+            per_document=True,
+            document_title="Harbor Notes",
+        )
+        self.assertIn("exact 8-25 word verbatim quote", prompt)
+        self.assertIn("3-80 words is allowed", prompt)
+        self.assertIn(TYPOGRAPHY_GROUNDING_NOTE, prompt)
+        self.assertIn("Document title: Harbor Notes", prompt)
+        self.assertEqual(ENTITY_QUOTE_WORD_MAX, 80)
+        self.assertEqual(QUOTE_WORD_MAX, 40)
+        folded = (prompt + "\n" + PASS2_PER_DOCUMENT_USER_PROMPT).casefold()
+        for term in CORPUS_SPECIFIC_TERMS:
+            self.assertNotIn(term, folded)
+
+        long_quote = " ".join(f"word{index}" for index in range(1, 51))
+        too_long = " ".join(f"word{index}" for index in range(1, 82))
+        source = f"Alex Rivera recorded that {long_quote} before dawn."
+        payload = {
+            "canonical_name": "Alex Rivera",
+            "entity_class": "person",
+            "aliases": [],
+            "claims": [{
+                "topic": "Work",
+                "fact": "Recorded a long inventory sentence.",
+                "epistemic_status": "verified_fact",
+                "held_by": "",
+                "resolution": "",
+                "document": "Wrong Title",
+                "quote": long_quote,
+                "resolution_quote": "",
+            }],
+            "relationships": [],
+        }
+        accepted = validate_pass2_payload(
+            payload,
+            "Alex Rivera",
+            "person",
+            per_document=True,
+            document_title="Harbor Notes",
+            source_text=source,
+        )
+        self.assertEqual(accepted["claims"][0]["document"], "Harbor Notes")
+        self.assertEqual(accepted["claims"][0]["quote"], long_quote)
+        legacy_payload = json.loads(json.dumps(payload))
+        legacy_payload["aliases"] = [{"name": "Rivera", "context": "short", "quote": "Call me Rivera"}]
+        legacy = validate_pass2_payload(legacy_payload, "Alex Rivera", "person")
+        self.assertEqual(legacy["claims"], [])
+        payload["claims"][0]["quote"] = too_long
+        rejected = validate_pass2_payload(
+            {**payload, "aliases": [{"name": "Rivera", "context": "short", "quote": "Call me Rivera"}]},
+            "Alex Rivera",
+            "person",
+            per_document=True,
+            document_title="Harbor Notes",
+            source_text=source + " Call me Rivera",
+        )
+        self.assertEqual(rejected["claims"], [])
+        with self.assertRaises(IncompleteWindow):
+            validate_pass2_payload(
+                {
+                    "canonical_name": "Alex Rivera",
+                    "entity_class": "person",
+                    "aliases": [{"name": "Rivera", "context": "short", "quote": "Call me Rivera 绑"}],
+                    "claims": [],
+                    "relationships": [],
+                },
+                "Alex Rivera",
+                "person",
+                per_document=True,
+                document_title="Harbor Notes",
+                source_text="Call me Rivera after the night shift.",
+            )
+
+    def test_per_document_extract_uses_single_document_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "notes.txt").write_text("Alex Rivera opened the archive before dawn.", encoding="utf-8")
+            (corpus / "ledger.txt").write_text("Mira Chen stored the brass key after inventory.", encoding="utf-8")
+            prefix, summary = single_document_system_prefix(corpus, "notes")
+            self.assertEqual(summary["document_count"], 1)
+            self.assertIn("=== DOCUMENT: notes ===", prefix)
+            self.assertNotIn("Mira Chen stored the brass key", prefix)
+            replies = [json.dumps({"entity_class": entity_class, "entities": []}) for entity_class in CLASSES]
+            client = FakeClient(replies)
+            result = run_pass1(
+                corpus_dir=corpus,
+                ledger_path=Path(tmp) / "pass1.jsonl",
+                client=client,
+                document_title="notes",
+                per_document=True,
+            )
+            self.assertTrue(result["per_document"])
+            self.assertEqual(result["document_title"], "notes")
+            self.assertEqual(client.calls[0][0]["content"], prefix)
+            self.assertIn("Include at most 25 entities", client.calls[0][1]["content"])
+
+    def test_cross_document_card_merge_dedup_and_provenance(self):
+        merged = merge_per_document_cards([
+            {
+                "document_title": "Harbor Notes",
+                "roster": [{
+                    "canonical_name": "Alex Rivera",
+                    "entity_class": "person",
+                    "aliases": ["Rivera"],
+                    "disambiguation": "archive clerk",
+                    "documents": ["Harbor Notes"],
+                }, {
+                    "canonical_name": "Harbor Bureau",
+                    "entity_class": "organization",
+                    "aliases": ["the Bureau"],
+                    "disambiguation": "",
+                    "documents": ["Harbor Notes"],
+                }],
+                "cards": [{
+                    "canonical_name": "Alex Rivera",
+                    "entity_class": "person",
+                    "aliases": [{
+                        "name": "Rivera",
+                        "context": "short name",
+                        "quote": "Call me Rivera",
+                        "document": "Harbor Notes",
+                    }],
+                    "claims": [{
+                        "topic": "Work",
+                        "fact": "Opened the archive.",
+                        "epistemic_status": "verified_fact",
+                        "held_by": "",
+                        "resolution": "",
+                        "document": "Harbor Notes",
+                        "quote": "Alex Rivera opened the archive before dawn.",
+                        "resolution_quote": "",
+                    }],
+                    "relationships": [{
+                        "target": "Harbor Bureau",
+                        "relation": "works_at",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Alex Rivera opened the archive before dawn.",
+                    }],
+                }],
+            },
+            {
+                "document_title": "Northwind Ledger",
+                "roster": [{
+                    "canonical_name": "Rivera",
+                    "entity_class": "person",
+                    "aliases": ["Alex Rivera"],
+                    "disambiguation": "",
+                    "documents": ["Northwind Ledger"],
+                }, {
+                    "canonical_name": "Harbor Bureau",
+                    "entity_class": "publication",
+                    "aliases": ["the Bureau"],
+                    "disambiguation": "printed circular",
+                    "documents": ["Northwind Ledger"],
+                }],
+                "cards": [{
+                    "canonical_name": "Rivera",
+                    "entity_class": "person",
+                    "aliases": [{
+                        "name": "Rivera",
+                        "context": "short name",
+                        "quote": "Call me Rivera",
+                        "document": "Harbor Notes",
+                    }, {
+                        "name": "A. Rivera",
+                        "context": "initials",
+                        "quote": "A. Rivera logged the serial number",
+                        "document": "Northwind Ledger",
+                    }],
+                    "claims": [{
+                        "topic": "Work",
+                        "fact": "Opened the archive.",
+                        "epistemic_status": "verified_fact",
+                        "held_by": "",
+                        "resolution": "",
+                        "document": "Harbor Notes",
+                        "quote": "Alex Rivera opened the archive before dawn.",
+                        "resolution_quote": "",
+                    }, {
+                        "topic": "Work",
+                        "fact": "Logged the serial number.",
+                        "epistemic_status": "verified_fact",
+                        "held_by": "",
+                        "resolution": "",
+                        "document": "Northwind Ledger",
+                        "quote": "Alex Rivera opened the brass key cabinet before dawn and logged the serial number.",
+                        "resolution_quote": "",
+                    }],
+                    "relationships": [{
+                        "target": "Harbor Bureau",
+                        "relation": "works_at",
+                        "qualification": "",
+                        "document": "Harbor Notes",
+                        "quote": "Alex Rivera opened the archive before dawn.",
+                    }],
+                }],
+            },
+        ])
+        person_cards = [card for card in merged["cards"] if card["entity_class"] == "person"]
+        self.assertEqual(len(person_cards), 1)
+        self.assertEqual(person_cards[0]["canonical_name"], "Alex Rivera")
+        alias_keys = {(alias["name"].casefold(), alias.get("document")) for alias in person_cards[0]["aliases"]}
+        self.assertEqual(len(alias_keys), len(person_cards[0]["aliases"]))
+        claim_keys = {
+            (claim["fact"].casefold(), claim["quote"].casefold(), claim["document"].casefold())
+            for claim in person_cards[0]["claims"]
+        }
+        self.assertEqual(len(claim_keys), len(person_cards[0]["claims"]))
+        self.assertEqual(len(person_cards[0]["claims"]), 2)
+        self.assertEqual(len(person_cards[0]["relationships"]), 1)
+        self.assertTrue(all(claim.get("document") for claim in person_cards[0]["claims"]))
+        bureau_classes = {
+            row["entity_class"]
+            for row in merged["roster"]
+            if "bureau" in row["canonical_name"].casefold()
+        }
+        self.assertEqual(bureau_classes, {"organization", "publication"})
+        names = [card["canonical_name"].casefold() for card in merged["cards"]]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_document_strict_grounding_rejects_cross_document_quotes(self):
+        mismatch = ground_quote(
+            "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            self.sources,
+            "Northwind Ledger",
+        )
+        self.assertEqual(mismatch["status"], "mismatched")
+        self.assertEqual(mismatch["error"], "quotation document mismatch")
+        matched = ground_quote(
+            "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+            self.sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(matched["status"], "matched")
+        self.assertEqual(matched["span"]["passage_id"], "p-notes-2")
+        cards = [{
+            "canonical_name": "Mira Chen",
+            "entity_class": "person",
+            "aliases": [{
+                "name": "Chen",
+                "context": "surname",
+                "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                "document": "Northwind Ledger",
+            }],
+            "claims": [],
+            "relationships": [],
+        }]
+        grounding = ground_cards(cards, self.sources, workers=1, check_attribution=False)
+        self.assertEqual(grounding["quotes"][0]["status"], "mismatched")
+        self.assertEqual(grounding["quotes"][0]["error"], "quotation document mismatch")
 
 
 if __name__ == "__main__":

@@ -317,28 +317,70 @@ def collect_hierarchy_items(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
-def collect_entity_claim_items(payload: dict[str, Any] | list[Any]) -> list[dict[str, Any]]:
+def _grounding_index(grounding: dict[str, Any] | None) -> dict[tuple[str, str, int], dict[str, Any]]:
+    index: dict[tuple[str, str, int], dict[str, Any]] = {}
+    if not isinstance(grounding, dict):
+        return index
+    for row in grounding.get("quotes") or []:
+        if not isinstance(row, dict):
+            continue
+        owner = str(row.get("owner") or "")
+        kind = str(row.get("kind") or "")
+        try:
+            item_index = int(row.get("index"))
+        except (TypeError, ValueError):
+            continue
+        index[(owner, kind, item_index)] = row
+    return index
+
+
+def _passage_id_from_grounding(row: dict[str, Any] | None) -> str | None:
+    if not isinstance(row, dict) or row.get("status") != "matched":
+        return None
+    span = row.get("span") if isinstance(row.get("span"), dict) else None
+    if span and span.get("passage_id"):
+        return str(span["passage_id"])
+    return _passage_id_from_item(row)
+
+
+def collect_entity_claim_items(
+    payload: dict[str, Any] | list[Any],
+    grounding: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     cards = payload.get("cards") if isinstance(payload, dict) else payload
     items: list[dict[str, Any]] = []
     if not isinstance(cards, list):
-        return items
+        if isinstance(payload, dict) and isinstance(payload.get("entities"), list):
+            cards = payload.get("entities")
+        else:
+            return items
+    grounded = _grounding_index(grounding if grounding is not None else (payload.get("teacher_grounding") if isinstance(payload, dict) else None))
     for card_index, card in enumerate(cards):
         row = card.get("payload") if isinstance(card, dict) and isinstance(card.get("payload"), dict) else card
         if not isinstance(row, dict):
             continue
-        owner = str(row.get("canonical_name") or f"card-{card_index}").strip()
+        owner_name = str(row.get("canonical_name") or row.get("label") or f"card-{card_index}").strip()
+        entity_class = str(row.get("entity_class") or row.get("class") or "").strip()
+        owner_key = f"{entity_class}:{owner_name}" if entity_class else owner_name
         for claim_index, claim in enumerate(row.get("claims") or []):
             if not isinstance(claim, dict):
+                continue
+            if claim.get("kind") in {"relationship", "property"} and not claim.get("fact") and not claim.get("quote"):
                 continue
             members = claim.get("members") or claim.get("support") or []
             passage_id = None
             if isinstance(members, list) and members:
                 first = members[0]
                 passage_id = first.get("passage_id") if isinstance(first, dict) else str(first)
+            ground_row = grounded.get((owner_key, "claim", claim_index))
+            if ground_row is not None:
+                if ground_row.get("status") != "matched":
+                    continue
+                passage_id = _passage_id_from_grounding(ground_row) or passage_id
             item = _claim_item(
-                item_id=f"entity:{owner}:claim:{claim_index}",
+                item_id=f"entity:{owner_name}:claim:{claim_index}",
                 kind="entity_claim",
-                claim=claim.get("fact") or "",
+                claim=claim.get("fact") or claim.get("value") or "",
                 quote=claim.get("quote") or "",
                 document=claim.get("document"),
                 passage_id=passage_id,
@@ -353,11 +395,16 @@ def collect_entity_claim_items(payload: dict[str, Any] | list[Any]) -> list[dict
             if isinstance(members, list) and members:
                 first = members[0]
                 passage_id = first.get("passage_id") if isinstance(first, dict) else str(first)
+            ground_row = grounded.get((owner_key, "relationship", rel_index))
+            if ground_row is not None:
+                if ground_row.get("status") != "matched":
+                    continue
+                passage_id = _passage_id_from_grounding(ground_row) or passage_id
             target = str(relationship.get("target") or relationship.get("name") or "").strip()
             relation = str(relationship.get("relation") or relationship.get("fact") or "").strip()
-            claim_text = " ".join(part for part in (owner, relation, target) if part)
+            claim_text = " ".join(part for part in (owner_name, relation, target) if part)
             item = _claim_item(
-                item_id=f"entity:{owner}:relationship:{rel_index}",
+                item_id=f"entity:{owner_name}:relationship:{rel_index}",
                 kind="entity_relationship",
                 claim=claim_text,
                 quote=relationship.get("quote") or "",
@@ -719,6 +766,7 @@ def collect_items_from_paths(
     timeline_path: Path | None = None,
     hierarchy_path: Path | None = None,
     cards_path: Path | None = None,
+    grounding_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     if timeline_path is not None:
@@ -726,7 +774,8 @@ def collect_items_from_paths(
     if hierarchy_path is not None:
         items.extend(collect_hierarchy_items(load_json(hierarchy_path)))
     if cards_path is not None:
-        items.extend(collect_entity_claim_items(load_json(cards_path)))
+        grounding = load_json(grounding_path) if grounding_path is not None else None
+        items.extend(collect_entity_claim_items(load_json(cards_path), grounding=grounding))
     if not items:
         raise ValueError("no verifiable items found")
     return items
@@ -738,6 +787,7 @@ def cli(argv=None) -> int:
     parser.add_argument("--timeline", type=Path, help="Grounded timeline JSON")
     parser.add_argument("--hierarchy", type=Path, help="Grounded hierarchy JSON")
     parser.add_argument("--cards", type=Path, help="Optional entity-card JSON")
+    parser.add_argument("--grounding", type=Path, help="Optional Pass 3 grounding report JSON")
     parser.add_argument("--ledger-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--ollama-url", default=os.getenv("OLLAMA_URL", DEFAULT_OLLAMA_URL))
@@ -764,6 +814,7 @@ def cli(argv=None) -> int:
         timeline_path=args.timeline,
         hierarchy_path=args.hierarchy,
         cards_path=args.cards,
+        grounding_path=args.grounding,
     )
     if not args.include_macro:
         items = filter_local_span_items(items)

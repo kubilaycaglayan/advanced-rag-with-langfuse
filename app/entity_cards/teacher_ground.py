@@ -31,6 +31,7 @@ from app.identity import canonical_json
 
 AMBIGUOUS = "ambiguous quotation; need a longer unique quote"
 MISMATCH = "quotation mismatch"
+DOCUMENT_MISMATCH = "quotation document mismatch"
 ATTRIBUTION_MISMATCH = "entity attribution mismatch; asserted names not supported by matched passage context"
 PRONOUN_ORPHAN = "pronoun-only quote; speaker cannot be confirmed as the card owner"
 PARALLEL_QUOTE_THRESHOLD = 32
@@ -384,7 +385,15 @@ def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str |
     if document:
         wanted = _norm_title(document)
         matched_docs = [row for row in hits if _norm_title(row.get("document")) == wanted]
-        filtered = matched_docs or hits
+        if not matched_docs:
+            return {
+                "status": "mismatched",
+                "error": DOCUMENT_MISMATCH,
+                "quote": quote,
+                "document": document,
+                "candidates": candidates,
+            }
+        filtered = matched_docs
 
     chosen = None
     candidate_count = len(filtered)
@@ -793,7 +802,7 @@ def collect_card_quotes(card: dict[str, Any]) -> list[dict[str, Any]]:
             "kind": "alias",
             "index": index,
             "quote": alias["quote"],
-            "document": None,
+            "document": alias.get("document"),
             "canonical_name": card["canonical_name"],
             "entity_class": card["entity_class"],
         })
@@ -1601,6 +1610,7 @@ def cli(argv=None) -> int:
     parser.add_argument("--collection")
     parser.add_argument("--corpus-checksum")
     parser.add_argument("--roster", type=Path)
+    parser.add_argument("--report", type=Path, help="Optional grounding report JSON path")
     parser.add_argument("--dry-run", action="store_true", help="Ground quotes only; do not write an artifact")
     args = parser.parse_args(argv)
     loaded = json.loads(args.cards.read_text())
@@ -1615,6 +1625,8 @@ def cli(argv=None) -> int:
     roster = load_pass1_roster(args.roster) if args.roster else None
     if args.dry_run:
         grounding = ground_cards(cards, inventory["sources"], roster=roster)
+        if args.report:
+            atomic_json(args.report, grounding)
         print(canonical_json({
             "total_quotes": grounding["total_quotes"],
             "matched_quotes": grounding["matched_quotes"],
@@ -1633,6 +1645,8 @@ def cli(argv=None) -> int:
         corpus_checksum=args.corpus_checksum or inventory["corpus_checksum"],
         roster=roster,
     )
+    if args.report:
+        atomic_json(args.report, built["grounding"])
     print(canonical_json({
         "artifact_id": built["manifest"]["artifact_id"],
         "quote_match_rate": built["grounding"]["quote_match_rate"],

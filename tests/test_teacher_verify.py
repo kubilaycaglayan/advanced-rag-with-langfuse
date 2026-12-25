@@ -202,6 +202,58 @@ class TeacherVerifyTests(unittest.TestCase):
         })
         self.assertEqual(entity_items[0]["kind"], "entity_claim")
         self.assertEqual(entity_items[0]["passage_id"], "p-notes-2")
+        grounded_items = collect_entity_claim_items(
+            {
+                "cards": [{
+                    "canonical_name": "Mira Chen",
+                    "entity_class": "person",
+                    "claims": [{
+                        "fact": "Mira Chen stored the brass key.",
+                        "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                        "document": "Harbor Notes",
+                    }, {
+                        "fact": "Unmatched claim",
+                        "quote": "This paraphrased sentence is not present.",
+                        "document": "Harbor Notes",
+                    }],
+                    "relationships": [{
+                        "target": "Harbor City",
+                        "relation": "works_for",
+                        "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                        "document": "Harbor Notes",
+                    }],
+                }]
+            },
+            grounding={
+                "quotes": [
+                    {
+                        "owner": "person:Mira Chen",
+                        "kind": "claim",
+                        "index": 0,
+                        "status": "matched",
+                        "span": {"passage_id": "p-notes-2"},
+                    },
+                    {
+                        "owner": "person:Mira Chen",
+                        "kind": "claim",
+                        "index": 1,
+                        "status": "mismatched",
+                    },
+                    {
+                        "owner": "person:Mira Chen",
+                        "kind": "relationship",
+                        "index": 0,
+                        "status": "matched",
+                        "span": {"passage_id": "p-notes-3"},
+                    },
+                ]
+            },
+        )
+        self.assertEqual({item["kind"] for item in grounded_items}, {"entity_claim", "entity_relationship"})
+        self.assertEqual(len(grounded_items), 2)
+        self.assertEqual(grounded_items[0]["passage_id"], "p-notes-2")
+        self.assertEqual(grounded_items[1]["kind"], "entity_relationship")
+        self.assertEqual(grounded_items[1]["passage_id"], "p-notes-3")
 
     def test_verify_resume_and_summary_metrics(self):
         items = collect_timeline_items({
@@ -358,6 +410,44 @@ class TeacherVerifyTests(unittest.TestCase):
             self.assertEqual(len(client.calls), 2)
             self.assertEqual({row["kind"] for row in summary["items"]}, {"timeline_event", "scene"})
             self.assertTrue(summary["local_span_only"])
+
+    def test_two_stage_verify_covers_entity_claims_and_relationships(self):
+        items = collect_entity_claim_items({
+            "cards": [{
+                "canonical_name": "Mira Chen",
+                "entity_class": "person",
+                "claims": [{
+                    "fact": "Mira Chen stored the brass key after the inventory count.",
+                    "quote": "Mira Chen stored the brass key in the archive drawer after the inventory count.",
+                    "document": "Harbor Notes",
+                    "members": ["p-notes-2"],
+                }],
+                "relationships": [{
+                    "target": "Harbor City",
+                    "relation": "reported_to",
+                    "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                    "document": "Harbor Notes",
+                    "members": ["p-notes-3"],
+                }],
+            }]
+        })
+        self.assertEqual({item["kind"] for item in items}, {"entity_claim", "entity_relationship"})
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "verify.jsonl"
+            client = FakeVerifyClient([
+                json.dumps({"verdict": "supported", "reason": "The passage states the clerk stored the key."}),
+                json.dumps({"verdict": "contradicted", "reason": "The passage says the pier was closed."}),
+                json.dumps({"verdict": "supported", "reason": "The thinking pass finds the relationship wording is entailed."}),
+            ])
+            summary = run_verify(items=items, sources=self.sources, client=client, ledger_path=ledger)
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(client.thinks, [False, False, True])
+            self.assertEqual(summary["supported"], 2)
+            self.assertEqual(summary["stage1_contradicted"], 1)
+            self.assertEqual(summary["stage2_adjudicated"], 1)
+            self.assertEqual(summary["stage2_overturned"], 1)
+            kinds = {row["kind"] for row in summary["items"]}
+            self.assertEqual(kinds, {"entity_claim", "entity_relationship"})
 
     def test_two_stage_adjudication_runs_think_only_on_contradicted(self):
         items = collect_timeline_items({
