@@ -79,7 +79,7 @@ services:
       - qdrant
     restart: unless-stopped
     network_mode: host
-    command: ["python", "server.py", "--compare-entity-index", "ec2_b84f61c1b103b1881af72a540945605df1c0048cfbdcd10b58628ddf4360a3ce", "--teacher-entity-index", "ec2_a7a2849dbfc3c4b3b0e99db4d391f1ae00efcd9d9dda537b4ddd5b878d9b42c8", "--teacher-events", "/workspace/data/millennium/teacher-indexes/timeline-events.json", "--teacher-hierarchy", "/workspace/data/millennium/teacher-indexes/hierarchy.json", "--chat-app-url", "http://127.0.0.1:8766", "--chat-pipeline", "Step 3 CPT + retrieval", "--chat-model", "step3=Step 3 trained + retrieval=qwen3-1.7b:cpt-expA-q4km"]
+    command: ["python", "server.py", "--compare-entity-index", "ec2_b84f61c1b103b1881af72a540945605df1c0048cfbdcd10b58628ddf4360a3ce", "--teacher-entity-index", "ec2_0b9d2d5df9c6c8d95651745c03dcc83a2ca200d21bbc7136f0bd0438b3268301", "--teacher-events", "/workspace/data/millennium/teacher-indexes/timeline-events.json", "--teacher-hierarchy", "/workspace/data/millennium/teacher-indexes/hierarchy.json", "--chat-app-url", "http://127.0.0.1:8766", "--chat-pipeline", "Step 3 CPT + retrieval", "--chat-model", "step3=Step 3 trained + retrieval=qwen3-1.7b:cpt-expA-q4km"]
     volumes:
       - ./data/millennium:/workspace/data/millennium:ro
       - ./corpora/millennium:/workspace/corpora/millennium:ro

@@ -1,6 +1,6 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-25 00:49 UTC  
+**Updated:** 2026-12-25 20:15 UTC  
 **Baseline pipeline:** `v2.34` (released default, untouched)  
 **Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` for small-model RAG (`qwen3:4b-instruct-2507-q4_K_M`, `qwen3:8b` fallback).
 
@@ -12,33 +12,34 @@ flowchart TD
         direction TB
 
         subgraph done_base["1. Baselines & Tooling"]
-            S0["[DONE] Stage 0: Full-Context Teacher Upper Bound\nqwen4:35b-a3b think=low, temp=1 -> 0.9900 (90/90)"]
-            S1["[DONE] Stage 1: Student 4b Baseline + Failure Audit\nv2.34 + qwen3:4b -> 0.5883 at 3.46s (43 low items)"]
-            VIS["[DONE] Parallel Track: Index Visualizer Tabs\nLegacy vs Teacher-Generated UI on :8765"]
-            S2["[DONE] Stage 2: Pilot Harness & Multi-Core Grounder\nPass 1/2/3 pipeline + 4s parallel quote grounder"]
+            S0["[DONE] Stage 0: Full-Context Teacher Upper Bound\nqwen4:35b-a3b think=low, temp=1 -> 0.9900 (90/90) | Visualizer: none"]
+            S1["[DONE] Stage 1: Student 4b Baseline + Failure Audit\nv2.34 + qwen3:4b -> 0.5883 at 3.46s | Visualizer: Legacy tab only (untouched)"]
+            VIS["[DONE] Parallel Track: Index Visualizer Tabs\nAdded Teacher-Generated tab on :8765 alongside Legacy tab"]
+            S2["[DONE] Stage 2: Pilot Harness & Multi-Core Grounder\nPass 1/2/3 pipeline + 4s grounder | Visualizer: none (staging)"]
         end
 
         subgraph v1_track["2. First Generation Pass (748k think=off -> Superseded)"]
-            S3A["[ISSUES] Stage 3a v1: Full Entity Cards\n0.8839 match; cross-book role conflations"]
-            S3B["[DONE - DIAGNOSTIC] Stage 3b: 10-Item 4b Sanity Check\nFound v2.34 disables entity_card & skips v2 prefill"]
-            S4A["[ISSUES] Stage 4a v1: Timeline (4 reruns)\n0.923 quote match but false facts & missed core plots"]
-            S4B["[STOPPED] Stage 4b v1: Summaries\nHalted early before repeating think=off errors"]
+            S3A["[ISSUES] Stage 3a v1: Entity cards (v1)\n0.8839 match; cross-book conflations | Visualizer: Teacher -> Entity cards (v1 live)"]
+            S3B["[DONE - DIAGNOSTIC] Stage 3b: 10-Item 4b Sanity Check\nv2.34 skips entity-claims-v2 prefill | Visualizer: none"]
+            S4A["[ISSUES] Stage 4a v1: Extracted Events (v1)\n0.923 match, false facts | Visualizer: Teacher -> Extracted Events (superseded)"]
+            S4B["[STOPPED] Stage 4b v1: Hierarchical Summaries\nHalted early | Visualizer: none"]
         end
 
-        subgraph reset_now["3. Index-Quality Reset — Active Now"]
-            P1["[NOW] Phase 1: Single-Doc Pilot (Doc 2)\nPer-doc ~250k KV + think=low + temp=1 + qwen3:8b entailment gate"]
-            P2["[NEXT] Phase 2: Independent Pilot Audit\nVerify attempt-1 quote match, entailment pass rate & plot accuracy"]
+        subgraph reset_now["3. Index-Quality Reset — Pilot Passed"]
+            P1["[DONE] Phase 1: Single-Doc Pilot (Doc 2)\nExtracted Events 94.3%, Hierarchical Summaries 98.35% | Visualizer: none (pilot)"]
+            P2["[DONE] Phase 2: Independent Pilot Audit\n~2x speed, 28.65 GiB GTT, 0 bleed | Visualizer: none (pilot)"]
         end
 
-        subgraph index_scale["4. Full Clean Index Build — Next"]
-            P3["[NEXT] Phase 3: Clean Timeline & Hierarchical Summaries\nPer-doc extraction across all docs + cross-doc corpus arcs + scene collection"]
-            P4["[NEXT] Phase 4: Clean Entity Cards & Relationship Graph\nPer-doc extraction + cross-doc merge + entailment gate -> publish :8765"]
+        subgraph index_scale["4. Full Clean Index Build & Dual-Model Fact-Audit Gate — DONE"]
+            P3["[DONE] Phase 3: Extracted Events & Hierarchical Summaries (All 3 Docs)\n117 events + 95 chapters / 358 scenes / corpus arcs generated & grounded"]
+            P4["[DONE] Phase 4: Clean Entity cards Rebuild\nDoc 1 63, Doc 2 65, Doc 3 62 -> fixed false merges (155 distinct entities, 91.03% quote match)"]
+            P45["[DONE] Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish\n528 audited fixes (273 local qwen4 + 255 audited OpenAI Luna @ $1.13); published live to :8765"]
         end
 
-        subgraph rag_later["5. RAG Pipeline Wiring & Evaluation — Later"]
-            P5["[LATER] Phase 5: Opt-in RAG Pipeline Wiring\nExpose entity-claims-v2 prefill, timeline & teacher scenes (keep v2.34 intact)"]
-            P6["[LATER] Phase 6: 90-Item Langfuse A/B Evaluations\nMeasure qwen3:4b (and 8b fallback) lift one index at a time"]
-            P7["[LATER - OPTIONAL] Phase 7: Targeted Student Tuning\nFocused SFT/DPO only if behavioral/citation gaps remain"]
+        subgraph rag_later["5. RAG Pipeline Wiring & Evaluation — Next"]
+            P5["[NEXT] Phase 5: Opt-in RAG Pipeline Wiring\nWire Teacher Entity cards, Extracted Events, Hierarchical Summaries, Scene Summary Embeddings (keep Legacy & v2.34 intact)"]
+            P6["[LATER] Phase 6: 90-Item Langfuse A/B Evaluations\nMeasure qwen3:4b (and 8b fallback) lift | Visualizer: none"]
+            P7["[LATER - OPTIONAL] Phase 7: Targeted Student Tuning\nFocused SFT/DPO if needed | Visualizer: Legacy -> Model Chat (optional)"]
         end
 
         S0 --> S1
@@ -54,7 +55,8 @@ flowchart TD
         P1 --> P2
         P2 --> P3
         P3 --> P4
-        P4 --> P5
+        P4 --> P45
+        P45 --> P5
         S3B -. "pipeline fix deferred" .-> P5
         P5 --> P6
         P6 --> P7
@@ -67,25 +69,37 @@ flowchart TD
     classDef next fill:#e2d9f3,stroke:#6f42c1,color:#3d1a78,stroke-width:2px
     classDef later fill:#e9ecef,stroke:#6c757d,color:#383d41,stroke-width:1px
 
-    class S0,S1,VIS,S2,S3B done
+    class S0,S1,VIS,S2,S3B,P1,P2,P3,P4,P45 done
     class S3A,S4A issue
     class S4B stopped
-    class P1 active
-    class P2,P3,P4 next
-    class P5,P6,P7 later
+    class P5 next
+    class P6,P7 later
 ```
 
 ## Status Legend & Step Breakdown
 
-| Status | Step | What Happened / What Comes Next |
-|---|---|---|
-| **DONE** | **Stage 0 & Stage 1** | Verified teacher upper bound (`0.9900`, `34.11 s`) and student `qwen3:4b` `v2.34` baseline (`0.5883`, `3.46 s`), plus 43-item failure audit (`stage1-audit/4b-baseline-failure-audit.md`) and initial KV freeze (`stage1-kv-freeze.md`). |
-| **DONE** | **Visualizer Tabs & Stage 2 Harness** | Added read-only `Legacy` / `Teacher-Generated` version tabs on `:8765`, resumable extraction ledgers, and 4-second multi-core quote grounding (`5f41b54`). |
-| **ISSUES** | **Stage 3a v1 & Stage 4a v1** | Built full entity cards (`ec2_a7a2849d...`, `0.8839`) and timeline (`events.json`, `0.923`), but audit uncovered severe factual errors (cross-book entity conflations, false deaths, reversed actions, missed core plots) and repeated middle-book reruns caused by `enable_thinking=false` + `temp=0` + `repeat_penalty=1.05` over 748k tokens. |
-| **DONE (DIAGNOSTIC)** | **Stage 3b 10-Item Sanity Check** | Confirmed `v2.34` sets `disable_unused_indexes: true` and skips `entity-claims-v2` in Turn-1 prefill; pipeline wiring is intentionally deferred until the indexes themselves are clean. |
-| **STOPPED** | **Stage 4b v1 Summaries** | Aborted early so we do not generate another index on the broken `748k think=off` setup. |
-| **NOW** | **Phase 1: Single-Doc Pilot (Doc 2)** | `teacher-gen:perdoc-pilot` committed per-document context mode + `think="low"` + `qwen3:8b` entailment verifier (`4317e00`) and is running the Document 2 Timeline + Summaries pilot (`~250k` ctx, MTP, `temp=1.0`, no `repeat_penalty`). |
-| **NEXT** | **Phase 2: Pilot Audit** | Independently verify attempt-1 quote match, reasoning overhead, decode speed, entailment `supported / contradicted / unsupported` rates, and factual accuracy on Document 2. |
-| **NEXT** | **Phase 3: Full Clean Timeline & Summaries** | Once Phase 2 passes, run per-document Timeline + Hierarchical Summaries across all documents, add cross-document corpus arcs, and build the versioned teacher scene collection. |
-| **NEXT** | **Phase 4: Clean Entity Cards & Publish** | Rebuild entity cards + global relationships using the validated per-doc `think="low"` + entailment pipeline, merge across documents, and publish all audited artifacts to `:8765`. |
-| **LATER** | **Phase 5–7: RAG Wiring, Langfuse Eval & Optional Tuning** | Wire the verified indexes into an opt-in RAG pipeline (leaving `v2.34` untouched), run 90-item `qwen3:4b` / `qwen3:8b` Langfuse A/B evals one index at a time, and run targeted student tuning only if gaps remain. |
+| Status | Step | Visualizer Index Touchpoint (`:8765`) | What Happened / What Comes Next |
+|---|---|---|---|
+| **DONE** | **Stage 0 & Stage 1** | None (`Legacy` tab stays untouched baseline) | Verified teacher upper bound (`0.9900`, `34.11 s`) and student `qwen3:4b` `v2.34` baseline (`0.5883`, `3.46 s`), plus 43-item failure audit (`stage1-audit/4b-baseline-failure-audit.md`) and initial KV freeze (`stage1-kv-freeze.md`). |
+| **DONE** | **Visualizer Tabs & Stage 2 Harness** | Added `Teacher-Generated` tab (`?version=teacher`) wiring `Entity cards`, `Extracted Events`, `Hierarchical Summaries`, and `Scene Summary Embeddings` alongside `Legacy` | Added read-only `Legacy` / `Teacher-Generated` version tabs on `:8765` (`frontends/index-visualization/server.py`), resumable extraction ledgers, and 4-second multi-core quote grounding (`5f41b54`). |
+| **ISSUES** | **Stage 3a v1 & Stage 4a v1** | `Teacher-Generated` -> `Entity cards` (`/entity-cards?version=teacher`, v1 still live pending Phase 4.5 replacement) & `Extracted Events` (v1 already superseded by Phase 3) | Built v1 `Entity cards` (`ec2_a7a2849d...`, `0.8839`) and v1 `Extracted Events` (`0.923`), but audit uncovered severe factual errors (cross-book entity conflations, false deaths, reversed actions, missed core plots) caused by `enable_thinking=false` + `temp=0` + `repeat_penalty=1.05` over 748k tokens. |
+| **DONE (DIAGNOSTIC)** | **Stage 3b 10-Item Sanity Check** | None (reads `Entity cards` offline only) | Confirmed `v2.34` sets `disable_unused_indexes: true` and skips `entity-claims-v2` in Turn-1 prefill; pipeline wiring is intentionally deferred until the indexes themselves are clean. |
+| **STOPPED** | **Stage 4b v1 Summaries** | None (halted before writing `Hierarchical Summaries` or `Scene Summary Embeddings`) | Aborted early so we do not generate another index on the broken `748k think=off` setup. |
+| **DONE** | **Phase 1 & 2: Doc 2 Pilot + Audit** | None (pilot outputs staged under `pilot-perdoc-low/`) | Validated per-document `~242k` KV + `think="low"` + `temp=1.0` + `rep=1.0`: `Extracted Events` **33/35 (94.3%)**, `Hierarchical Summaries` **179/182 (98.35%, 131 scenes, 7/8 Attempt 1, 0 repairs)**, **36–43 tok/s**, **28.65 GiB GTT**, 0 cross-book bleed. |
+| **DONE** | **Phase 3: Extracted Events & Hierarchical Summaries** | `Teacher-Generated` -> `Extracted Events` (`/extracted-events?version=teacher`) & `Hierarchical Summaries` (`/hierarchical-summaries?version=teacher`); staged `scenes.jsonl` for `Scene Summary Embeddings` | Built per-document with high quote match (`117/118 = 99.15%` events, `526/538 = 97.77%` summaries, 95 chapters, 358 scenes, corpus arcs); initial macro/scene factual issues fully audited and repaired in Phase 4.5. |
+| **DONE** | **Phase 4: Clean Entity cards** | Replaces v1 on `Teacher-Generated` -> `Entity cards` (`/entity-cards?version=teacher`) | Rebuilt per-document (`Doc 1: 63`, `Doc 2: 65`, `Doc 3: 62`, 0 cross-book bleed), fixed cross-document merge collapse (`1752776`, restoring `155` distinct entities including `Harriet Vanger`, `Anita Vanger`, `Holger Palmgren`, `Miriam Wu`, `Mia Johansson`) and Pass-3 orphan alias-evidence bug (`888104a`), grounding cleanly at **`4,923 / 5,408 = 91.03%`** (`ec2_0b9d2d5d...`, `0` self-loops, `0` CJK/mojibake). |
+| **DONE** | **Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish** | Republished clean audited `Teacher-Generated` -> `Entity cards` (`ec2_0b9d2d5d...`), `Extracted Events` (`117` events), and `Hierarchical Summaries` (`95` chapters, `358` scenes, corpus arcs) on `:8765`; `Legacy` tab untouched | Completed single bounded local `qwen4:35b-a3b` full-book warm-KV pass (`273` verified fixes across all 3 books) + cost-capped OpenAI `gpt-5.6-luna` full-book & corpus-arc cross-check (**`$1.13` total project spend**, `255` human-audited fixes + rescued catches = **`528` total verified fixes**). Eliminated all 22 known error patterns (`0/0/0`), all self-loops (`0`), and bogus aliases; verified HTTP 200 live on `:8765`. |
+| **NEXT** | **Phase 5–7: RAG Wiring, Langfuse Eval & Optional Tuning** | Reads audited `Teacher-Generated` indexes (`Entity cards`, `Extracted Events`, `Hierarchical Summaries`, `Scene Summary Embeddings`) in opt-in RAG pipeline; Phase 7 optionally adds tuned model to `Legacy` -> `Model Chat` (`/model-chat`) | Wire verified teacher indexes into an opt-in RAG pipeline (leaving `v2.34` and `Legacy` indexes untouched), run 90-item `qwen3:4b` / `qwen3:8b` Langfuse A/B evals one index at a time, and run targeted student tuning only if gaps remain. |
+
+## Index Visualizer Naming Reference (`http://127.0.0.1:8765`)
+
+| Visualizer Index Label | Version Tab & Route | `server.py` Flag / Source | Experiment Touchpoints & Current State |
+|---|---|---|---|
+| **Entity cards** | `Legacy`: `/entity-cards`<br>`Teacher-Generated`: `/entity-cards?version=teacher` | `--teacher-entity-index` (`ec2_0b9d2d5d...`) | **Phase 4 & 4.5 DONE (Live)**: `155` audited canonical cards, `91.03%` quote match, `0` self-loops; ready for **Phase 5** RAG prefill |
+| **Extracted Events** | `Legacy`: `/extracted-events`<br>`Teacher-Generated`: `/extracted-events?version=teacher` | `--teacher-events` (`timeline-events.json`) | **Phase 3 & 4.5 DONE (Live)**: `117` audited major plot events; ready for **Phase 5** RAG wiring |
+| **Hierarchical Summaries** | `Teacher-Generated` only: `/hierarchical-summaries?version=teacher` | `--teacher-hierarchy` (`hierarchy.json`) | **Phase 3 & 4.5 DONE (Live)**: audited corpus arcs, 3 doc summaries/plotlines/subplots/reversals, 95 chapters, 358 scenes; ready for **Phase 5** RAG wiring |
+| **Scene Summary Embeddings** | `Legacy`: `/scene-summary-embeddings`<br>`Teacher-Generated`: `/scene-summary-embeddings?version=teacher` | `--teacher-scenes` (versioned Qdrant `teacher_scenes_*` from `scenes.jsonl`) | Clean `358`-scene `scenes.jsonl` staged in `data/millennium/teacher-indexes/scenes.jsonl`; optional embed & wire in **Phase 5** |
+| **Passage Embeddings** | `Legacy` only: `/passage-embeddings` | Existing Qdrant passage collection | **Untouched** (read-only grounding source via `passages-v2.34.json`) |
+| **Keyword & Name Lookup** | `Legacy` only: `/keyword-name-lookup` | Existing lexical/name lookup | **Untouched** |
+| **Contextual Passage Embeddings** | `Legacy` only: `/contextual-passage-embeddings` | Existing contextual embeddings | **Untouched** |
+| **Model Chat** | `Legacy` only: `/model-chat` | `--chat-model` | **Untouched** (optional **Phase 7** tuned student chat target) |
