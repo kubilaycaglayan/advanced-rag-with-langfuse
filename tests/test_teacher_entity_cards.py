@@ -44,6 +44,9 @@ from app.entity_cards.teacher_ground import (
     EntityResolver,
     build_roster_preview_artifact,
     build_teacher_artifact,
+    build_entity_registry,
+    build_document_neighborhood,
+    build_document_entity_index,
     cards_to_windows,
     check_entity_attribution,
     ground_cards,
@@ -51,6 +54,9 @@ from app.entity_cards.teacher_ground import (
     load_pass1_roster,
     load_passages_file,
     normalize_entity_key,
+    _extract_asserted_entities,
+    _registry_lookup,
+    _is_pronoun_only_quote,
 )
 from app.entity_cards.teacher_prompts import (
     PASS1_CLASS_LIMITS,
@@ -1944,6 +1950,212 @@ class TeacherEntityCardTests(unittest.TestCase):
         folded = retry.casefold()
         for term in CORPUS_SPECIFIC_TERMS:
             self.assertNotIn(term, folded)
+
+    def test_registry_does_not_corrupt_words_with_rstrip(self):
+        """Bug 1 regression: .rstrip("'s") must not corrupt words like 'Was'->'Wa'."""
+        # The old code used .rstrip("'s") which corrupted words.
+        # New code uses registry-based matching with full names + last names only.
+        cards = [
+            {
+                "canonical_name": "Nils Hansen",
+                "entity_class": "person",
+                "aliases": [],
+                "claims": [],
+                "relationships": [],
+            },
+        ]
+        registry = build_entity_registry(cards)
+        # "Nils" (first name) should NOT be a registered variant (too ambiguous)
+        nils_keys = [k for k in registry if k == "nils"]
+        self.assertEqual(nils_keys, [], "First name 'Nils' should not be registered")
+        # "Hansen" (last name) SHOULD be registered (distinctive, len >= 4)
+        self.assertIn("hansen", registry)
+        # Full name should be registered
+        self.assertIn("nils hansen", registry)
+        
+        # Verify sentence-initial words in facts are not extracted as entities
+        fact = "Was he physically small? He served in the army. In July he defected."
+        asserted = _extract_asserted_entities(fact, registry)
+        # None of the sentence-initial words (Was, He, In, July) should be extracted
+        self.assertEqual(asserted, set())
+
+    def test_registry_accepts_aliases(self):
+        """Bug 2 regression: aliases should match (e.g., 'Mimmi' -> 'Miriam Wu')."""
+        cards = [
+            {
+                "canonical_name": "Miriam Wu",
+                "entity_class": "person",
+                "aliases": [{"name": "Mimmi", "context": "nickname", "quote": "Call me Mimmi"}],
+                "claims": [],
+                "relationships": [],
+            },
+        ]
+        registry = build_entity_registry(cards)
+        # "Mimmi" should be a registered variant
+        self.assertIn("mimmi", registry)
+        # Looking up "Mimmi" in text should find Miriam Wu
+        found = _registry_lookup("I've always liked having sex with you, Mimmi.", registry)
+        self.assertIn(("Miriam Wu", "person"), found)
+        # Looking up "Miriam Wu" should also work
+        found2 = _registry_lookup("Miriam Wu felt tears running down her cheeks.", registry)
+        self.assertIn(("Miriam Wu", "person"), found2)
+
+    def test_neighborhood_includes_adjacent_passages(self):
+        """Bug 3 regression: neighborhood should include ±2 passages in same document."""
+        passages = [
+            {"id": f"p-{i}", "text": f"Passage {i} mentions Alice.", "book": "Doc A",
+             "book_file": "doc-a.txt", "section": "s1", "paragraph": i,
+             "paragraph_end": i, "part": 1, "part_end": 1}
+            for i in range(10)
+        ]
+        # Add passages from a different document
+        passages.append({"id": "p-other", "text": "Other doc passage.", "book": "Doc B",
+                         "book_file": "doc-b.txt", "section": "s1", "paragraph": 1,
+                         "paragraph_end": 1, "part": 1, "part_end": 1})
+        sources = source_inventory(passages)
+        neighborhood = build_document_neighborhood(sources, neighbor_count=2)
+        
+        # Passage p-5 should have neighbors p-3, p-4, p-5, p-6, p-7
+        neighbors = neighborhood.get("p-5", [])
+        self.assertIn("p-3", neighbors)
+        self.assertIn("p-4", neighbors)
+        self.assertIn("p-5", neighbors)
+        self.assertIn("p-6", neighbors)
+        self.assertIn("p-7", neighbors)
+        # Should NOT include passages from other documents
+        self.assertNotIn("p-other", neighbors)
+        self.assertEqual(len(neighbors), 5)
+        
+        # Edge case: p-0 should have neighbors p-0, p-1, p-2 (only forward)
+        neighbors_0 = neighborhood.get("p-0", [])
+        self.assertEqual(len(neighbors_0), 3)
+        self.assertIn("p-0", neighbors_0)
+        self.assertIn("p-1", neighbors_0)
+        self.assertIn("p-2", neighbors_0)
+
+    def test_document_entity_index(self):
+        """Document-level entity index should track which entities appear in each document."""
+        passages = [
+            {"id": "p1", "text": "Alice Smith met Bob Jones at the cafe.", "book": "Doc A",
+             "book_file": "a.txt", "section": "s1", "paragraph": 1,
+             "paragraph_end": 1, "part": 1, "part_end": 1},
+            {"id": "p2", "text": "Charlie Brown left the building.", "book": "Doc A",
+             "book_file": "a.txt", "section": "s1", "paragraph": 2,
+             "paragraph_end": 2, "part": 1, "part_end": 1},
+            {"id": "p3", "text": "David Lee visited Eve Davis.", "book": "Doc B",
+             "book_file": "b.txt", "section": "s1", "paragraph": 1,
+             "paragraph_end": 1, "part": 1, "part_end": 1},
+        ]
+        sources = source_inventory(passages)
+        cards = [
+            {"canonical_name": "Alice Smith", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+            {"canonical_name": "Bob Jones", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+            {"canonical_name": "Charlie Brown", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+            {"canonical_name": "David Lee", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+            {"canonical_name": "Eve Davis", "entity_class": "person", "aliases": [], "claims": [], "relationships": []},
+        ]
+        registry = build_entity_registry(cards)
+        doc_index = build_document_entity_index(sources, registry)
+        
+        # Doc A should contain Alice Smith, Bob Jones, Charlie Brown
+        doc_a_entities = doc_index.get("Doc A", set())
+        self.assertIn(("Alice Smith", "person"), doc_a_entities)
+        self.assertIn(("Bob Jones", "person"), doc_a_entities)
+        self.assertIn(("Charlie Brown", "person"), doc_a_entities)
+        self.assertNotIn(("David Lee", "person"), doc_a_entities)
+        
+        # Doc B should contain David Lee and Eve Davis
+        doc_b_entities = doc_index.get("Doc B", set())
+        self.assertIn(("David Lee", "person"), doc_b_entities)
+        self.assertIn(("Eve Davis", "person"), doc_b_entities)
+        self.assertNotIn(("Alice Smith", "person"), doc_b_entities)
+
+    def test_pronoun_orphan_only_applies_to_person_cards(self):
+        """Pronoun orphan check should only reject person cards, not events/orgs."""
+        passages = [
+            {"id": "p1", "text": "They're not just planning to involve him in a scandal.",
+             "book": "Doc A", "book_file": "a.txt", "section": "s1", "paragraph": 1,
+             "paragraph_end": 1, "part": 1, "part_end": 1},
+        ]
+        sources = source_inventory(passages)
+        
+        # Event card with pronoun-only quote - should NOT be rejected
+        event_card = {
+            "canonical_name": "Some Event",
+            "entity_class": "event",
+            "aliases": [],
+            "claims": [{
+                "topic": "Events",
+                "fact": "Something happened.",
+                "epistemic_status": "verified_fact",
+                "held_by": "",
+                "resolution": "",
+                "document": "Doc A",
+                "quote": "They're not just planning to involve him in a scandal.",
+                "resolution_quote": "",
+            }],
+            "relationships": [],
+        }
+        grounding = ground_cards([event_card], sources, workers=1)
+        for q in grounding["quotes"]:
+            if q["kind"] == "claim":
+                attr = q.get("attribution")
+                # Event cards should not be flagged as pronoun_orphan
+                if attr:
+                    self.assertNotEqual(attr["status"], "pronoun_orphan")
+
+    def test_true_conflation_caught_relationship_target_absent_from_document(self):
+        """Integration test: relationship target absent from document should be rejected."""
+        passages = [
+            {"id": "p1", "text": "Harriet said: My father molested me for a year. She was sixteen.",
+             "book": "Book One", "book_file": "one.txt", "section": "s1", "paragraph": 1,
+             "paragraph_end": 1, "part": 1, "part_end": 1},
+            {"id": "p2", "text": "Zalachenko was born in 1940. He defected in 1976.",
+             "book": "Book Two", "book_file": "two.txt", "section": "s1", "paragraph": 1,
+             "paragraph_end": 1, "part": 1, "part_end": 1},
+        ]
+        sources = source_inventory(passages)
+        
+        cards = [
+            {
+                "canonical_name": "The Disappearance of Harriet",
+                "entity_class": "event",
+                "aliases": [],
+                "claims": [],
+                "relationships": [{
+                    "target": "Alexander Zalachenko",
+                    "relation": "father",
+                    "qualification": "Harriet's father",
+                    "document": "Book One",
+                    "quote": "My father molested me for a year.",
+                }],
+            },
+            {
+                "canonical_name": "Alexander Zalachenko",
+                "entity_class": "person",
+                "aliases": [{"name": "Zala", "context": "nickname", "quote": "Call me Zala"}],
+                "claims": [],
+                "relationships": [],
+            },
+        ]
+        grounding = ground_cards(cards, sources, workers=1)
+        
+        # Find the relationship quote
+        rel_quote = None
+        for q in grounding["quotes"]:
+            if q["owner"] == "event:The Disappearance of Harriet" and q["kind"] == "relationship":
+                rel_quote = q
+                break
+        
+        self.assertIsNotNone(rel_quote)
+        self.assertEqual(rel_quote["status"], "matched")
+        
+        # The attribution should catch that Zalachenko is not in Book One
+        attr = rel_quote.get("attribution")
+        self.assertIsNotNone(attr)
+        self.assertEqual(attr["status"], "attribution_mismatch")
+        missing = attr.get("missing_entities", [])
+        self.assertTrue(any(e["canonical_name"] == "Alexander Zalachenko" for e in missing))
 
 
 if __name__ == "__main__":

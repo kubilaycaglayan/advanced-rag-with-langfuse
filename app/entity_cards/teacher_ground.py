@@ -431,6 +431,134 @@ def _passage_context(row: dict[str, Any], start: int, end: int, window_chars: in
     return text[ctx_start:ctx_end]
 
 
+def build_entity_registry(
+    cards: list[dict[str, Any]],
+    roster: list[dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Build a corpus-agnostic registry mapping FULL name/alias variants to canonical entities.
+
+    Only registers full multi-word names and distinctive single-word names (len >= 4).
+    Does NOT register individual first/last name parts (too ambiguous).
+    Returns a dict mapping normalized name keys to entity identities.
+    """
+    # Common English words that should NOT be registered as entity name variants
+    STOPWORDS = {
+        "the", "a", "an", "of", "and", "or", "but", "in", "on", "at", "to", "for",
+        "with", "by", "from", "as", "is", "was", "are", "were", "be", "been", "being",
+        "have", "has", "had", "do", "does", "did", "will", "would", "could", "should",
+        "may", "might", "must", "can", "this", "that", "these", "those", "i", "you",
+        "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your",
+        "his", "its", "our", "their", "mine", "yours", "hers", "ours", "theirs",
+        "am", "case", "affair", "club", "assignment", "event", "death", "attack",
+        "trial", "debate",
+    }
+    
+    registry: dict[str, dict[str, Any]] = {}
+    
+    def _is_meaningful_variant(variant: str) -> bool:
+        """Check if a variant is distinctive enough to be an entity name.
+        Only full names (multi-word) or very distinctive single words (len >= 4)."""
+        v = variant.strip()
+        if len(v) < 2:
+            return False
+        if v.casefold() in STOPWORDS:
+            return False
+        # Multi-word full names are meaningful
+        if len(v.split()) >= 2:
+            return True
+        # Single words must be quite distinctive (len >= 4, not stopwords)
+        return len(v) >= 4
+    
+    def _register_entity(entity: dict[str, Any]):
+        canonical_name = str(entity.get("canonical_name") or "").strip()
+        entity_class = str(entity.get("entity_class") or "").strip()
+        if not canonical_name or not entity_class:
+            return
+        
+        # Collect FULL name variants + last names + distinctive aliases
+        # Do NOT register first names (too common/ambiguous)
+        variants = {canonical_name}
+        parts = canonical_name.split()
+        if len(parts) >= 2:
+            # Register last name if distinctive (len >= 4, not stopword)
+            last = parts[-1]
+            if _is_meaningful_variant(last):
+                variants.add(last)
+        normalized = normalize_entity_key(canonical_name)
+        if normalized and _is_meaningful_variant(normalized):
+            variants.add(normalized)
+        
+        # Add FULL aliases + last names of aliases (no first names)
+        for alias in entity.get("aliases") or []:
+            if isinstance(alias, dict):
+                alias_name = str(alias.get("name") or "").strip()
+            else:
+                alias_name = str(alias or "").strip()
+            if alias_name and _is_meaningful_variant(alias_name):
+                variants.add(alias_name)
+                alias_parts = alias_name.split()
+                if len(alias_parts) >= 2:
+                    # Register last name of alias if distinctive
+                    last = alias_parts[-1]
+                    if _is_meaningful_variant(last):
+                        variants.add(last)
+                alias_norm = normalize_entity_key(alias_name)
+                if alias_norm and _is_meaningful_variant(alias_norm):
+                    variants.add(alias_norm)
+        
+        # Filter to meaningful variants
+        variants = {v for v in variants if _is_meaningful_variant(v)}
+        if not variants:
+            return
+        
+        identity = (canonical_name, entity_class)
+        for variant in variants:
+            key = variant.casefold()
+            if key not in registry:
+                registry[key] = {
+                    "canonical_name": canonical_name,
+                    "entity_class": entity_class,
+                    "variants": set(),
+                    "identities": set(),
+                }
+            registry[key]["variants"].add(variant)
+            registry[key]["identities"].add(identity)
+    
+    for card in cards:
+        _register_entity(card)
+    for entity in roster or []:
+        _register_entity(entity)
+    
+    return registry
+
+
+def build_document_neighborhood(
+    sources: dict[str, dict[str, Any]],
+    neighbor_count: int = 2,
+) -> dict[str, list[str]]:
+    """Build a mapping from passage_id to neighboring passage_ids in the same document.
+
+    Passages are ordered by their position in the sources dict (which preserves
+    document/paragraph ordering). Neighbors are ±neighbor_count passages within
+    the same document (same 'book' field).
+    """
+    # Group passage IDs by document, preserving order
+    doc_passages: dict[str, list[str]] = defaultdict(list)
+    for passage_id, row in sources.items():
+        doc = _document_title(row)
+        doc_passages[doc].append(passage_id)
+    
+    # Build neighborhood mapping
+    neighborhood: dict[str, list[str]] = {}
+    for doc, pids in doc_passages.items():
+        for idx, pid in enumerate(pids):
+            start = max(0, idx - neighbor_count)
+            end = min(len(pids), idx + neighbor_count + 1)
+            neighborhood[pid] = pids[start:end]
+    
+    return neighborhood
+
+
 def _name_variants(name: str) -> set[str]:
     """Generate corpus-agnostic name variants for matching."""
     variants = {name}
@@ -452,6 +580,40 @@ def _name_in_text(name: str, text: str) -> bool:
         if variant.lower() in text_lower:
             return True
     return False
+
+
+def _registry_lookup(
+    text: str,
+    registry: dict[str, dict[str, Any]],
+) -> set[tuple[str, str]]:
+    """Find all registered entities whose name/alias variants appear in text.
+
+    Returns a set of (canonical_name, entity_class) tuples.
+    Handles cases where multiple entities share a variant key.
+    """
+    text_lower = text.lower()
+    found = set()
+    for key, entry in registry.items():
+        # Check if any variant of this key appears in the text
+        for variant in entry["variants"]:
+            if variant.casefold() in text_lower:
+                # Add all identities associated with this key
+                for identity in entry.get("identities", {(entry["canonical_name"], entry["entity_class"])}):
+                    found.add(identity)
+                break
+    return found
+
+
+def _extract_asserted_entities(
+    text: str,
+    registry: dict[str, dict[str, Any]],
+) -> set[tuple[str, str]]:
+    """Extract which registered entities are mentioned in a text field.
+
+    Uses the registry to match known entity names/aliases, avoiding false
+    positives from sentence-initial words or months.
+    """
+    return _registry_lookup(text, registry)
 
 
 def _is_pronoun_only_quote(quote: str) -> bool:
@@ -483,13 +645,39 @@ def _is_pronoun_only_quote(quote: str) -> bool:
     return pronoun_count / len(words) >= 0.20
 
 
+def build_document_entity_index(
+    sources: dict[str, dict[str, Any]],
+    registry: dict[str, dict[str, Any]],
+) -> dict[str, set[tuple[str, str]]]:
+    """Build an index mapping document titles to entities mentioned in that document.
+
+    Returns {document_title: set of (canonical_name, entity_class)}.
+    This allows checking if an entity appears ANYWHERE in a document,
+    not just in a specific passage.
+    """
+    doc_entities: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for passage_id, row in sources.items():
+        doc = _document_title(row)
+        text = row["text"]
+        entities = _registry_lookup(text, registry)
+        doc_entities[doc].update(entities)
+    return dict(doc_entities)
+
+
 def check_entity_attribution(
     card: dict[str, Any],
     grounding_row: dict[str, Any],
-    asserted_names: list[str],
+    asserted_entities: set[tuple[str, str]],
     sources: dict[str, Any],
+    registry: dict[str, dict[str, Any]],
+    neighborhood: dict[str, list[str]],
+    doc_entity_index: dict[str, set[tuple[str, str]]] | None = None,
 ) -> dict[str, Any]:
-    """Verify that asserted entity names are supported by the matched passage context.
+    """Verify that asserted entities are supported by the matched passage neighborhood.
+
+    Uses a registry of known entities/aliases and checks:
+    1. The matched passage plus its ±2 neighbor passages in the same document
+    2. Optionally, whether entities appear anywhere in the document
 
     Returns a dict with 'status' ('verified', 'attribution_mismatch', 'pronoun_orphan')
     and 'reason' describing the issue.
@@ -505,42 +693,95 @@ def check_entity_attribution(
     if passage_id not in sources:
         return {"status": "not_matched", "reason": "passage not found"}
     
-    row = sources[passage_id]
-    context = _passage_context(row, span.get("start", 0), span.get("end", 0))
+    # Build neighborhood context: matched passage + ±2 neighbors in same document
+    neighbor_ids = neighborhood.get(passage_id, [passage_id])
+    context_parts = []
+    for nid in neighbor_ids:
+        if nid in sources:
+            nrow = sources[nid]
+            if nid == passage_id:
+                # Include full context around the quote in the matched passage
+                context_parts.append(_passage_context(nrow, span.get("start", 0), span.get("end", 0)))
+            else:
+                context_parts.append(nrow["text"])
+    context = "\n".join(context_parts)
+    
+    # Get the actual document of the matched passage
+    matched_row = sources[passage_id]
+    actual_doc = _document_title(matched_row)
+    claimed_doc = grounding_row.get("document")
+    
     canonical_name = card.get("canonical_name", "")
+    canonical_class = card.get("entity_class", "")
     quote = grounding_row.get("quote", "")
     
-    # Check 1: Pronoun-only quote where card owner is not identifiable
-    if _is_pronoun_only_quote(quote):
-        # Check if the canonical name or any alias appears in the context
-        owner_found = _name_in_text(canonical_name, context)
-        if not owner_found:
-            # Check if any other known entity appears prominently
+    # Check 0: Document mismatch (claimed vs actual)
+    doc_mismatch = False
+    if claimed_doc and actual_doc:
+        if _norm_title(claimed_doc) != _norm_title(actual_doc):
+            doc_mismatch = True
+    
+    # Check 1: Pronoun-only quote where card owner is not identifiable in neighborhood
+    # Only applies to person-class cards (organizations/events/publications don't appear as speakers)
+    # Reject if: owner not found in neighborhood/document, OR there's a document mismatch
+    # (a pronoun-only quote from a different document cannot be reliably attributed)
+    if _is_pronoun_only_quote(quote) and canonical_class == "person":
+        owner_entities = _registry_lookup(context, registry)
+        owner_found = any(
+            cn == canonical_name and ec == canonical_class
+            for cn, ec in owner_entities
+        )
+        # Also check if owner appears anywhere in the document
+        if not owner_found and doc_entity_index is not None:
+            doc_entities = doc_entity_index.get(actual_doc, set())
+            owner_found = any(
+                cn == canonical_name and ec == canonical_class
+                for cn, ec in doc_entities
+            )
+        
+        if not owner_found or doc_mismatch:
             return {
                 "status": "pronoun_orphan",
                 "reason": PRONOUN_ORPHAN,
                 "passage_id": passage_id,
-                "context_preview": context[:200],
+                "neighbor_ids": neighbor_ids,
+                "document": actual_doc,
+                "claimed_document": claimed_doc,
+                "doc_mismatch": doc_mismatch,
+                "context_preview": context[:300],
+                "entities_in_neighborhood": list(owner_entities)[:5],
             }
     
-    # Check 2: Asserted names must appear in the passage context
-    missing_names = []
-    for name in asserted_names:
-        if not name or not name.strip():
-            continue
-        if not _name_in_text(name, context):
-            missing_names.append(name)
+    # Check 2: Asserted entities (relationship targets) must appear in the passage neighborhood
+    # For claims, we don't check fact-mentioned entities (facts naturally mention other entities)
+    # The pronoun orphan check above handles claim attribution
+    if asserted_entities:
+        neighborhood_entities = _registry_lookup(context, registry)
+        missing_from_neighborhood = asserted_entities - neighborhood_entities
+        
+        if missing_from_neighborhood:
+            return {
+                "status": "attribution_mismatch",
+                "reason": ATTRIBUTION_MISMATCH,
+                "missing_entities": [
+                    {"canonical_name": cn, "entity_class": ec}
+                    for cn, ec in missing_from_neighborhood
+                ],
+                "passage_id": passage_id,
+                "neighbor_ids": neighbor_ids,
+                "document": actual_doc,
+                "claimed_document": claimed_doc,
+                "doc_mismatch": doc_mismatch,
+                "context_preview": context[:300],
+                "entities_in_neighborhood": list(neighborhood_entities)[:5],
+            }
     
-    if missing_names:
-        return {
-            "status": "attribution_mismatch",
-            "reason": ATTRIBUTION_MISMATCH,
-            "missing_names": missing_names,
-            "passage_id": passage_id,
-            "context_preview": context[:200],
-        }
-    
-    return {"status": "verified", "passage_id": passage_id}
+    result = {"status": "verified", "passage_id": passage_id, "neighbor_ids": neighbor_ids}
+    if doc_mismatch:
+        result["doc_mismatch"] = True
+        result["claimed_document"] = claimed_doc
+        result["actual_document"] = actual_doc
+    return result
 
 
 def collect_card_quotes(card: dict[str, Any]) -> list[dict[str, Any]]:
@@ -633,6 +874,7 @@ def ground_cards(
     *,
     workers: int | None = None,
     check_attribution: bool = True,
+    roster: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     inventory = prepare_inventory(source_inventory(sources.values() if isinstance(sources, dict) else sources))
     items = []
@@ -645,6 +887,11 @@ def ground_cards(
     
     # Perform entity-attribution checks on matched quotes
     if check_attribution:
+        # Build entity registry, document neighborhood, and document entity index
+        registry = build_entity_registry(cards, roster)
+        neighborhood = build_document_neighborhood(inventory, neighbor_count=2)
+        doc_entity_index = build_document_entity_index(inventory, registry)
+        
         for row in results:
             if row.get("status") != "matched":
                 continue
@@ -654,59 +901,40 @@ def ground_cards(
                 continue
             kind = row.get("kind")
             index = row.get("index")
-            
-            # Extract asserted names from the claim/relationship/alias
-            asserted_names = []
             canonical_name = card.get("canonical_name", "")
-            if canonical_name:
-                asserted_names.append(canonical_name)
-            if kind == "claim":
-                claims = card.get("claims") or []
-                if index < len(claims):
-                    claim = claims[index]
-                    # Extract names from fact field: capitalized words/phrases
-                    fact = claim.get("fact", "")
-                    # Match capitalized words (including possessives like "Maria's")
-                    for match in re.finditer(r"\b([A-Z][a-z]+(?:'[a-z]+)?)\b", fact):
-                        name = match.group(1).rstrip("'s").rstrip("'")
-                        if len(name) >= 2 and name not in asserted_names:
-                            asserted_names.append(name)
-                    # Also match multi-word capitalized phrases
-                    for match in re.finditer(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b", fact):
-                        if match.group(1) not in asserted_names:
-                            asserted_names.append(match.group(1))
-            elif kind == "relationship":
+            
+            # Extract asserted entities using the registry (not naive regex)
+            # For relationships: check target entity appears in neighborhood
+            # For claims: don't extract from fact (facts naturally mention other entities)
+            #   - pronoun orphan check handles claim attribution
+            # For aliases: check alias name appears in quote
+            asserted_entities: set[tuple[str, str]] = set()
+            if kind == "relationship":
                 relationships = card.get("relationships") or []
                 if index < len(relationships):
                     rel = relationships[index]
-                    if rel.get("target"):
-                        target = rel["target"]
-                        if target not in asserted_names:
-                            asserted_names.append(target)
-                    qual = rel.get("qualification", "")
-                    for match in re.finditer(r"\b([A-Z][a-z]+(?:'[a-z]+)?)\b", qual):
-                        name = match.group(1).rstrip("'s").rstrip("'")
-                        if len(name) >= 2 and name not in asserted_names:
-                            asserted_names.append(name)
-                    for match in re.finditer(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b", qual):
-                        if match.group(1) not in asserted_names:
-                            asserted_names.append(match.group(1))
+                    target = rel.get("target", "")
+                    if target:
+                        asserted_entities |= _extract_asserted_entities(target, registry)
             elif kind == "alias":
                 aliases = card.get("aliases") or []
                 if index < len(aliases):
                     alias = aliases[index]
-                    if alias.get("name"):
-                        name = alias["name"]
-                        if name not in asserted_names:
-                            asserted_names.append(name)
+                    alias_name = alias.get("name", "")
+                    if alias_name:
+                        asserted_entities = _extract_asserted_entities(alias_name, registry)
+            # For claims: no asserted entities extracted (pronoun orphan check handles it)
             
-            # Remove the canonical name from asserted names for the mismatch check
-            # (we want to check if OTHER names are supported, not if the owner is)
-            check_names = [n for n in asserted_names if n.lower() != canonical_name.lower()]
-            # Always run attribution check for matched quotes:
-            # - pronoun orphan detection works without asserted names
-            # - if there are asserted names, also check them
-            attribution = check_entity_attribution(card, row, check_names, inventory)
+            # Remove the card owner from asserted entities (we check OTHER entities)
+            asserted_entities = {
+                (cn, ec) for cn, ec in asserted_entities
+                if not (cn == canonical_name and ec == card.get("entity_class"))
+            }
+            
+            # Always run attribution check for matched quotes
+            attribution = check_entity_attribution(
+                card, row, asserted_entities, inventory, registry, neighborhood, doc_entity_index
+            )
             row["attribution"] = attribution
     
     matched = [row for row in results if row["status"] == "matched"]
@@ -912,7 +1140,9 @@ def cards_to_windows(cards: list[dict[str, Any]], grounding: dict[str, Any], ros
                     "index": index,
                     "status": "attribution_rejected",
                     "reason": attribution.get("reason"),
-                    "missing_names": attribution.get("missing_names"),
+                    "missing_entities": attribution.get("missing_entities"),
+                    "neighbor_ids": attribution.get("neighbor_ids"),
+                    "entities_in_neighborhood": attribution.get("entities_in_neighborhood"),
                 })
                 return None
             record = _evidence_record(row["span"], window_id)
@@ -1065,7 +1295,7 @@ def build_teacher_artifact(
     extra_contract: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     inventory = source_inventory(sources.values() if isinstance(sources, dict) else sources)
-    grounding = ground_cards(cards, inventory)
+    grounding = ground_cards(cards, inventory, roster=roster)
     windows, dropped = cards_to_windows(cards, grounding, roster)
     if not windows:
         raise ValueError("no grounded teacher entities")
@@ -1382,8 +1612,9 @@ def cli(argv=None) -> int:
     else:
         inventory = load_readonly_passages(args.pipeline)
         inventory["sources"] = source_inventory(inventory["passages"])
+    roster = load_pass1_roster(args.roster) if args.roster else None
     if args.dry_run:
-        grounding = ground_cards(cards, inventory["sources"])
+        grounding = ground_cards(cards, inventory["sources"], roster=roster)
         print(canonical_json({
             "total_quotes": grounding["total_quotes"],
             "matched_quotes": grounding["matched_quotes"],
@@ -1393,7 +1624,6 @@ def cli(argv=None) -> int:
             "quote_match_rate": grounding["quote_match_rate"],
         }))
         return 0
-    roster = load_pass1_roster(args.roster) if args.roster else None
     built = build_teacher_artifact(
         cards=cards,
         sources=inventory["sources"],
