@@ -216,6 +216,52 @@ class TeacherCrossAuditTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 cli(["--mode", "document", "--output-dir", tmp])
 
+    def test_alias_batch_and_drop_apply(self):
+        from app.indexing.teacher_fullbook_audit import apply_audit_findings
+        cards = {
+            "cards": [{
+                "payload": {
+                    "canonical_name": "Orin Vance",
+                    "entity_class": "person",
+                    "aliases": [
+                        {"name": "Captain Vance", "context": "title", "quote": "Captain Vance arrived."},
+                        {"name": "Ferry Ghost", "context": "wrong person nickname", "quote": "Orin called Sora Ferry Ghost."},
+                    ],
+                    "claims": [],
+                    "relationships": [],
+                }
+            }]
+        }
+        batches = build_document_audit_batches(
+            document_title="01_harbor",
+            cards_payload=cards,
+            include_aliases=True,
+        )
+        self.assertEqual(len(batches), 1)
+        node_ids = [it["node_id"] for it in batches[0]["items"]]
+        self.assertIn("entity:Orin Vance:alias:1", node_ids)
+        applied = apply_audit_findings(
+            findings=[{
+                "node_id": "entity:Orin Vance:alias:1",
+                "error_class": "self_loop_or_misnaming",
+                "wrong_excerpt": "Ferry Ghost",
+                "explanation": "Ferry Ghost is Sora Lin's nickname, not Orin Vance's.",
+                "disproving_quote": "Orin called Sora Ferry Ghost.",
+                "action": "drop",
+                "corrected_text": "",
+                "corrected_target": "",
+                "corrected_relation": "",
+                "corrected_qualification": "",
+                "quote_verified": True,
+                "script_clean": True,
+            }],
+            cards_payload=cards,
+            require_quote_verified=True,
+        )
+        self.assertEqual(applied["applied_count"], 1)
+        rem_aliases = [a["name"] for a in applied["cards"]["cards"][0]["payload"]["aliases"]]
+        self.assertEqual(rem_aliases, ["Captain Vance"])
+
 
 if __name__ == "__main__":
     unittest.main()

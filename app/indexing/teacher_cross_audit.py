@@ -98,7 +98,7 @@ High-priority factual traps to hunt systematically:
 4. gender_or_pronoun: verify character genders, pronoun referents, and duplicated/garbled character names.
 5. borrowed_identity: if person A uses person B's passport, name, or identity, do NOT attribute A's actions literally to B.
 6. numeric_or_date: verify specific numbers, ages, counts, dates, durations (e.g. weeks vs months vs years), and chapter-boundary drift (a chapter summary attributing events from a different chapter).
-7. self_loop_or_misnaming: any entity relationship where target equals card owner (self-loop), or wrong first/last name for a character/organization.
+7. self_loop_or_misnaming: any entity relationship where target equals card owner (self-loop), wrong first/last name for a character/organization, or an entity alias that actually belongs to a DIFFERENT entity (e.g. a disguise/nickname used by another character rather than the card owner).
 8. factual_contradiction: any other concrete event, outcome, location, or attribution directly disproven by the document text.
 
 Strict anti-false-positive rules:
@@ -388,6 +388,15 @@ def _lookup_current_value(
             try:
                 cl = claims[int(idx_s)]
                 return cl.get("resolution" if is_res else "fact") or ""
+            except (ValueError, IndexError, AttributeError):
+                return ""
+        if ":alias:" in body:
+            owner, idx_s = body.rsplit(":alias:", 1)
+            row = by_owner.get(owner) or {}
+            aliases = row.get("aliases") or []
+            try:
+                al = aliases[int(idx_s)]
+                return al.get("name") if isinstance(al, dict) else str(al)
             except (ValueError, IndexError, AttributeError):
                 return ""
         if ":relationship:" in body:
@@ -992,6 +1001,7 @@ def cli(argv=None) -> int:
             cards_payload=cards,
             chapter_batch_size=args.chapter_batch_size,
             card_batch_size=args.card_batch_size,
+            include_aliases=True,
         )
         report = run_cross_document_audit(
             corpus_dir=args.corpus_dir,

@@ -112,6 +112,7 @@ def build_document_audit_batches(
     cards_payload: dict[str, Any] | list[Any] | None = None,
     chapter_batch_size: int = DEFAULT_CHAPTER_BATCH,
     card_batch_size: int = DEFAULT_CARD_BATCH,
+    include_aliases: bool = False,
 ) -> list[dict[str, Any]]:
     """Build batched audit payloads scoped strictly to one target document."""
     target_norm = _norm_title(document_title)
@@ -237,6 +238,27 @@ def build_document_audit_batches(
                 owner = str(row.get("canonical_name") or row.get("label") or f"card-{card_idx}").strip()
                 ec = str(row.get("entity_class") or "").strip()
                 one_card_items: list[dict[str, Any]] = []
+                if include_aliases:
+                    for a_idx, al in enumerate(row.get("aliases") or []):
+                        if isinstance(al, dict):
+                            al_doc = al.get("document")
+                            if al_doc and _norm_title(al_doc) != target_norm:
+                                continue
+                            al_name = str(al.get("name") or "").strip()
+                            al_ctx = str(al.get("context") or "").strip()
+                        else:
+                            al_name = str(al or "").strip()
+                            al_ctx = ""
+                        if al_name:
+                            one_card_items.append({
+                                "node_id": f"entity:{owner}:alias:{a_idx}",
+                                "kind": "entity_alias",
+                                "owner": owner,
+                                "entity_class": ec,
+                                "alias": al_name,
+                                "context": al_ctx,
+                                "text": f"{owner} is also known as {al_name}" + (f" ({al_ctx})" if al_ctx else ""),
+                            })
                 for c_idx, cl in enumerate(row.get("claims") or []):
                     if not isinstance(cl, dict):
                         continue
@@ -621,6 +643,9 @@ def apply_audit_findings(
             elif ":relationship:" in body:
                 owner, idx_s = body.rsplit(":relationship:", 1)
                 kind = "relationship"
+            elif ":alias:" in body:
+                owner, idx_s = body.rsplit(":alias:", 1)
+                kind = "alias"
             else:
                 skipped.append({"node_id": node_id, "reason": "bad_entity_id"})
                 continue
@@ -632,6 +657,23 @@ def apply_audit_findings(
             owner_row = by_owner.get(owner)
             if owner_row is None:
                 skipped.append({"node_id": node_id, "reason": "missing_owner_card"})
+                continue
+            if kind == "alias":
+                aliases = owner_row.get("aliases") or []
+                if not (0 <= idx < len(aliases)):
+                    skipped.append({"node_id": node_id, "reason": "missing_alias"})
+                    continue
+                cur_al = aliases[idx]
+                before = cur_al.get("name") if isinstance(cur_al, dict) else str(cur_al)
+                if action == "drop":
+                    card_drops.setdefault((owner, "aliases"), []).append(idx)
+                    applied.append({"node_id": node_id, "action": "drop", "before": before, "after": "", "explanation": row.get("explanation")})
+                else:
+                    if isinstance(cur_al, dict):
+                        cur_al["name"] = row["corrected_text"]
+                    else:
+                        aliases[idx] = row["corrected_text"]
+                    applied.append({"node_id": node_id, "action": "rewrite", "before": before, "after": row["corrected_text"], "explanation": row.get("explanation")})
                 continue
             if kind == "claim":
                 claims = owner_row.get("claims") or []
