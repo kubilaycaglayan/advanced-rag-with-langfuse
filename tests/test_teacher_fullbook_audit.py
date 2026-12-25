@@ -399,6 +399,34 @@ class TeacherFullbookAuditTests(unittest.TestCase):
         self.assertEqual(rels[1]["relation"], "winter advisor")
         self.assertEqual(rels[1]["qualification"], "worked with the guild in winter")
 
+    def test_macro_drop_coerces_to_flag_only_without_crashing_batch(self):
+        raw = json.dumps({
+            "findings": [{
+                "node_id": "scene:01_harbor-ch-1-sc-1",
+                "error_class": "numeric_or_date",
+                "wrong_excerpt": "Belongs to next chapter",
+                "explanation": "Scene belongs to chapter 2, not chapter 1.",
+                "disproving_quote": "Chapter 2 opens at dawn.",
+                "action": "drop",
+                "corrected_text": "",
+                "corrected_target": "",
+                "corrected_relation": "",
+                "corrected_qualification": "",
+            }]
+        })
+        parsed = parse_audit_response(raw, valid_node_ids={"scene:01_harbor-ch-1-sc-1"})
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["action"], "flag_only")
+        parsed[0]["quote_verified"] = True
+        parsed[0]["script_clean"] = True
+        applied = apply_audit_findings(
+            findings=parsed,
+            hierarchy={"documents": [{"id": "01_harbor", "title": "01_harbor", "chapters": [{"id": "01_harbor-ch-1", "scenes": [{"id": "01_harbor-ch-1-sc-1", "summary": "Original"}]}]}]},
+            require_quote_verified=True,
+        )
+        self.assertEqual(applied["applied_count"], 0)
+        self.assertEqual(applied["skipped"][0]["reason"], "flag_only_requires_manual_review")
+
 
 if __name__ == "__main__":
     unittest.main()

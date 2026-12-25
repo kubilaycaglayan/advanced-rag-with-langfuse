@@ -346,12 +346,15 @@ def parse_audit_response(content: str, *, valid_node_ids: set[str]) -> list[dict
         disproving_quote = str(raw.get("disproving_quote") or "").strip()
         is_rel = ":relationship:" in node_id and node_id.startswith("entity:")
         is_macro = not node_id.startswith(("entity:", "timeline:"))
-        if action == "drop" and is_macro:
-            raise IncompleteWindow(f"drop action is forbidden for summary node {node_id}")
         corrected_text = str(raw.get("corrected_text") or "").strip()
         corrected_target = str(raw.get("corrected_target") or "").strip()
         corrected_relation = str(raw.get("corrected_relation") or "").strip()
         corrected_qual = str(raw.get("corrected_qualification") or "").strip()
+        if action == "drop" and is_macro:
+            if corrected_text:
+                action = "rewrite"
+            else:
+                action = "flag_only"
         if action == "rewrite":
             if is_rel:
                 if not any((corrected_relation, corrected_target, corrected_qual, corrected_text)):
@@ -612,6 +615,9 @@ def apply_audit_findings(
             skipped.append({"node_id": node_id, "reason": "unverified_disproving_quote"})
             continue
         action = row.get("action") or "rewrite"
+        if action == "flag_only":
+            skipped.append({"node_id": node_id, "reason": "flag_only_requires_manual_review"})
+            continue
 
         if node_id.startswith("timeline:") and t_out is not None:
             events = t_out if isinstance(t_out, list) else (t_out.get("events") or [])
