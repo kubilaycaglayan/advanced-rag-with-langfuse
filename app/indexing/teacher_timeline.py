@@ -79,6 +79,19 @@ WATCHED_SCRIPT_RANGES = {
 }
 
 
+_WATCHED_SCRIPT_REGEXES = {
+    name: re.compile("[" + "".join(f"{chr(start)}-{chr(end)}" for start, end in ranges) + "]")
+    for name, ranges in WATCHED_SCRIPT_RANGES.items()
+}
+_ANY_WATCHED_SCRIPT_RE = re.compile(
+    "[" + "".join(
+        f"{chr(start)}-{chr(end)}"
+        for ranges in WATCHED_SCRIPT_RANGES.values()
+        for start, end in ranges
+    ) + "]"
+)
+
+
 def _char_watched_script(character: str) -> str | None:
     code = ord(character)
     for name, ranges in WATCHED_SCRIPT_RANGES.items():
@@ -88,20 +101,27 @@ def _char_watched_script(character: str) -> str | None:
 
 
 def scripts_in_text(text: str | None) -> set[str]:
-    found: set[str] = set()
-    for character in str(text or ""):
-        script = _char_watched_script(character)
-        if script:
-            found.add(script)
-    return found
+    raw = str(text or "")
+    if not raw:
+        return set()
+    return {name for name, pattern in _WATCHED_SCRIPT_REGEXES.items() if pattern.search(raw)}
 
 
-def stray_script_characters(extracted: str | None, source_text: str | None) -> list[str]:
+def stray_script_characters(
+    extracted: str | None,
+    source_text: str | None,
+    *,
+    allowed_scripts: set[str] | None = None,
+) -> list[str]:
     """Return unexpected watched-script characters absent from the source text."""
-    allowed = scripts_in_text(source_text)
+    raw = str(extracted or "")
+    if not raw:
+        return []
+    allowed = scripts_in_text(source_text) if allowed_scripts is None else allowed_scripts
     stray: list[str] = []
     seen: set[str] = set()
-    for character in str(extracted or ""):
+    for match in _ANY_WATCHED_SCRIPT_RE.finditer(raw):
+        character = match.group(0)
         script = _char_watched_script(character)
         if script and script not in allowed and character not in seen:
             seen.add(character)
@@ -125,10 +145,11 @@ def collect_payload_strings(value: Any) -> list[str]:
 def assert_no_stray_scripts(extracted: Any, source_text: str | None, *, field: str = "text") -> None:
     if source_text is None:
         return
+    allowed = scripts_in_text(source_text)
     stray: list[str] = []
     seen: set[str] = set()
     for chunk in collect_payload_strings(extracted):
-        for character in stray_script_characters(chunk, source_text):
+        for character in stray_script_characters(chunk, None, allowed_scripts=allowed):
             if character not in seen:
                 seen.add(character)
                 stray.append(character)
