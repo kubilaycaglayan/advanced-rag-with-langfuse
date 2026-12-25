@@ -81,9 +81,9 @@ Return valid JSON matching this schema and nothing else:
       "error_class": "simile_literalization|kinship_or_role|gender_or_pronoun|agency_or_direction|borrowed_identity|numeric_or_date|self_loop_or_misnaming|factual_contradiction",
       "wrong_excerpt": "exact erroneous phrase from the input item",
       "explanation": "concise explanation of why the document contradicts it",
-      "disproving_quote": "exact 10-55 word continuous verbatim quote copied word-for-word from the target document (NO ellipses ...)",
+      "disproving_quote": "exact 10-55 word continuous verbatim quote copied word-for-word from the target document that DIRECTLY CONTRADICTS wrong_excerpt (NO ellipses ...)",
       "action": "rewrite|drop",
-      "corrected_text": "complete corrected text for the field (for summaries, plotlines, subplots, reversals, events, or claims; empty string if drop or relationship)",
+      "corrected_text": "COMPLETE full corrected text for the entire field from first word to last word (for summaries, plotlines, subplots, reversals, chapters, scenes, events, or claims — NEVER return only a replacement phrase or partial sentence!; empty string if drop or relationship)",
       "corrected_target": "corrected target entity name (for relationships only; must differ from card owner; empty string if unchanged or drop or non-relationship)",
       "corrected_relation": "corrected short relation label (for relationships only; keep existing relation or revise if wrong; empty string if drop or non-relationship)",
       "corrected_qualification": "corrected brief qualification (for relationships only; preserve accurate details; empty string if unchanged or drop or non-relationship)"
@@ -104,10 +104,12 @@ High-priority factual traps to hunt systematically:
 Strict anti-false-positive rules:
 - If EVERY item is factually accurate, return {{"findings": []}}.
 - Do NOT flag harmless stylistic compression, omitted secondary details, valid nicknames/aliases for the same entity, or minor wording preferences.
+- NEVER flag a fact merely because you think "the document does not mention X" unless you cite a verbatim disproving_quote that DIRECTLY CONTRADICTS X (e.g., gives a conflicting date/name/outcome). Do not cite an unrelated passage as a disproving_quote.
+- For entity_alias items: KEEP genuine nicknames, pen names, disguises, and cover identities actually used by the card owner in the text. ONLY drop an alias if it actually belongs to a DIFFERENT character/entity, names a sub-location/district/street inside a larger place, or names a separate object/concept.
 - Respect epistemic framing: if an item is a reversal PREMISE or marked false_premise_disproven / alleged_unverified, check ONLY that the document establishes that belief/assumption existed—do NOT flag a premise merely because it is later disproven!
 - For EVERY finding, copy disproving_quote as an EXACT continuous verbatim substring (10-55 words, NO "..." ellipses) from inside === DOCUMENT: {document_title} === ... === END DOCUMENT: {document_title} ===.
-- Use "action": "drop" ONLY for entity claims, entity relationships, or timeline events that belong to the wrong entity or are fabricated with no faithful in-slot fix. NEVER use "action": "drop" for summaries, plotlines, subplots, reversals, chapters, or scenes—always rewrite those cleanly preserving all already-accurate facts.
-- When rewriting, fix ONLY the erroneous parts while keeping all accurate facts intact and concise.
+- Use "action": "drop" ONLY for entity claims, entity relationships, entity aliases, or timeline events that belong to the wrong entity or are fabricated with no faithful in-slot fix. NEVER use "action": "drop" for summaries, plotlines, subplots, reversals, chapters, or scenes—always rewrite those cleanly preserving all already-accurate facts.
+- CRITICAL REWRITE REQUIREMENT: When action is "rewrite" on any summary, plotline, subplot, reversal, chapter, scene, event, or claim, corrected_text MUST contain the COMPLETE full text of that item with ALL already-accurate sentences preserved verbatim and ONLY the specific erroneous phrase fixed. NEVER return a short replacement snippet or drop untouched sentences!
 - Keep all text corpus-agnostic in style and in the same script/language as the document.
 
 Target document: {document_title}
@@ -574,6 +576,10 @@ def run_cross_document_audit(
             continue
 
         valid_ids = {str(it["node_id"]) for it in batch["items"]}
+        orig_text_by_id = {
+            str(it["node_id"]): str(it.get("text") or "")
+            for it in batch["items"]
+        }
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -608,6 +614,18 @@ def run_cross_document_audit(
                     })
                     break
                 parsed = parse_audit_response(res["content"], valid_node_ids=valid_ids)
+                for row in parsed:
+                    nid = str(row.get("node_id") or "")
+                    if row.get("action") == "rewrite" and ":relationship:" not in nid and ":alias:" not in nid:
+                        orig_t = orig_text_by_id.get(nid, "")
+                        corr_t = str(row.get("corrected_text") or "")
+                        if len(orig_t) >= 120 and len(corr_t) < int(0.55 * len(orig_t)):
+                            row["truncated_rewrite"] = True
+                            if attempt < max_attempts:
+                                raise IncompleteWindow(
+                                    f"truncated corrected_text for {nid} ({len(corr_t)} vs {len(orig_t)} chars); "
+                                    "must return COMPLETE text preserving untouched sentences"
+                                )
                 verified = verify_finding_quotes(
                     parsed,
                     document_title=document_title,
@@ -943,6 +961,8 @@ def cli(argv=None) -> int:
             if nid in exclude:
                 continue
             row = dict(f)
+            if row.get("truncated_rewrite") and nid not in allow_unv:
+                continue
             if nid in allow_unv:
                 row["quote_verified"] = True
             selected_findings.append(row)
