@@ -29,13 +29,22 @@ from app.indexing.teacher_summaries import (
     write_summary_outputs,
 )
 from app.indexing.teacher_timeline import (
+    DOCUMENT_EVENT_MIN,
     LIVE_STREAM_NAME,
+    QUOTE_MATCH_GATE,
     dedupe_people,
     deduplicate_events,
+    excerpt_words,
+    failed_grounding_events,
     ground_timeline,
+    honest_quote_match_rate,
+    list_corpus_documents,
     merge_document_events,
+    merge_repaired_events,
     parse_timeline_json,
+    repairable_timeline,
     run_timeline,
+    timeline_repair_prompt,
     timeline_target_key,
     timeline_user_prompt,
     validate_timeline_payload,
@@ -50,6 +59,8 @@ CORPUS_SPECIFIC = (
     "blomkvist",
     "vanger",
     "zalachenko",
+    "stockholm",
+    "hedeby",
 )
 
 
@@ -150,6 +161,23 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         prompts = [
             timeline_user_prompt(),
             timeline_user_prompt("Harbor Notes"),
+            timeline_user_prompt(
+                "Harbor Notes",
+                opening_excerpt="A clerk opened the archive before dawn.",
+                closing_excerpt="The clerk locked the archive after dusk.",
+            ),
+            timeline_repair_prompt(
+                "Harbor Notes",
+                [{
+                    "order": 2,
+                    "reason": "quotation mismatch",
+                    "fact": "The clerk stored the key.",
+                    "quote": "A paraphrased sentence that is not verbatim.",
+                }],
+                kept_count=12,
+                opening_excerpt="A clerk opened the archive before dawn.",
+                closing_excerpt="The clerk locked the archive after dusk.",
+            ),
             corpus_user_prompt(),
             summary_user_prompt("Harbor Notes"),
         ]
@@ -210,6 +238,8 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
             self.assertEqual(len(client.calls), 1)
             self.assertEqual(client.calls[0][0]["content"], corpus_system_prefix(corpus)[0])
             self.assertIn("Target document: Harbor Notes", client.calls[0][1]["content"])
+            self.assertIn("=== DOCUMENT: Harbor Notes ===", client.calls[0][1]["content"])
+            self.assertIn("=== END DOCUMENT: Harbor Notes ===", client.calls[0][1]["content"])
             self.assertEqual(first["rows"][0]["target_key"], timeline_target_key("Harbor Notes"))
             resumed = FakeClient([])
             second = run_timeline(corpus_dir=corpus, ledger_path=ledger, client=resumed)
@@ -513,6 +543,257 @@ class TeacherStage3Stage4Tests(unittest.TestCase):
         self.assertEqual(grounded["events"][0]["status"], "mismatched")
         self.assertEqual(grounded["events"][0]["error"], "quotation document mismatch")
         self.assertFalse(grounded["events"][0]["members"])
+
+    def test_timeline_boundary_anchors_use_document_excerpts(self):
+        opening = (
+            "Mira Chen stored the brass key in the archive drawer after the inventory count "
+            "and logged the serial number before dawn."
+        )
+        closing = (
+            "Harbor City closed the east pier during the winter storm and posted a public notice "
+            "beside the locked archive gate."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Harbor Notes.txt").write_text(f"{opening} {closing}", encoding="utf-8")
+            documents = list_corpus_documents(corpus)
+            self.assertEqual(documents[0]["title"], "Harbor Notes")
+            self.assertEqual(documents[0]["opening_excerpt"], excerpt_words(f"{opening} {closing}"))
+            self.assertEqual(documents[0]["closing_excerpt"], excerpt_words(f"{opening} {closing}", closing=True))
+            prompt = timeline_user_prompt(
+                documents[0]["title"],
+                opening_excerpt=documents[0]["opening_excerpt"],
+                closing_excerpt=documents[0]["closing_excerpt"],
+            )
+            self.assertIn("=== DOCUMENT: Harbor Notes ===", prompt)
+            self.assertIn("=== END DOCUMENT: Harbor Notes ===", prompt)
+            self.assertIn(documents[0]["opening_excerpt"], prompt)
+            self.assertIn(documents[0]["closing_excerpt"], prompt)
+            self.assertIn("strictly inside", prompt.casefold())
+            system_prompt, summary = corpus_system_prefix(corpus)
+            messages = teacher_messages(system_prompt, prompt)
+            self.assertEqual(messages[0]["content"].encode("utf-8"), system_prompt.encode("utf-8"))
+            self.assertEqual(
+                hashlib.sha256(messages[0]["content"].encode("utf-8")).hexdigest(),
+                summary["system_prompt_sha256"],
+            )
+
+    def _harbor_repair_fixture(self):
+        harbor_quotes = [
+            f"Harbor clerk {index:02d} stored brass key {index:02d} in archive drawer {index:02d} after count {index:02d}."
+            for index in range(1, 25)
+        ]
+        northwind_quotes = [
+            f"Northwind auditor {index:02d} sealed brass key cabinet {index:02d} after midnight inventory {index:02d}."
+            for index in range(1, 21)
+        ]
+        passages = []
+        sources_rows = []
+        for index, quote in enumerate(northwind_quotes, start=1):
+            row = {
+                "id": f"p-ledger-{index}",
+                "text": quote,
+                "book": "Northwind Ledger",
+                "book_file": "northwind-ledger.txt",
+                "section": "s1",
+                "paragraph": index,
+                "paragraph_end": index,
+                "part": 1,
+                "part_end": 1,
+            }
+            passages.append(row)
+            sources_rows.append(row)
+        for index, quote in enumerate(harbor_quotes, start=1):
+            row = {
+                "id": f"p-notes-{index}",
+                "text": quote,
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": index,
+                "paragraph_end": index,
+                "part": 1,
+                "part_end": 1,
+            }
+            passages.append(row)
+            sources_rows.append(row)
+        return harbor_quotes, northwind_quotes, source_inventory(sources_rows)
+
+    def test_timeline_targeted_repair_keeps_verified_events_and_honest_gate(self):
+        harbor_quotes, northwind_quotes, sources = self._harbor_repair_fixture()
+        initial_events = []
+        for index in range(1, 13):
+            initial_events.append({
+                "fact": f"Harbor clerk {index:02d} stored a brass key after the count.",
+                "people": ["Mira Chen", "Mira Chen"],
+                "document": "Harbor Notes",
+                "chapter": "Inventory",
+                "order": index,
+                "quote": harbor_quotes[index - 1],
+            })
+        initial_events.append({
+            "fact": "Northwind auditor 01 sealed a brass key cabinet after midnight.",
+            "people": ["Alex Rivera"],
+            "document": "Harbor Notes",
+            "chapter": "Opening",
+            "order": 13,
+            "quote": northwind_quotes[0],
+        })
+        initial_events.append({
+            "fact": "Northwind auditor 02 sealed a brass key cabinet after midnight.",
+            "people": ["Alex Rivera"],
+            "document": "Harbor Notes",
+            "chapter": "Opening",
+            "order": 14,
+            "quote": northwind_quotes[1],
+        })
+        for index in range(15, 21):
+            initial_events.append({
+                "fact": f"Harbor clerk {index:02d} stored a brass key after the count.",
+                "people": ["Mira Chen"],
+                "document": "Harbor Notes",
+                "chapter": "Inventory",
+                "order": index,
+                "quote": f"This paraphrased harbor sentence {index:02d} is not present in the indexed passages.",
+            })
+        initial_payload = {"events": initial_events}
+        cleaned = validate_timeline_payload(initial_payload, "Harbor Notes")
+        initial_report = ground_timeline(cleaned["events"], sources)
+        self.assertEqual(initial_report["total_quotes"], 20)
+        self.assertEqual(initial_report["matched_quotes"], 12)
+        self.assertAlmostEqual(initial_report["quote_match_rate"], 0.60)
+        self.assertAlmostEqual(honest_quote_match_rate(initial_report), 12 / 20)
+        self.assertTrue(repairable_timeline(cleaned, initial_report))
+        failed = failed_grounding_events(initial_report)
+        self.assertEqual(len(failed), 8)
+        self.assertEqual(sum(1 for row in failed if row["reason"] == "quotation document mismatch"), 2)
+        self.assertEqual(sum(1 for row in failed if row["reason"] == "quotation mismatch"), 6)
+        dishonest_rate = initial_report["matched_quotes"] / initial_report["matched_quotes"]
+        self.assertEqual(dishonest_rate, 1.0)
+        self.assertLess(initial_report["quote_match_rate"], dishonest_rate)
+        self.assertGreaterEqual(QUOTE_MATCH_GATE, 0.90)
+
+        repair_events = []
+        for index in range(13, 21):
+            repair_events.append({
+                "fact": f"Harbor clerk {index:02d} stored a brass key after the count.",
+                "people": ["Mira Chen", "mira chen"],
+                "document": "Harbor Notes",
+                "chapter": "Inventory",
+                "order": index,
+                "quote": harbor_quotes[index - 1],
+            })
+        repair_payload = {"events": repair_events}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            (corpus / "Harbor Notes.txt").write_text(" ".join(harbor_quotes), encoding="utf-8")
+            (corpus / "Northwind Ledger.txt").write_text(" ".join(northwind_quotes), encoding="utf-8")
+            ledger = Path(tmp) / "timeline.jsonl"
+            northwind_payload = {
+                "events": [
+                    {
+                        "fact": f"Northwind auditor {index:02d} sealed a brass key cabinet after midnight.",
+                        "people": ["Alex Rivera"],
+                        "document": "Northwind Ledger",
+                        "chapter": "Opening",
+                        "order": index,
+                        "quote": northwind_quotes[index - 1],
+                    }
+                    for index in range(1, 21)
+                ]
+            }
+            client = FakeClient([
+                json.dumps(initial_payload),
+                json.dumps(repair_payload),
+                json.dumps(northwind_payload),
+            ])
+            extracted = run_timeline(
+                corpus_dir=corpus,
+                ledger_path=ledger,
+                client=client,
+                sources=sources,
+                max_attempts=1,
+            )
+            self.assertEqual(len(client.calls), 3)
+            self.assertEqual(client.calls[0][0]["content"], client.calls[1][0]["content"])
+            self.assertEqual(client.calls[1][0]["content"], client.calls[2][0]["content"])
+            self.assertIn("Target document: Harbor Notes", client.calls[0][1]["content"])
+            repair_prompt = client.calls[1][1]["content"]
+            self.assertIn("quotation document mismatch", repair_prompt)
+            self.assertIn("quotation mismatch", repair_prompt)
+            self.assertIn(northwind_quotes[0], repair_prompt)
+            failed_section = repair_prompt.split("Failed events:", 1)[1]
+            self.assertNotIn(harbor_quotes[0], failed_section)
+            self.assertIn("=== DOCUMENT: Harbor Notes ===", repair_prompt)
+            self.assertIn("Target document: Northwind Ledger", client.calls[2][1]["content"])
+            harbor_row = next(row for row in extracted["rows"] if row["target_key"] == timeline_target_key("Harbor Notes"))
+            self.assertEqual(len(harbor_row["payload"]["events"]), 20)
+            facts = [event["fact"] for event in harbor_row["payload"]["events"]]
+            self.assertEqual(len(facts), len(set(facts)))
+            for event in harbor_row["payload"]["events"]:
+                self.assertEqual(event["people"], dedupe_people(event["people"]))
+                self.assertEqual(event["document"], "Harbor Notes")
+            grounded = ground_timeline(extracted["events"], sources)
+            self.assertEqual(grounded["total_quotes"], grounded["matched_quotes"] + (grounded["total_quotes"] - grounded["matched_quotes"]))
+            self.assertEqual(grounded["total_quotes"], len(grounded["events"]))
+            self.assertGreaterEqual(grounded["quote_match_rate"], QUOTE_MATCH_GATE)
+            self.assertAlmostEqual(grounded["quote_match_rate"], honest_quote_match_rate(grounded))
+            self.assertTrue(grounded["passed"])
+            self.assertTrue(all(row["members"] for row in grounded["catalog"]))
+            self.assertEqual(len(grounded["catalog"]), grounded["matched_quotes"])
+
+            merged = merge_repaired_events(
+                [event for event in cleaned["events"] if event["quote"] in harbor_quotes[:12]],
+                repair_events,
+                "Harbor Notes",
+            )
+            self.assertEqual(len(merged), 20)
+            self.assertEqual(merged[0]["order"], 1)
+            self.assertEqual(merged[-1]["order"], 20)
+
+    def test_timeline_honest_gate_counts_unmatched_quotes(self):
+        harbor_quotes, northwind_quotes, sources = self._harbor_repair_fixture()
+        events = []
+        for index in range(1, 19):
+            events.append({
+                "fact": f"Harbor clerk {index:02d} stored a brass key after the count.",
+                "people": ["Mira Chen"],
+                "document": "Harbor Notes",
+                "chapter": "Inventory",
+                "order": index,
+                "quote": harbor_quotes[index - 1],
+            })
+        events.append({
+            "fact": "Northwind auditor 01 sealed a brass key cabinet after midnight.",
+            "people": ["Alex Rivera"],
+            "document": "Harbor Notes",
+            "chapter": "Opening",
+            "order": 19,
+            "quote": northwind_quotes[0],
+        })
+        events.append({
+            "fact": "Harbor clerk 20 stored a brass key after the count.",
+            "people": ["Mira Chen"],
+            "document": "Harbor Notes",
+            "chapter": "Inventory",
+            "order": 20,
+            "quote": "This paraphrased harbor sentence 20 is not present in the indexed passages.",
+        })
+        report = ground_timeline(validate_timeline_payload({"events": events}, "Harbor Notes")["events"], sources)
+        self.assertEqual(report["total_quotes"], 20)
+        self.assertEqual(report["matched_quotes"], 18)
+        self.assertAlmostEqual(report["quote_match_rate"], 0.90)
+        self.assertEqual(len(report["events"]), 20)
+        self.assertEqual(sum(1 for row in report["events"] if row.get("status") != "matched"), 2)
+        self.assertEqual(len(report["catalog"]), 18)
+        dropped_unmatched_rate = report["matched_quotes"] / report["matched_quotes"]
+        self.assertEqual(dropped_unmatched_rate, 1.0)
+        self.assertNotEqual(report["quote_match_rate"], dropped_unmatched_rate)
+        self.assertTrue(report["passed"])
+        self.assertGreaterEqual(DOCUMENT_EVENT_MIN, 20)
 
 
 if __name__ == "__main__":

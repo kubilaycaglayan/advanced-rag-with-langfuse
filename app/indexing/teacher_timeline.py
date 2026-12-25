@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from app.entity_cards.build import append, read_rows
 from app.entity_cards.contract import VALIDATION_VERSION
 from app.entity_cards.teacher_extract import (
     DEFAULT_LLAMA_SERVER_URL,
@@ -17,11 +18,19 @@ from app.entity_cards.teacher_extract import (
     QUOTE_WORD_MAX,
     QUOTE_WORD_MIN,
     LlamaServerClient,
+    _accepts_kwarg,
     _quote_in_bounds,
     _require_str,
+    completed_ledger_rows,
     corpus_system_prefix,
     extract_json_text,
-    run_ledger_call,
+    ledger_key,
+    message_content,
+    message_reasoning_content,
+    prefix_sha256,
+    safe_target_filename,
+    sha256_text,
+    teacher_messages,
     write_json,
 )
 from app.entity_cards.teacher_ground import (
@@ -41,7 +50,11 @@ DOCUMENT_EVENT_MIN = 20
 DOCUMENT_EVENT_MAX = 35
 QUOTE_WORD_TARGET_MIN = 8
 QUOTE_WORD_TARGET_MAX = 25
+EXCERPT_WORD_COUNT = 20
 LIVE_STREAM_NAME = "timeline-live-stream.txt"
+DOCUMENT_MISMATCH = "quotation document mismatch"
+QUOTE_MISMATCH = "quotation mismatch"
+EVENT_FIELDS = ("fact", "people", "document", "chapter", "order", "quote")
 _PUNCT_RE = re.compile(r"[^\w\s]+", re.UNICODE)
 
 TIMELINE_USER_PROMPT = """Extract chronological plot events using ONLY the provided corpus.
@@ -60,6 +73,7 @@ Return valid JSON matching this schema and nothing else:
 }}
 Rules:
 - Cover only the requested target document. Stop when that document ends. Do not include events from later documents even if they continue the same plot.
+- Extract ONLY events that occur strictly inside the target document delimiters === DOCUMENT: {title} === and === END DOCUMENT: {title} ===. Ignore text before the opening delimiter and after the closing delimiter.
 - Return between {event_min} and {event_max} of the most important plot-driving chronological events that occur in that document.
 - List events in chronological order within the document, with sequential order starting at 1.
 - Every event MUST include an exact verbatim quote copied word-for-word from the target document. Target {quote_target_min}-{quote_target_max} words; {quote_min}-{quote_max} words is allowed. Do not paraphrase and do not quote another document.
@@ -72,14 +86,84 @@ Rules:
 """
 
 TIMELINE_RETRY_INSTRUCTION = (
-    "Keep only events that occur in the requested target document. "
-    "Do not continue into later documents. "
+    "Keep only events that occur strictly inside the requested target document delimiters. "
+    "Do not continue into later documents or include events from neighboring documents. "
     "Every quote must be copied verbatim from that document; replace any quote that was not found there. "
     "Escape quotation marks inside JSON strings and return a JSON object with an events array."
 )
 
+TIMELINE_REPAIR_PROMPT = """Repair only the failed chronological events for the target document.
+Return valid JSON matching this schema and nothing else:
+{{
+  "events": [
+    {{
+      "fact": "concise factual statement of what happened",
+      "people": ["canonical person or group names"],
+      "document": "document title",
+      "chapter": "chapter or section title if known, else empty string",
+      "order": 1,
+      "quote": "exact verbatim quote copied word-for-word from the corpus"
+    }}
+  ]
+}}
+Rules:
+- Extract ONLY events that occur strictly inside:
+=== DOCUMENT: {title} ===
+Opening excerpt: {opening}
+Closing excerpt: {closing}
+=== END DOCUMENT: {title} ===
+- Repair or replace ONLY the failed events listed below. Do not repeat already verified events.
+- If the reason is quotation document mismatch, omit that cross-document event. Replace it with a real in-document event when needed to keep between {event_min} and {event_max} events after merging with the {kept_count} already verified in-document events.
+- If the reason is quotation mismatch, keep the in-document event and replace the quote with an exact word-for-word verbatim quote copied from inside the target document.
+- Every quote MUST be copied exactly as written from the target document. Do not paraphrase and do not quote another document.
+- people MUST be names that appear in the quote or the surrounding passage. Deduplicate names.
+- Escape quotation marks inside JSON strings.
+- Return a JSON object with an events array of the repaired or replacement events only.
 
-def timeline_user_prompt(document_title: str | None = None) -> str:
+Target document: {title}
+Failed events:
+{failed_events}
+"""
+
+
+def excerpt_words(text: str, *, closing: bool = False, count: int = EXCERPT_WORD_COUNT) -> str:
+    words = " ".join(str(text or "").split()).split()
+    if not words:
+        return ""
+    chosen = words[-count:] if closing else words[:count]
+    return " ".join(chosen)
+
+
+def document_boundary_block(
+    document_title: str,
+    *,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
+    opening = str(opening_excerpt or "").strip()
+    closing = str(closing_excerpt or "").strip()
+    lines = [
+        f"Target document: {document_title}",
+        "Extract ONLY events that occur strictly inside this document boundary:",
+        f"=== DOCUMENT: {document_title} ===",
+    ]
+    if opening:
+        lines.append(f"Opening excerpt: {opening}")
+    if closing:
+        lines.append(f"Closing excerpt: {closing}")
+    lines.append(f"=== END DOCUMENT: {document_title} ===")
+    lines.append(
+        "Do not include events from text before the opening delimiter or after the closing delimiter."
+    )
+    return "\n".join(lines) + "\n"
+
+
+def timeline_user_prompt(
+    document_title: str | None = None,
+    *,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
     prompt = TIMELINE_USER_PROMPT.format(
         event_min=DOCUMENT_EVENT_MIN,
         event_max=DOCUMENT_EVENT_MAX,
@@ -87,10 +171,45 @@ def timeline_user_prompt(document_title: str | None = None) -> str:
         quote_target_max=QUOTE_WORD_TARGET_MAX,
         quote_min=QUOTE_WORD_MIN,
         quote_max=QUOTE_WORD_MAX,
+        title=document_title or "the requested target document",
     )
     if document_title:
-        prompt += f"\nTarget document: {document_title}\n"
+        prompt += "\n" + document_boundary_block(
+            document_title,
+            opening_excerpt=opening_excerpt,
+            closing_excerpt=closing_excerpt,
+        )
     return prompt
+
+
+def timeline_repair_prompt(
+    document_title: str,
+    failed_events: list[dict[str, Any]],
+    *,
+    kept_count: int,
+    opening_excerpt: str | None = None,
+    closing_excerpt: str | None = None,
+) -> str:
+    lines = []
+    for event in failed_events:
+        reason = event.get("reason") or QUOTE_MISMATCH
+        lines.append(
+            "- order={order}; reason={reason}; fact={fact}; quote={quote}".format(
+                order=event.get("order"),
+                reason=reason,
+                fact=event.get("fact") or "",
+                quote=event.get("quote") or "",
+            )
+        )
+    return TIMELINE_REPAIR_PROMPT.format(
+        title=document_title,
+        opening=str(opening_excerpt or "").strip() or "(opening excerpt unavailable)",
+        closing=str(closing_excerpt or "").strip() or "(closing excerpt unavailable)",
+        event_min=DOCUMENT_EVENT_MIN,
+        event_max=DOCUMENT_EVENT_MAX,
+        kept_count=kept_count,
+        failed_events="\n".join(lines) if lines else "- none",
+    )
 
 
 def timeline_target_key(document_title: str) -> str:
@@ -120,7 +239,12 @@ def list_corpus_documents(corpus_dir: Path) -> list[dict[str, str]]:
         else:
             continue
         if text:
-            documents.append({"file": path.name, "title": title})
+            documents.append({
+                "file": path.name,
+                "title": title,
+                "opening_excerpt": excerpt_words(text),
+                "closing_excerpt": excerpt_words(text, closing=True),
+            })
     if not documents:
         raise ValueError(f"no readable corpus documents found in {corpus_dir}")
     return documents
@@ -332,6 +456,280 @@ def ground_timeline(
     }
 
 
+def public_event(event: dict[str, Any], document_title: str | None = None) -> dict[str, Any]:
+    row = {field: event.get(field) for field in EVENT_FIELDS}
+    if document_title:
+        row["document"] = document_title
+    row["people"] = dedupe_people(row.get("people") or [])
+    row["chapter"] = str(row.get("chapter") or "").strip()
+    row["fact"] = str(row.get("fact") or "").strip()
+    row["quote"] = str(row.get("quote") or "").strip()
+    row["order"] = int(row.get("order") or 0)
+    return row
+
+
+def failed_grounding_events(report: dict[str, Any]) -> list[dict[str, Any]]:
+    failed = []
+    for row in report.get("events") or []:
+        if row.get("status") == "matched":
+            continue
+        reason = DOCUMENT_MISMATCH if row.get("error") == DOCUMENT_MISMATCH else QUOTE_MISMATCH
+        failed.append({
+            **public_event(row),
+            "reason": reason,
+        })
+    return failed
+
+
+def verified_grounding_events(report: dict[str, Any], document_title: str) -> list[dict[str, Any]]:
+    return [
+        public_event(row, document_title)
+        for row in report.get("events") or []
+        if row.get("status") == "matched"
+    ]
+
+
+def repairable_timeline(cleaned: dict[str, Any], report: dict[str, Any]) -> bool:
+    total = int(report.get("total_quotes") or 0)
+    matched = int(report.get("matched_quotes") or 0)
+    event_count = len(cleaned.get("events") or [])
+    if not (DOCUMENT_EVENT_MIN <= event_count <= DOCUMENT_EVENT_MAX):
+        return False
+    if float(report.get("quote_match_rate") or 0.0) >= QUOTE_MATCH_GATE:
+        return False
+    return total > 0 and matched * 2 >= total
+
+
+def merge_repaired_events(
+    kept_events: list[dict[str, Any]],
+    repaired_events: list[dict[str, Any]],
+    document_title: str,
+) -> list[dict[str, Any]]:
+    combined = [
+        public_event(event, document_title)
+        for event in list(kept_events) + list(repaired_events)
+    ]
+    combined.sort(key=lambda row: (int(row.get("order") or 0), row.get("fact") or ""))
+    merged = deduplicate_events(combined)
+    merged.sort(key=lambda row: (int(row.get("order") or 0), row.get("fact") or ""))
+    for index, event in enumerate(merged, start=1):
+        event["order"] = index
+        event["document"] = document_title
+        event["people"] = dedupe_people(event.get("people") or [])
+    return merged
+
+
+def honest_quote_match_rate(report: dict[str, Any]) -> float:
+    total = int(report.get("total_quotes") or 0)
+    matched = int(report.get("matched_quotes") or 0)
+    return (matched / total) if total else 0.0
+
+
+def _call_teacher(client, messages: list[dict[str, str]], live_path: Path) -> dict[str, Any]:
+    if not messages or messages[0].get("role") != "system":
+        raise RuntimeError("system prefix mutated")
+    complete = client.complete
+    if _accepts_kwarg(complete, "live_path"):
+        return complete(messages, live_path=live_path)
+    return complete(messages)
+
+
+def _write_raw_reply(raw_dir: Path, target_key: str, attempt: int, content: str, reasoning: str = "") -> Path:
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    raw_file = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.txt"
+    raw_file.write_text(content, encoding="utf-8")
+    if reasoning:
+        reasoning_file = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}.reasoning.txt"
+        reasoning_file.write_text(reasoning, encoding="utf-8")
+    return raw_file
+
+
+def _append_live_header(live_path: Path, header: str) -> None:
+    live_path.parent.mkdir(parents=True, exist_ok=True)
+    with live_path.open("a", encoding="utf-8") as fh:
+        fh.write(f"=== {header} ===\n")
+        fh.flush()
+
+
+def _ground_document_events(
+    events: list[dict[str, Any]],
+    sources: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    report = ground_timeline(events, sources)
+    report["quote_match_rate"] = honest_quote_match_rate(report)
+    report["passed"] = report["quote_match_rate"] >= QUOTE_MATCH_GATE and bool(report.get("catalog"))
+    return report
+
+
+def _gate_error(report: dict[str, Any]) -> str:
+    misses = [
+        row["quote"]
+        for row in report.get("events") or []
+        if row.get("status") != "matched"
+    ][:3]
+    return (
+        "timeline quotes must be verbatim spans from the target document; "
+        f"quote_match_rate={report['quote_match_rate']:.3f}; misses={misses}"
+    )
+
+
+def run_document_timeline(
+    *,
+    document: dict[str, str],
+    ledger_path: Path,
+    system_prompt: str,
+    client,
+    max_attempts: int,
+    live_path: Path,
+    raw_dir: Path,
+    sources: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    title = document["title"]
+    target_key = timeline_target_key(title)
+    user_prompt = timeline_user_prompt(
+        title,
+        opening_excerpt=document.get("opening_excerpt"),
+        closing_excerpt=document.get("closing_excerpt"),
+    )
+    prompt_digest = sha256_text(user_prompt)
+    key = ledger_key(target_key, prompt_digest)
+    done = completed_ledger_rows(ledger_path)
+    if key in done:
+        return done[key]
+    last_error = None
+    prior = [row for row in read_rows(ledger_path) if ledger_key(row.get("target_key"), row.get("prompt_sha256")) == key]
+    start = (prior[-1].get("attempt") or 0) + 1 if prior else 1
+    if prior and prior[-1].get("status") == "failed":
+        last_error = prior[-1].get("error")
+    for attempt in range(start, max_attempts + 1):
+        messages = teacher_messages(
+            system_prompt,
+            user_prompt,
+            last_error if attempt > 1 else None,
+            retry_context={"instruction": TIMELINE_RETRY_INSTRUCTION},
+        )
+        if messages[0]["content"] != system_prompt:
+            raise RuntimeError("system prefix mutated")
+        append(ledger_path, {
+            "target_key": target_key,
+            "prompt_sha256": prompt_digest,
+            "system_prompt_sha256": prefix_sha256(system_prompt),
+            "attempt": attempt,
+            "status": "dispatched",
+        })
+        _append_live_header(live_path, f"{target_key} attempt {attempt}")
+        raw_file: Path | None = None
+        try:
+            response = _call_teacher(client, messages, live_path)
+            raw_content = message_content(response)
+            raw_file = _write_raw_reply(
+                raw_dir,
+                target_key,
+                attempt,
+                raw_content,
+                message_reasoning_content(response),
+            )
+            cleaned = validate_timeline_payload(parse_timeline_json(raw_content), title)
+            if sources is not None:
+                event_count = len(cleaned["events"])
+                if not (DOCUMENT_EVENT_MIN <= event_count <= DOCUMENT_EVENT_MAX):
+                    raise IncompleteWindow(
+                        f"timeline must return between {DOCUMENT_EVENT_MIN} and {DOCUMENT_EVENT_MAX} events; "
+                        f"got {event_count}"
+                    )
+                report = _ground_document_events(cleaned["events"], sources)
+                if report["quote_match_rate"] < QUOTE_MATCH_GATE:
+                    if not repairable_timeline(cleaned, report):
+                        raise IncompleteWindow(_gate_error(report))
+                    kept = verified_grounding_events(report, title)
+                    failed = failed_grounding_events(report)
+                    repair_prompt = timeline_repair_prompt(
+                        title,
+                        failed,
+                        kept_count=len(kept),
+                        opening_excerpt=document.get("opening_excerpt"),
+                        closing_excerpt=document.get("closing_excerpt"),
+                    )
+                    repair_messages = [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": repair_prompt},
+                    ]
+                    append(ledger_path, {
+                        "target_key": target_key,
+                        "prompt_sha256": prompt_digest,
+                        "system_prompt_sha256": prefix_sha256(system_prompt),
+                        "attempt": attempt,
+                        "status": "repair-dispatched",
+                        "kept_events": len(kept),
+                        "failed_events": len(failed),
+                        "quote_match_rate": report["quote_match_rate"],
+                        "total_quotes": report["total_quotes"],
+                        "matched_quotes": report["matched_quotes"],
+                    })
+                    _append_live_header(live_path, f"{target_key} attempt {attempt} repair")
+                    repair_response = _call_teacher(client, repair_messages, live_path)
+                    repair_content = message_content(repair_response)
+                    repair_raw = raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}-repair.txt"
+                    raw_dir.mkdir(parents=True, exist_ok=True)
+                    repair_raw.write_text(repair_content, encoding="utf-8")
+                    repair_reasoning = message_reasoning_content(repair_response)
+                    if repair_reasoning:
+                        (raw_dir / f"{safe_target_filename(target_key)}-attempt{attempt}-repair.reasoning.txt").write_text(
+                            repair_reasoning,
+                            encoding="utf-8",
+                        )
+                    repaired = validate_timeline_payload(parse_timeline_json(repair_content), title)
+                    merged_events = merge_repaired_events(kept, repaired["events"], title)
+                    merged_count = len(merged_events)
+                    if not (DOCUMENT_EVENT_MIN <= merged_count <= DOCUMENT_EVENT_MAX):
+                        raise IncompleteWindow(
+                            f"repaired timeline must keep between {DOCUMENT_EVENT_MIN} and {DOCUMENT_EVENT_MAX} events; "
+                            f"got {merged_count}"
+                        )
+                    report = _ground_document_events(merged_events, sources)
+                    if report["quote_match_rate"] < QUOTE_MATCH_GATE:
+                        raise IncompleteWindow(_gate_error(report))
+                    cleaned = {"events": [public_event(event, title) for event in merged_events]}
+            row = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "success",
+                "payload": cleaned,
+                "raw_path": str(raw_file),
+            }
+            append(ledger_path, row)
+            return row
+        except (IncompleteWindow, ValueError, KeyError, TypeError) as exc:
+            last_error = str(exc)
+            failed_row: dict[str, Any] = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "failed",
+                "error": last_error,
+            }
+            if raw_file is not None:
+                failed_row["raw_path"] = str(raw_file)
+            append(ledger_path, failed_row)
+        except Exception as exc:
+            last_error = str(exc)
+            failed_row = {
+                "target_key": target_key,
+                "prompt_sha256": prompt_digest,
+                "system_prompt_sha256": prefix_sha256(system_prompt),
+                "attempt": attempt,
+                "status": "failed",
+                "error": last_error,
+            }
+            if raw_file is not None:
+                failed_row["raw_path"] = str(raw_file)
+            append(ledger_path, failed_row)
+    raise IncompleteWindow(f"{target_key} exhausted retries: {last_error}")
+
+
 def run_timeline(
     *,
     corpus_dir: Path,
@@ -350,36 +748,17 @@ def run_timeline(
     rows = []
     document_events = []
 
-    def _validate_document(payload: dict[str, Any], title: str) -> dict[str, Any]:
-        cleaned = validate_timeline_payload(payload, title)
-        if sources is not None:
-            report = ground_timeline(cleaned["events"], sources)
-            if report["quote_match_rate"] < QUOTE_MATCH_GATE:
-                misses = [
-                    row["quote"]
-                    for row in report["events"]
-                    if row.get("status") != "matched"
-                ][:3]
-                raise IncompleteWindow(
-                    "timeline quotes must be verbatim spans from the target document; "
-                    f"quote_match_rate={report['quote_match_rate']:.3f}; misses={misses}"
-                )
-        return cleaned
-
     for document in documents:
         title = document["title"]
-        row = run_ledger_call(
+        row = run_document_timeline(
+            document=document,
             ledger_path=ledger_path,
-            target_key=timeline_target_key(title),
             system_prompt=system_prompt,
-            user_prompt=timeline_user_prompt(title),
             client=client,
-            validator=lambda payload, title=title: _validate_document(payload, title),
             max_attempts=max_attempts,
-            raw_dir=resolved_raw_dir,
             live_path=resolved_live_path,
-            parser=parse_timeline_json,
-            retry_context={"instruction": TIMELINE_RETRY_INSTRUCTION},
+            raw_dir=resolved_raw_dir,
+            sources=sources,
         )
         rows.append(row)
         document_events.append((title, row["payload"]["events"]))
