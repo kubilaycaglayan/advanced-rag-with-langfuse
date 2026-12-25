@@ -1,0 +1,5 @@
+# Ignore redundant per-dataset raw phase files (full records live in summary.json and data/millennium/executions/)
+*-warmup.json
+*-subset.json
+*-full.json
+subset12/scenes-only/
