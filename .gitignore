@@ -22,3 +22,7 @@ corpora/thealienist/set-1.csv
 /docs/experiments/2026-12-24-teacher-generated/stage4/run/
 /docs/experiments/2026-12-24-teacher-generated/stage4/out/
 /docs/experiments/2026-12-24-teacher-generated/pilot-perdoc-low/
+/docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/subset12/scenes-only/
+/docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-warmup.json
+/docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-subset.json
+/docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-full.json

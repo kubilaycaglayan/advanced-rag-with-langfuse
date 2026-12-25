@@ -1,0 +1,178 @@
+{
+  "label": "speed-cpt4b-all4",
+  "pipeline_version": "v2.49",
+  "pipeline_id": "draft-v2.49-69bd3ae2",
+  "settings": {},
+  "datasets": [
+    {
+      "dataset_name": "QA.csv",
+      "execution_id": "54030edd-402e-4f1d-8da6-8dfcfcd0682e",
+      "dataset_item_count": 4,
+      "completed_item_count": 4,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.925,
+          "valid_count": 4
+        },
+        "citation_support_v1": {
+          "mean": 0.25,
+          "valid_count": 4
+        }
+      },
+      "mean_latency_seconds": 3.6325,
+      "items": [
+        {
+          "item_id": "f5ac54db-aea2-522f-a5b6-2c2823abae2b",
+          "correctness": 1.0,
+          "citation_support": 0.0,
+          "latency_seconds": 1.56,
+          "failed": false
+        },
+        {
+          "item_id": "2e5eecdb-66bc-5c47-b700-f3f46a6f169d",
+          "correctness": 0.75,
+          "citation_support": 0.0,
+          "latency_seconds": 6.89,
+          "failed": false
+        },
+        {
+          "item_id": "c8154831-38ea-5acb-80fb-726086886e91",
+          "correctness": 0.95,
+          "citation_support": 0.5,
+          "latency_seconds": 2.35,
+          "failed": false
+        },
+        {
+          "item_id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 3.73,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "execution_id": "4b3dc6db-991d-4015-b89a-c08a582d76f5",
+      "dataset_item_count": 2,
+      "completed_item_count": 2,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.5,
+          "valid_count": 2
+        },
+        "citation_support_v1": {
+          "mean": 0.25,
+          "valid_count": 2
+        }
+      },
+      "mean_latency_seconds": 3.63,
+      "items": [
+        {
+          "item_id": "74355fed-d6cb-401c-9a41-ee80faaf18cd",
+          "correctness": 0.0,
+          "citation_support": 0.0,
+          "latency_seconds": 3.47,
+          "failed": false
+        },
+        {
+          "item_id": "832c526f-8c91-42df-8bd0-9a9a73ade474",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 3.79,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "set3",
+      "execution_id": "8f01b23f-8b8f-4418-af9c-0bba85476027",
+      "dataset_item_count": 2,
+      "completed_item_count": 2,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.975,
+          "valid_count": 2
+        },
+        "citation_support_v1": {
+          "mean": 0.5,
+          "valid_count": 2
+        }
+      },
+      "mean_latency_seconds": 4.985,
+      "items": [
+        {
+          "item_id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
+          "correctness": 0.95,
+          "citation_support": 0.5,
+          "latency_seconds": 2.72,
+          "failed": false
+        },
+        {
+          "item_id": "ce841aab-a26b-512b-8fa9-ba28cf3b0f20",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 7.25,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "right-set-3",
+      "execution_id": "7975e038-4554-4356-95ff-97b119c3efac",
+      "dataset_item_count": 4,
+      "completed_item_count": 4,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.875,
+          "valid_count": 4
+        },
+        "citation_support_v1": {
+          "mean": 0.375,
+          "valid_count": 4
+        }
+      },
+      "mean_latency_seconds": 3.2225,
+      "items": [
+        {
+          "item_id": "87382e52-ad6e-5336-9aa1-1b0d29cfc8ed",
+          "correctness": 1.0,
+          "citation_support": 0.0,
+          "latency_seconds": 3.77,
+          "failed": false
+        },
+        {
+          "item_id": "d56c8075-e9d0-549c-801c-64233d45b3ed",
+          "correctness": 0.5,
+          "citation_support": 0.5,
+          "latency_seconds": 2.25,
+          "failed": false
+        },
+        {
+          "item_id": "84c345fd-c701-580e-88d7-4ea0bbf4b1d9",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 2.99,
+          "failed": false
+        },
+        {
+          "item_id": "548b78a7-b772-527c-9f67-b76bfd7439bf",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 3.88,
+          "failed": false
+        }
+      ]
+    }
+  ],
+  "aggregate": {
+    "count": 12,
+    "mean_correctness": 0.8458333333333333,
+    "mean_citation_support": 0.3333333333333333,
+    "mean_latency_seconds": 3.720833333333333
+  }
+}

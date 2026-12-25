@@ -59,6 +59,7 @@ Effective example: pipeline `v2.34`, explicit overrides `{}`. This table describ
 | `use_teacher_scenes` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Auto-resolve the active corpus teacher scene collection from data/<corpus>/teacher-indexes/manifest.json. | [app/pipelines/resolver.py](../app/pipelines/resolver.py) |
 | `use_teacher_events` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Auto-resolve the active corpus teacher extracted-events catalog from data/<corpus>/teacher-indexes/manifest.json. | [app/pipelines/resolver.py](../app/pipelines/resolver.py) |
 | `use_teacher_hierarchy` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Auto-resolve the active corpus teacher hierarchical-summaries artifact from data/<corpus>/teacher-indexes/manifest.json. | [app/pipelines/resolver.py](../app/pipelines/resolver.py) |
+| `teacher_compact_grounding` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Use compact Turn-1 teacher prefill budgets, passage-strict citation grounding rules, and tighter coverage-rewrite skipping for fast single-turn answers. | [app/agent/latency.py](../app/agent/latency.py) |
 
 ## Embedded runtime limits
 

@@ -1,6 +1,6 @@
 # Phase 5 & Phase 6 — Teacher-Generated RAG Wiring & Speed/Score Evaluation
 
-**Last updated:** 2026-12-25 23:25 UTC  
+**Last updated:** 2026-12-25 23:45 UTC  
 **Target bar:** Protect **`>0.90` correctness** (and **`>=0.75` citation support**) while beating `docs/archive/best-performing-versions.md` latency (**`<10s`** = 🟢, stretch **`3–4s`** = 🎄) with **`$0` further OpenAI spend** (`$1.13` locked from Phase 4.5).  
 **Control baselines (full 90/90, `v2.34` untouched):**
 - `v2.34` + `qwen4:35b-a3b`: `0.9005` correctness @ `13.28s`
@@ -39,8 +39,18 @@ All runs executed strictly sequentially on GPU with cache bypass and 1 excluded 
 | `v2.44` All-4 | `qwen3:1.7b` | Open (8) | Done | 12 | `0.8396` | `0.5000` | `4.88s` | `0.769` | `0.950` | `0.975` | `0.787` |
 | `v2.45` All-4 | `qwen3-1.7b:cpt` | Open (8) | Done | 12 | `0.6816` | `0.3333` | `3.14s` | `0.956` | `0.500` | `0.969` | `0.354` |
 
-### Key Stage A + Wave 1 Evidence Driving Wave 4 (`v2.46`–`v2.49`)
+### Wave 4 — Speed-Tuned Drafts (`v2.46`–`v2.49`, `probe=off`, `teacher_compact_grounding=true`)
 
-1. **Three indexes lift strongly; Teacher Scenes hurt vs Legacy Scenes:** On `35B`, Hierarchical Summaries (`v2.38`, `0.9917` @ `0.750` citation), Entity Cards (`v2.35`, `0.9875`), and Extracted Events (`v2.37`, `0.9799`) each beat the `v2.34` Legacy control (`0.9094`) by `+0.070–0.082`, while replacing Legacy scenes with coarser Teacher Scenes (`v2.36`) dropped correctness to `0.8271` (`-0.0823`). On `CPT-4b`, Entity Cards (`0.7889`) is the strongest single index, while combining Entity + Events + Hierarchy creates huge cross-dataset synergy (`0.9385`).
-2. **MoE vs dense speed:** `qwen4:35b-a3b` (3B active MoE) is faster on Turn 1 (`5.47–6.62s`) than dense `qwen3:8b` (`6.82–9.97s`). Its `15.68–16.52s` mean came from 5-turn tail spirals and Turn-1 prompt bloat (`initial_scene_probe` + 8 passages + 8 tool schemas).
-3. **`CPT-4b` path to `3–4s` (🎄):** `v2.43` answered 11/12 items on Turn 1 with zero tool calls; disabling `initial_scene_probe`, switching to compact 6-tool prefill-only schema (`disable_unused_indexes=true`), dropping coarse Teacher Scenes (`use_teacher_scenes=false`), capping `num_predict=550`, fixing `_SUMMARY_CUE_RE` (`sum+ar\w*`), tightening Turn-1 prompt & coverage-rewrite skip, and adding passage-strict citation grounding directly target `~0.95+` @ `3–4s` with `>=0.75` citation support.
+| Variant | Model | Indexes / Mode | Status | Questions | Correctness | Citation (`v1`) | Latency | QA.csv (4) | Add. Q (2) | set3 (2) | right-set-3 (4) |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v2.46` Speed 3-idx | `qwen3-4b:cpt-dpo` | 3-Idx + Legacy scenes (`probe=off`) | Done | 12 | `0.7812` | `0.3333` | `5.14s` | `0.725` | `0.500` | `0.988` | `0.875` |
+| `v2.49` Speed All-4 | `qwen3-4b:cpt-dpo` | All-4 (`probe=off`) | Done | 12 | `0.8458` | `0.3333` | `3.72s` | `0.925` | `0.500` | `0.975` | `0.875` |
+| **🎄 `v2.48` Speed 3-idx** | `qwen3:1.7b` | 3-Idx + Legacy scenes (`probe=off`) | **🎄🟢 Done** | 12 | **`0.9042`** | `0.3333` | **`3.87s`** | **`1.000`** | **`1.000`** | `0.975` | `0.725` |
+| `v2.47` Speed 3-idx | `qwen4:35b-a3b` | 3-Idx + Legacy scenes (`probe=off`) | Done | 12 | **`0.9833`** | `0.5000` | `11.03s` | `0.975` | `1.000` | `1.000` | `0.975` |
+
+### Key Stage A + Wave 1 + Wave 4 Evidence Driving Wave 4b (`v2.50`–`v2.52`)
+
+1. **First 🎄 `3–4s` + `>0.90` draft:** `v2.48` (`qwen3:1.7b`) hit **`0.9042` @ `3.87s`** (`QA=1.000`, `Add. Q=1.000`, `set3=0.975`), and `v2.47` (`qwen4:35b-a3b`) cut latency by `-5.5s` (`16.52s -> 11.03s`) while holding **`0.9833`**.
+2. **`sum+ar\w*` fix verified:** Item `87382e52` ("sumary of first book") jumped from `0.50` (`v2.43`) to **`1.00`** across `v2.46`, `v2.49`, and `v2.47`.
+3. **Why `probe=off` + `teacher_compact_grounding=true` hurt citations (`0.33–0.50`) and `CPT-4b` (`0.78–0.85`):** Dropping `initial_scene_probe` lost fine-grained scene details (`74355fed`, `2e5eecdb`, digging-pipe warm-up), while trimming `shown_passages` from `8×340` to `6×280` chars removed the literal source sentences needed for `citation_support_v1`.
+4. **Wave 4b (`v2.50`–`v2.52`, next):** Keep `initial_scene_probe=true`, Legacy scenes (`use_teacher_scenes=false`), full `8×340` prefill passages (`teacher_compact_grounding=false`), and `sum+ar\w*`, while keeping only the pure-speed wins (`disable_unused_indexes=true`, `max_turns=3`, `num_predict=600/700/500`).

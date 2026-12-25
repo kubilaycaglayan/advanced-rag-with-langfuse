@@ -1,6 +1,6 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-25 23:05 UTC  
+**Updated:** 2026-12-25 23:45 UTC  
 **Baseline pipeline:** `v2.34` (released default, untouched — `0.9005` @ `13.28s` on `qwen4:35b-a3b`; `0.5883` @ `3.46s` on `qwen3:4b`)  
 **Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` wired into corpus-agnostic draft pipelines (`v2.35+`) that protect `>0.90` correctness while beating archive speeds (`<10s`, stretch `3–4s`, `$0` further OpenAI spend).
 
@@ -95,7 +95,7 @@ flowchart TD
 | **IN PROGRESS** | **Phase 6: Pipeline Variations & Speed/Score Benchmarks** | Reads all 4 audited `Teacher-Generated` indexes (`v2.35`–`v2.48+` drafts); `v2.34` and `Legacy` remain untouched | Orchestrator-led staged Langfuse A/B campaign (12-item diagnostic slice -> full 90-question runs for all `🟢` drafts / top 3 winners, `$0` extra OpenAI spend), followed by orchestrator-spawned audit subagents checking judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics (`app/evaluation/metrics.py`) before promotion approval. |
 | **NEXT** | **Phase 6.5: Multi-Subagent Deep Audit (Top Winner Only) & Promotion** | Audits the top winning draft's 90-question runs across all 4 `Teacher-Generated` indexes + `Legacy`; keeps `v2.34` untouched until user approval | Orchestrator spawns dedicated audit subagents to verify judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics on the single top 90-question winner, then presents the final promotion table for user sign-off. |
 
-## Phase 6 Pipeline Variations Outline (`v2.35`–`v2.48+`, `v2.34` Default Untouched)
+## Phase 6 Pipeline Variations Outline (`v2.35`–`v2.52`, `v2.34` Default Untouched)
 
 Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation: protect **`>0.90` correctness** (and `>=0.75` citation support) while beating archive speeds (**`<10s`**, stretch **`3–4s`**) with **`$0` extra OpenAI spend** (`🟢` marks runs with latency `<10s` and correctness `>0.90`). **Full-90 selection gate:** run all `🟢` drafts on the full 90-question set across all 4 datasets (and if fewer than 3 drafts are `🟢`, run the top 3 winners overall). Every run records full Lead-3 index/tool observability (call timing, stage, tool position, usefulness per index, and Qdrant calls); full 90-question winners also get a 4-table index-observability report matching `v2.29`. Execution follows `EXPERIMENTING.md` (warm-up -> 12-item diagnostic slice across all 4 datasets -> full 90-question Langfuse runs across `QA.csv`, `Additional Questions`, `set3`, `right-set-3`).
 
@@ -108,8 +108,11 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Wave 1** | `v2.35` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | OFF | OFF | **Open** | Done | **`0.9875`** | **`0.6667`** | `16.26s` | `+0.078` lift, `-1.0s` vs control |
 | **Wave 1** | `v2.36` | `qwen4:35b-a3b` | `12` (slice) | OFF | **Teacher ON** | OFF | OFF | Closed | Done | `0.8271` | `0.5833` | `16.04s` | `-0.082` vs Legacy scenes alone |
 | **Wave 1** | `v2.37` | `qwen4:35b-a3b` | `12` (slice) | OFF | Legacy | **Teacher ON** | OFF | Closed | Done | **`0.9799`** | `0.6250` | `16.28s` | `+0.071` lift, `-1.0s` vs control |
-| **Wave 1** | `v2.38` | `qwen4:35b-a3b` | `12` (slice) | OFF | Legacy | OFF | **Teacher ON** | Closed | Running | — | — | — | Isolate Hierarchical Summaries |
-| **Wave 1** | `v2.35`–`v2.38` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` × 4 (`48`) | 1 index each | 1 index each | 1 index each | 1 index each | Per draft | Queued | — | — | — | Single-index ablations on CPT-4b |
+| **Wave 1** | `v2.38` | `qwen4:35b-a3b` | `12` (slice) | OFF | Legacy | OFF | **Teacher ON** | Closed | Done | **`0.9917`** | **`0.7500`** | `16.86s` | Highest single-index score & citation (`+0.082`) |
+| **Wave 1** | `v2.35` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | **Teacher ON** | Legacy | OFF | OFF | **Open** | Done | `0.7889` | `0.5417` | `6.39s` | Strongest single index on CPT-4b (`set3 0.96`, `rs3 0.97`) |
+| **Wave 1** | `v2.36` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | OFF | **Teacher ON** | OFF | OFF | Closed | Done | `0.4073` | `0.6250` | `4.36s` | Weakest single index on CPT-4b |
+| **Wave 1** | `v2.37` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | OFF | Legacy | **Teacher ON** | OFF | Closed | Done | `0.4490` | `0.4167` | `4.88s` | Events alone (`QA 0.63`) |
+| **Wave 1** | `v2.38` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | OFF | Legacy | OFF | **Teacher ON** | Closed | Done | `0.4420` | `0.4583` | `4.28s` | Hierarchy alone (`QA 0.61`, `Add. Q 0.45`) |
 | **Wave 2** | `v2.39` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Done | **`0.9903`** | `0.6250` | `16.52s` | Full teacher parity (`5.5–6.6s` 1-turn) |
 | **Wave 2** | `v2.40` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9667`** | **`0.7083`** | `15.68s` | Faster & higher citation than open |
 | **Wave 3** | `v2.41` | `qwen3:8b` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Done | `0.7625` | `0.3750` | `10.00s` | Slower per token than 35B MoE & 4B |
@@ -117,9 +120,13 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Wave 3** | `v2.43` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | 🟢 Done | **`0.9385`** | `0.5833` | **`7.45s`** | 🟢 11/12 `0.90–1.00`, 0 tool calls (`3–4s` base) |
 | **Wave 3** | `v2.44` | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Done | `0.8396` | `0.5000` | **`4.88s`** | 11/12 avg `3.7s`; 1 hit 1600-tok cap |
 | **Wave 3** | `v2.45` | `qwen3-1.7b:cpt-expA-q4km` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Open** | Done | `0.6816` | `0.3333` | `3.14s` | Fastest raw speed |
-| **Wave 4** | `v2.46` (planned) | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy vs Teacher | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | Compact Turn-1, `num_predict=550`, `sum+ar` fix; target **`>0.90` @ `3–4s`** |
-| **Wave 4** | `v2.47` (planned) | `qwen4:35b-a3b` | `12` -> **`90`** | **Teacher ON** | Legacy vs Teacher | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | Compact Turn-1 + `max_turns=3`; target **`>0.94` @ `5–8s`** |
-| **Wave 4** | `v2.48` (planned) | `qwen3:1.7b` (or `gemma4:26b`) | `12` -> **`90` if `>0.90`** | **Teacher ON** | Legacy vs Teacher | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `num_predict=500` + compact Turn-1 |
+| **Wave 4** | `v2.46` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7812` | `0.3333` | `5.14s` | `probe=off` + 6×280 cap hurt recall & citations (`87382e52` -> `1.00`) |
+| **Wave 4** | `v2.49` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` (slice) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.8458` | `0.3333` | **`3.72s`** | Faster than `v2.46`, same `probe=off` citation drop |
+| **Wave 4** | **🎄 `v2.48`** | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | **🎄🟢 Done** | **`0.9042`** | `0.3333` | **`3.87s`** | 🎄 First `3–4s` `>0.90` draft (`QA 1.0`, `Add 1.0`, `set3 0.975`) |
+| **Wave 4** | `v2.47` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9833`** | `0.5000` | `11.03s` | `-5.5s` faster than `v2.39` while holding `0.9833` |
+| **Wave 4b** | `v2.50` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=600` |
+| **Wave 4b** | `v2.51` | `qwen4:35b-a3b` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=700` |
+| **Wave 4b** | `v2.52` | `qwen3:1.7b` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Queued | — | — | — | `probe=on`, full `8×340` prefill, `max_turns=3`, `num_predict=500` |
 
 ## Index Visualizer Naming Reference (`http://127.0.0.1:8765`)
 

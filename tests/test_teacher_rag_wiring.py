@@ -322,6 +322,18 @@ class TeacherRagWiringTests(unittest.TestCase):
             self.assertTrue(bool(r.config.teacher_events_path))
             self.assertTrue(bool(r.config.teacher_hierarchy_path))
 
+        for vid in ("v2.50", "v2.51", "v2.52"):
+            r = resolve(vid, catalog=catalog)
+            self.assertEqual(r.status, "draft")
+            self.assertTrue(r.agent_settings.initial_scene_probe)
+            self.assertTrue(r.agent_settings.disable_unused_indexes)
+            self.assertFalse(r.agent_settings.teacher_compact_grounding)
+            self.assertEqual(r.agent_settings.max_turns, 3)
+            self.assertIsNone(r.config.scene_collection_override)
+            self.assertTrue(bool(r.config.entity_index))
+            self.assertTrue(bool(r.config.teacher_events_path))
+            self.assertTrue(bool(r.config.teacher_hierarchy_path))
+
         class _S:
             teacher_compact_grounding = True
             skip_wasted_coverage_rewrite = True
