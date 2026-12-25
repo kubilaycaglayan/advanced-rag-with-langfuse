@@ -68,12 +68,14 @@ REPAIR_RELATIONSHIP_PROMPT = """Surgically repair or drop the entity-card relati
 Return valid JSON matching this schema and nothing else:
 {{
   "action": "rewrite|drop",
+  "target": "corrected target entity name (must differ from owner entity; empty if drop)",
   "relation": "corrected short relation label (empty if drop)",
   "qualification": "corrected brief context/timeframe (empty if drop or none)",
   "reason": "concise explanation of what was fixed or why the relationship was dropped"
 }}
 Rules:
 - Preserve exact directionality: the relationship sits on the owner's card and describes how the target relates to the owner.
+- Target entity MUST NOT equal the owner entity (no self-referential relationships). If the original target mistakenly duplicated the owner, either fix target to the true named entity clearly established by the passages or use "action": "drop".
 - Never literalize similes ("could have been X" is NOT literal X) and never invert subject/object (who acted vs who was affected).
 - Use "action": "drop" if the relationship attributes an action/role to the wrong entity, relies on a borrowed identity/alias owned by someone else, or is directly contradicted by the passages without a clean faithful correction.
 - Do not use outside knowledge. Keep wording concise and grounded strictly in the passages.
@@ -169,22 +171,32 @@ def parse_text_repair_payload(content: str, *, allow_drop: bool = False) -> dict
     return {"action": action, "repaired_text": repaired, "reason": reason}
 
 
-def parse_relationship_repair_payload(content: str) -> dict[str, str]:
+def parse_relationship_repair_payload(
+    content: str,
+    *,
+    owner_name: str = "",
+    default_target: str = "",
+) -> dict[str, str]:
     payload = parse_response(extract_json_text(content))
     if not isinstance(payload, dict):
         raise IncompleteWindow("relationship repair response must be a JSON object")
     action = str(payload.get("action") or "").strip().casefold()
     if action not in {"rewrite", "drop"}:
         raise IncompleteWindow("repair action must be rewrite or drop")
+    target = str(payload.get("target") or default_target or "").strip()
     relation = str(payload.get("relation") or "").strip()
     qualification = str(payload.get("qualification") or "").strip()
-    if action == "rewrite" and not relation:
-        raise IncompleteWindow("relation must be non-empty when action is rewrite")
+    if action == "rewrite":
+        if not relation:
+            raise IncompleteWindow("relation must be non-empty when action is rewrite")
+        if owner_name and target and target.casefold() == owner_name.strip().casefold():
+            raise IncompleteWindow("repaired relationship target cannot equal owner entity")
     reason = str(payload.get("reason") or "").strip()
     if not reason:
         raise IncompleteWindow("repair reason must be non-empty")
     return {
         "action": action,
+        "target": target,
         "relation": relation,
         "qualification": qualification,
         "reason": reason,
@@ -371,10 +383,14 @@ def _request_relationship_repair(
     for _attempt in range(1, max_attempts + 1):
         try:
             response = _complete_verify(client, messages, think=True)
-            parsed = parse_relationship_repair_payload(message_content_from_ollama(response))
+            parsed = parse_relationship_repair_payload(
+                message_content_from_ollama(response),
+                owner_name=owner_name,
+                default_target=target_name,
+            )
             if parsed["action"] == "rewrite":
                 assert_no_stray_scripts(
-                    [parsed["relation"], parsed["qualification"]],
+                    [parsed["target"], parsed["relation"], parsed["qualification"]],
                     passages_text,
                     field="relationship",
                 )
@@ -734,6 +750,8 @@ def repair_cards(
             if result["action"] == "drop":
                 drops_by_list.setdefault((owner_name, "relationships"), []).append(idx)
             else:
+                if result.get("target"):
+                    rel_obj["target"] = result["target"]
                 rel_obj["relation"] = result["relation"]
                 if "qualification" in rel_obj or result["qualification"]:
                     rel_obj["qualification"] = result["qualification"]
@@ -744,8 +762,9 @@ def repair_cards(
                 "field": "relationship",
                 "document": document,
                 "action": result["action"],
-                "before": {"relation": original_rel, "qualification": original_qual},
+                "before": {"target": target_name, "relation": original_rel, "qualification": original_qual},
                 "after": None if result["action"] == "drop" else {
+                    "target": result.get("target") or target_name,
                     "relation": result["relation"],
                     "qualification": result["qualification"],
                 },

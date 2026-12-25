@@ -780,6 +780,46 @@ class TeacherVerifyTests(unittest.TestCase):
                 "municipality that closed east pier",
             )
 
+    def test_self_loop_relationship_flagged_deterministically_and_repaired(self):
+        cards = {
+            "cards": [{
+                "payload": {
+                    "canonical_name": "Mira Chen",
+                    "entity_class": "person",
+                    "claims": [],
+                    "relationships": [{
+                        "target": "Mira Chen",
+                        "relation": "employer who closed pier",
+                        "qualification": "winter",
+                        "quote": "Harbor City closed the east pier during the winter storm and posted a public notice.",
+                        "document": "Harbor Notes",
+                        "members": ["p-notes-3"],
+                    }],
+                }
+            }]
+        }
+        items = collect_entity_claim_items(cards)
+        self.assertEqual(len(items), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "verify.jsonl"
+            client = FakeVerifyClient([])
+            summary = run_verify(items=items, sources=self.sources, client=client, ledger_path=ledger)
+            self.assertEqual(client.calls, [])
+            self.assertEqual(summary["contradicted"], 1)
+            self.assertTrue(summary["items"][0]["deterministic"])
+            r_client = FakeVerifyClient([
+                json.dumps({
+                    "action": "rewrite",
+                    "target": "Harbor City",
+                    "relation": "municipality that closed pier",
+                    "qualification": "during winter storm",
+                    "reason": "Replaced self-referential target with Harbor City.",
+                })
+            ])
+            repaired, report = repair_cards(cards, summary, self.sources, r_client)
+            self.assertEqual(report["repaired_count"], 1)
+            self.assertEqual(repaired["cards"][0]["payload"]["relationships"][0]["target"], "Harbor City")
+
 
 if __name__ == "__main__":
     unittest.main()

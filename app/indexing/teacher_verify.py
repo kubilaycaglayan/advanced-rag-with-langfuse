@@ -850,6 +850,8 @@ def collect_entity_claim_items(
                 passage_id=passage_id,
             )
             if item:
+                item["owner"] = owner_name
+                item["target"] = target
                 items.append(item)
     return items
 
@@ -1059,6 +1061,29 @@ def verify_item(
     intro_limit: int = DEFAULT_INTRO_PASSAGES,
 ) -> dict[str, Any]:
     passage_id = item.get("passage_id")
+    if (
+        item.get("kind") == "entity_relationship"
+        and item.get("owner")
+        and item.get("target")
+        and _norm_title(item.get("owner")) == _norm_title(item.get("target"))
+    ):
+        return {
+            "item_id": item["item_id"],
+            "parent_item_id": item.get("parent_item_id"),
+            "kind": item.get("kind"),
+            "claim": item.get("claim"),
+            "quote": item.get("quote"),
+            "document": item.get("document"),
+            "passage_id": passage_id,
+            "status": "success",
+            "verdict": "contradicted",
+            "reason": "self-referential relationship: target equals card owner",
+            "deterministic": True,
+            "neighbor_ids": [str(passage_id)] if passage_id and str(passage_id) in sources else [],
+            "local_ids": [str(passage_id)] if passage_id and str(passage_id) in sources else [],
+            "retrieved_ids": [],
+            "think": False,
+        }
     window, local_ids, retrieved_ids = evidence_passages_for_item(
         item,
         sources,
@@ -1294,7 +1319,11 @@ def run_verify(
             stage1["stage1_verdict"] = stage1.get("verdict")
             stage1["stage1_reason"] = stage1.get("reason")
             stage1["stage1_think"] = False
-            if stage1.get("status") == "success" and stage1.get("verdict") in adjudicate_verdicts:
+            if (
+                stage1.get("status") == "success"
+                and not stage1.get("deterministic")
+                and stage1.get("verdict") in adjudicate_verdicts
+            ):
                 stage1["needs_adjudication"] = True
                 stage1["adjudicated"] = False
                 append(ledger_path, stage1)
