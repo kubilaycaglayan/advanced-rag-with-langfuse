@@ -1,12 +1,12 @@
 {
   "label": "wave5-35b",
   "pipeline": "v2.54",
-  "pipeline_id": "draft-v2.54-dce623f2",
+  "pipeline_id": "draft-v2.54-2234c4ff",
   "settings": {},
   "source": {
-    "git_revision": "de56f55dea2d38031a2d10333f94f888c6ebcd61",
+    "git_revision": "0b61956b298591b0115db78c20fbf6aff356081a",
     "dirty": false,
-    "source_fingerprint": "f32285ad6237f8744b5350cd3e7971101f0f08304985e7119ad6a84e30cfcbc3",
+    "source_fingerprint": "91d4e187795ae1b8bdf2f51a1b77a1dfb27fc5254dc25616b0a7954cddd0587f",
     "included_paths": [
       "app",
       "compose.yaml",
@@ -627,7 +627,7 @@
       },
       {
         "path": "pipelines.md",
-        "sha256": "c7e2ce37a043190b853e1e8d2c93d4b2b284f85e4547d07b53e62c5d91db7b08"
+        "sha256": "d46a94b1d31c4313454448daffd5f5610e1c8389fe8d030f0f2679a373302802"
       },
       {
         "path": "pipelines.sha256",

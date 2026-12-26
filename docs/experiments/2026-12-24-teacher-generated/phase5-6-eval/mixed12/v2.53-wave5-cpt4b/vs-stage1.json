@@ -1,14 +1,14 @@
 {
   "matched_items": 12,
   "baseline_mean_correctness": 0.45694166666666663,
-  "current_mean_correctness": 0.5239583333333333,
-  "correctness_delta": 0.067,
+  "current_mean_correctness": 0.5197916666666667,
+  "correctness_delta": 0.0629,
   "baseline_mean_citation": 0.7083333333333334,
-  "current_mean_citation": 0.4583333333333333,
-  "citation_delta": -0.25,
+  "current_mean_citation": 0.4166666666666667,
+  "citation_delta": -0.2917,
   "baseline_mean_latency": 4.129166666666666,
-  "current_mean_latency": 4.064166666666667,
-  "latency_delta": -0.065,
+  "current_mean_latency": 3.72,
+  "latency_delta": -0.4092,
   "items": [
     {
       "dataset": "QA.csv",
@@ -20,7 +20,7 @@
       "baseline_citation": 1.0,
       "current_citation": 0.5,
       "baseline_latency": 3.14,
-      "current_latency": 6.55
+      "current_latency": 4.77
     },
     {
       "dataset": "QA.csv",
@@ -32,7 +32,7 @@
       "baseline_citation": 0.5,
       "current_citation": 0.5,
       "baseline_latency": 1.7,
-      "current_latency": 1.63
+      "current_latency": 3.15
     },
     {
       "dataset": "QA.csv",
@@ -44,7 +44,7 @@
       "baseline_citation": 0.5,
       "current_citation": 0.5,
       "baseline_latency": 3.8,
-      "current_latency": 2.77
+      "current_latency": 4.3
     },
     {
       "dataset": "QA.csv",
@@ -56,7 +56,7 @@
       "baseline_citation": 1.0,
       "current_citation": 1.0,
       "baseline_latency": 0.72,
-      "current_latency": 1.02
+      "current_latency": 0.98
     },
     {
       "dataset": "QA.csv",
@@ -68,7 +68,7 @@
       "baseline_citation": 1.0,
       "current_citation": 0.0,
       "baseline_latency": 1.14,
-      "current_latency": 2.23
+      "current_latency": 2.26
     },
     {
       "dataset": "Additional Questions",
@@ -80,7 +80,7 @@
       "baseline_citation": 1.0,
       "current_citation": 0.5,
       "baseline_latency": 6.93,
-      "current_latency": 2.62
+      "current_latency": 4.1
     },
     {
       "dataset": "Additional Questions",
@@ -90,9 +90,9 @@
       "current_correctness": 0.5,
       "correctness_delta": -0.5,
       "baseline_citation": 1.0,
-      "current_citation": 0.5,
+      "current_citation": 0.0,
       "baseline_latency": 7.33,
-      "current_latency": 6.01
+      "current_latency": 2.76
     },
     {
       "dataset": "Additional Questions",
@@ -104,7 +104,7 @@
       "baseline_citation": 0.0,
       "current_citation": 0.0,
       "baseline_latency": 7.79,
-      "current_latency": 7.99
+      "current_latency": 5.98
     },
     {
       "dataset": "set3",
@@ -116,7 +116,7 @@
       "baseline_citation": 1.0,
       "current_citation": 0.5,
       "baseline_latency": 9.5,
-      "current_latency": 4.91
+      "current_latency": 4.88
     },
     {
       "dataset": "set3",
@@ -128,7 +128,7 @@
       "baseline_citation": 1.0,
       "current_citation": 0.5,
       "baseline_latency": 1.86,
-      "current_latency": 3.35
+      "current_latency": 3.27
     },
     {
       "dataset": "right-set-3",
@@ -140,19 +140,19 @@
       "baseline_citation": 0.0,
       "current_citation": 0.5,
       "baseline_latency": 1.83,
-      "current_latency": 4.07
+      "current_latency": 3.93
     },
     {
       "dataset": "right-set-3",
       "item_id": "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc",
       "question": "What is Millennium?",
       "baseline_correctness": 0.9333,
-      "current_correctness": 0.95,
-      "correctness_delta": 0.0167,
+      "current_correctness": 0.9,
+      "correctness_delta": -0.0333,
       "baseline_citation": 0.5,
       "current_citation": 0.5,
       "baseline_latency": 3.81,
-      "current_latency": 5.62
+      "current_latency": 4.26
     }
   ]
 }

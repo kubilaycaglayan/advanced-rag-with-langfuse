@@ -1,12 +1,12 @@
 {
   "label": "wave5-cpt4b",
   "pipeline_version": "v2.53",
-  "pipeline_id": "draft-v2.53-c38df2ac",
+  "pipeline_id": "draft-v2.53-86e4f017",
   "settings": {},
   "datasets": [
     {
       "dataset_name": "QA.csv",
-      "execution_id": "16d24773-c860-4514-92af-d1a4a62d66f5",
+      "execution_id": "ddfa6326-273e-4201-bae6-6e1b50e38d5b",
       "dataset_item_count": 5,
       "completed_item_count": 5,
       "failed_item_count": 0,
@@ -20,48 +20,48 @@
           "valid_count": 5
         }
       },
-      "mean_latency_seconds": 2.84,
+      "mean_latency_seconds": 3.0919999999999996,
       "items": [
         {
           "item_id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
           "correctness": 0.0,
           "citation_support": 0.5,
-          "latency_seconds": 6.55,
+          "latency_seconds": 4.77,
           "failed": false
         },
         {
           "item_id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
           "correctness": 0.0,
           "citation_support": 0.5,
-          "latency_seconds": 1.63,
+          "latency_seconds": 3.15,
           "failed": false
         },
         {
           "item_id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
           "correctness": 0.95,
           "citation_support": 0.5,
-          "latency_seconds": 2.77,
+          "latency_seconds": 4.3,
           "failed": false
         },
         {
           "item_id": "b02fc4c3-53b3-5c8d-9e75-ee6c717bb165",
           "correctness": 1.0,
           "citation_support": 1.0,
-          "latency_seconds": 1.02,
+          "latency_seconds": 0.98,
           "failed": false
         },
         {
           "item_id": "08f5075a-61f3-531b-a483-0a11e4c86307",
           "correctness": 0.0,
           "citation_support": 0.0,
-          "latency_seconds": 2.23,
+          "latency_seconds": 2.26,
           "failed": false
         }
       ]
     },
     {
       "dataset_name": "Additional Questions",
-      "execution_id": "594ae78b-1b51-418a-94d4-290733e030a5",
+      "execution_id": "6fe7e6a9-fd46-4758-8300-57363c33566b",
       "dataset_item_count": 3,
       "completed_item_count": 3,
       "failed_item_count": 0,
@@ -71,38 +71,38 @@
           "valid_count": 3
         },
         "citation_support_v1": {
-          "mean": 0.3333333333333333,
+          "mean": 0.16666666666666666,
           "valid_count": 3
         }
       },
-      "mean_latency_seconds": 5.54,
+      "mean_latency_seconds": 4.28,
       "items": [
         {
           "item_id": "8acd68c6-d285-42c3-b33b-ac2fb9833565",
           "correctness": 0.0,
           "citation_support": 0.5,
-          "latency_seconds": 2.62,
+          "latency_seconds": 4.1,
           "failed": false
         },
         {
           "item_id": "36c50723-3b65-49f6-9d9b-70574cc9471c",
           "correctness": 0.5,
-          "citation_support": 0.5,
-          "latency_seconds": 6.01,
+          "citation_support": 0.0,
+          "latency_seconds": 2.76,
           "failed": false
         },
         {
           "item_id": "e43e2f16-b8e6-4735-8179-9ebd7cfbd42f",
           "correctness": 0.0,
           "citation_support": 0.0,
-          "latency_seconds": 7.99,
+          "latency_seconds": 5.98,
           "failed": false
         }
       ]
     },
     {
       "dataset_name": "set3",
-      "execution_id": "bc35697e-1c5e-48ea-a5c3-5e842021b3a3",
+      "execution_id": "7faa2a72-44b6-4e92-8532-1cad87a83364",
       "dataset_item_count": 2,
       "completed_item_count": 2,
       "failed_item_count": 0,
@@ -116,33 +116,33 @@
           "valid_count": 2
         }
       },
-      "mean_latency_seconds": 4.13,
+      "mean_latency_seconds": 4.075,
       "items": [
         {
           "item_id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
           "correctness": 0.9375,
           "citation_support": 0.5,
-          "latency_seconds": 4.91,
+          "latency_seconds": 4.88,
           "failed": false
         },
         {
           "item_id": "3fc5cd25-8333-56d6-8c81-136571fc84fe",
           "correctness": 0.95,
           "citation_support": 0.5,
-          "latency_seconds": 3.35,
+          "latency_seconds": 3.27,
           "failed": false
         }
       ]
     },
     {
       "dataset_name": "right-set-3",
-      "execution_id": "af86529d-9fe7-40cf-bf0f-163072370fbb",
+      "execution_id": "fbf78710-c3c7-4edd-8984-8e3bd1aa85e2",
       "dataset_item_count": 2,
       "completed_item_count": 2,
       "failed_item_count": 0,
       "scores": {
         "answer_correctness_v2": {
-          "mean": 0.975,
+          "mean": 0.95,
           "valid_count": 2
         },
         "citation_support_v1": {
@@ -150,20 +150,20 @@
           "valid_count": 2
         }
       },
-      "mean_latency_seconds": 4.845000000000001,
+      "mean_latency_seconds": 4.095,
       "items": [
         {
           "item_id": "d56c8075-e9d0-549c-801c-64233d45b3ed",
           "correctness": 1.0,
           "citation_support": 0.5,
-          "latency_seconds": 4.07,
+          "latency_seconds": 3.93,
           "failed": false
         },
         {
           "item_id": "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc",
-          "correctness": 0.95,
+          "correctness": 0.9,
           "citation_support": 0.5,
-          "latency_seconds": 5.62,
+          "latency_seconds": 4.26,
           "failed": false
         }
       ]
@@ -171,8 +171,8 @@
   ],
   "aggregate": {
     "count": 12,
-    "mean_correctness": 0.5239583333333333,
-    "mean_citation_support": 0.4583333333333333,
-    "mean_latency_seconds": 4.064166666666667
+    "mean_correctness": 0.5197916666666667,
+    "mean_citation_support": 0.4166666666666667,
+    "mean_latency_seconds": 3.72
   }
 }

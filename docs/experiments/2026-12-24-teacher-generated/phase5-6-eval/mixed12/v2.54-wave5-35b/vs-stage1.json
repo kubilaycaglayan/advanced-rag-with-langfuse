@@ -1,14 +1,14 @@
 {
   "matched_items": 12,
   "baseline_mean_correctness": 0.45694166666666663,
-  "current_mean_correctness": 0.9048583333333333,
-  "correctness_delta": 0.4479,
+  "current_mean_correctness": 0.9090250000000001,
+  "correctness_delta": 0.4521,
   "baseline_mean_citation": 0.7083333333333334,
   "current_mean_citation": 0.75,
   "citation_delta": 0.0417,
   "baseline_mean_latency": 4.129166666666666,
-  "current_mean_latency": 12.419166666666667,
-  "latency_delta": 8.29,
+  "current_mean_latency": 10.376666666666667,
+  "latency_delta": 6.2475,
   "items": [
     {
       "dataset": "QA.csv",
@@ -20,7 +20,7 @@
       "baseline_citation": 1.0,
       "current_citation": 1.0,
       "baseline_latency": 3.14,
-      "current_latency": 11.18
+      "current_latency": 17.04
     },
     {
       "dataset": "QA.csv",
@@ -32,19 +32,19 @@
       "baseline_citation": 0.5,
       "current_citation": 1.0,
       "baseline_latency": 1.7,
-      "current_latency": 13.15
+      "current_latency": 9.54
     },
     {
       "dataset": "QA.csv",
       "item_id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
       "question": "What is the name of the secret rogue unit within S\u00e4po responsible for protecting Zalachenko and persecuting Lisbeth?",
       "baseline_correctness": 0.075,
-      "current_correctness": 0.95,
-      "correctness_delta": 0.875,
+      "current_correctness": 1.0,
+      "correctness_delta": 0.925,
       "baseline_citation": 0.5,
       "current_citation": 0.5,
       "baseline_latency": 3.8,
-      "current_latency": 13.55
+      "current_latency": 12.81
     },
     {
       "dataset": "QA.csv",
@@ -56,7 +56,7 @@
       "baseline_citation": 1.0,
       "current_citation": 1.0,
       "baseline_latency": 0.72,
-      "current_latency": 2.88
+      "current_latency": 2.78
     },
     {
       "dataset": "QA.csv",
@@ -68,7 +68,7 @@
       "baseline_citation": 1.0,
       "current_citation": 1.0,
       "baseline_latency": 1.14,
-      "current_latency": 1.71
+      "current_latency": 1.75
     },
     {
       "dataset": "Additional Questions",
@@ -80,7 +80,7 @@
       "baseline_citation": 1.0,
       "current_citation": 1.0,
       "baseline_latency": 6.93,
-      "current_latency": 18.46
+      "current_latency": 16.04
     },
     {
       "dataset": "Additional Questions",
@@ -90,9 +90,9 @@
       "current_correctness": 1.0,
       "correctness_delta": 0.0,
       "baseline_citation": 1.0,
-      "current_citation": 1.0,
+      "current_citation": 0.5,
       "baseline_latency": 7.33,
-      "current_latency": 22.02
+      "current_latency": 15.51
     },
     {
       "dataset": "Additional Questions",
@@ -102,33 +102,33 @@
       "current_correctness": 1.0,
       "correctness_delta": 1.0,
       "baseline_citation": 0.0,
-      "current_citation": 1.0,
+      "current_citation": 0.5,
       "baseline_latency": 7.79,
-      "current_latency": 16.91
+      "current_latency": 10.46
     },
     {
       "dataset": "set3",
       "item_id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
       "question": "How Gottfried really died?",
       "baseline_correctness": 0.025,
-      "current_correctness": 0.975,
-      "correctness_delta": 0.95,
+      "current_correctness": 1.0,
+      "correctness_delta": 0.975,
       "baseline_citation": 1.0,
-      "current_citation": 0.0,
+      "current_citation": 0.5,
       "baseline_latency": 9.5,
-      "current_latency": 11.61
+      "current_latency": 8.8
     },
     {
       "dataset": "set3",
       "item_id": "3fc5cd25-8333-56d6-8c81-136571fc84fe",
       "question": "What present Salander bought for Mikael?",
       "baseline_correctness": 0.45,
-      "current_correctness": 0.95,
-      "correctness_delta": 0.5,
+      "current_correctness": 0.925,
+      "correctness_delta": 0.475,
       "baseline_citation": 1.0,
-      "current_citation": 0.5,
+      "current_citation": 1.0,
       "baseline_latency": 1.86,
-      "current_latency": 7.77
+      "current_latency": 8.51
     },
     {
       "dataset": "right-set-3",
@@ -140,7 +140,7 @@
       "baseline_citation": 0.0,
       "current_citation": 0.5,
       "baseline_latency": 1.83,
-      "current_latency": 12.57
+      "current_latency": 5.87
     },
     {
       "dataset": "right-set-3",
@@ -152,7 +152,7 @@
       "baseline_citation": 0.5,
       "current_citation": 0.5,
       "baseline_latency": 3.81,
-      "current_latency": 17.22
+      "current_latency": 15.41
     }
   ]
 }
