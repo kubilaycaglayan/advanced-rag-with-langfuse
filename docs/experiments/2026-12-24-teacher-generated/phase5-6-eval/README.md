@@ -83,3 +83,14 @@ All 5 Full-90 benchmarks completed across all 4 datasets (1 excluded warm-up eac
 2. **`sum+ar\w*` fix verified:** Item `87382e52` ("sumary of first book") jumped from `0.50` (`v2.43`) to **`1.00`** across `v2.46`, `v2.49`, and `v2.47`.
 3. **Why `probe=off` + `teacher_compact_grounding=true` hurt citations (`0.33–0.50`) and `CPT-4b` (`0.78–0.85`):** Dropping `initial_scene_probe` lost fine-grained scene details (`74355fed`, `2e5eecdb`, digging-pipe warm-up), while trimming `shown_passages` from `8×340` to `6×280` chars removed the literal source sentences needed for `citation_support_v1`.
 4. **Wave 4b (`v2.50`–`v2.52`, next):** Keep `initial_scene_probe=true`, Legacy scenes (`use_teacher_scenes=false`), full `8×340` prefill passages (`teacher_compact_grounding=false`), and `sum+ar\w*`, while keeping only the pure-speed wins (`disable_unused_indexes=true`, `max_turns=3`, `num_predict=600/700/500`).
+
+## Wave 5c — Mixed12 Concise 35B Screen
+
+| Pipeline | Correctness | Citation | Latency | Gate result |
+| --- | ---: | ---: | ---: | --- |
+| `v2.51` | `0.9076` | `0.7083` | `9.82s` | Full-90 score baseline; mixed12 diagnostic |
+| `v2.54` | `0.9090` | `0.7500` | `10.38s` | Citation improved; latency/score miss |
+| `v2.56` | `0.8604` | `0.7083` | `9.66s` | Speed met; correctness/citation miss |
+| `v2.57` | `0.6965` | `0.8333` | `7.14s` | Fastest; correctness rejection |
+
+Both new drafts ran sequentially on the same 12 mixed12 IDs with `--confirm-eval`. No Full-90 run was performed. A repeated v2.54 control varied (`0.8792` correctness / `0.8333` citation / `11.63s`), so mixed12 results are diagnostic rather than promotion evidence.

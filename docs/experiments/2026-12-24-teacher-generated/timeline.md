@@ -134,6 +134,17 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Full 90** | `v2.43` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** × 4 | All 4 Teacher idx | Teacher scenes | **Teacher ON** | **Teacher ON** | Open | Done | `0.7619` | `0.6222` | `5.31s` | CPT-4b All-4 collapses on Full-90 vs subset12 (`0.9385`) — `-0.1766` drop |
 | **Full 90** | `v2.34` (baseline) | `qwen4:35b-a3b` | **`90`** × 4 | OFF | Legacy | OFF | OFF | Closed | Released | `0.9005` | `0.7556` | `13.28s` | Released default control |
 
+## Wave 5c — Mixed12 Concise 35B Screen
+
+| Pipeline | Correctness | Citation | Latency | Gate result |
+| --- | ---: | ---: | ---: | --- |
+| `v2.51` | `0.9076` | `0.7083` | `9.82s` | Full-90 score baseline; mixed12 diagnostic |
+| `v2.54` | `0.9090` | `0.7500` | `10.38s` | Citation improved; latency/score miss |
+| `v2.56` | `0.8604` | `0.7083` | `9.66s` | Speed met; correctness/citation miss |
+| `v2.57` | `0.6965` | `0.8333` | `7.14s` | Fastest; correctness rejection |
+
+Both new drafts ran sequentially on the same 12 mixed12 IDs with `--confirm-eval`. No Full-90 run was performed. A repeated v2.54 control varied (`0.8792` correctness / `0.8333` citation / `11.63s`), so mixed12 results are diagnostic rather than promotion evidence.
+
 ## Index Visualizer Naming Reference (`http://127.0.0.1:8765`)
 
 | Visualizer Index Label | Version Tab & Route | `server.py` Flag / Source | Experiment Touchpoints & Current State |
