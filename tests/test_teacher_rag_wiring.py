@@ -346,5 +346,80 @@ class TeacherRagWiringTests(unittest.TestCase):
         self.assertTrue(should_skip_coverage_rewrite(_St(), ans, ["11111111"], {"arrival"}))
 
 
+    def test_wave5_prompt_tweak_settings_defaults_and_prompt_injection(self):
+        """Verify Wave 5 settings: defaults False, v2.34-v2.52 unchanged, prompt injection when enabled, zero corpus terms."""
+        from app.agent.latency import system_prompt_for
+        from app.pipelines.catalog import load_catalog
+        from app.settings_definitions import AgentSettings
+
+        catalog = load_catalog()
+        self.assertEqual(catalog.default, "v2.34")
+
+        # 1. Defaults are False on AgentSettings
+        defaults = AgentSettings()
+        self.assertFalse(defaults.prefill_gap_tool_escalation)
+        self.assertFalse(defaults.strict_out_of_corpus_abstention)
+        self.assertFalse(defaults.passage_strict_inline_citations)
+
+        # 2. v2.34-v2.52 all have the 3 new settings as False (unchanged)
+        for vid in ("v2.34", "v2.35", "v2.36", "v2.37", "v2.38", "v2.39", "v2.40",
+                     "v2.41", "v2.42", "v2.43", "v2.44", "v2.45", "v2.46", "v2.47",
+                     "v2.48", "v2.49", "v2.50", "v2.51", "v2.52"):
+            r = resolve(vid, catalog=catalog)
+            self.assertFalse(r.agent_settings.prefill_gap_tool_escalation, f"{vid} should have prefill_gap_tool_escalation=False")
+            self.assertFalse(r.agent_settings.strict_out_of_corpus_abstention, f"{vid} should have strict_out_of_corpus_abstention=False")
+            self.assertFalse(r.agent_settings.passage_strict_inline_citations, f"{vid} should have passage_strict_inline_citations=False")
+
+        # 3. v2.53 and v2.54 have all 3 settings as True
+        for vid in ("v2.53", "v2.54"):
+            r = resolve(vid, catalog=catalog)
+            self.assertEqual(r.status, "draft")
+            self.assertTrue(r.agent_settings.prefill_gap_tool_escalation, f"{vid} should have prefill_gap_tool_escalation=True")
+            self.assertTrue(r.agent_settings.strict_out_of_corpus_abstention, f"{vid} should have strict_out_of_corpus_abstention=True")
+            self.assertTrue(r.agent_settings.passage_strict_inline_citations, f"{vid} should have passage_strict_inline_citations=True")
+
+        # 4. Prompt injection when enabled — verify rules are appended
+        class _S:
+            compact_tool_schemas = False
+            first_pass_citations = False
+            prefill_turn1_fastpath = False
+            native_plain_text_answers = False
+            prefill_gap_tool_escalation = True
+            strict_out_of_corpus_abstention = True
+            passage_strict_inline_citations = True
+
+        prompt = system_prompt_for(_S(), None)
+        self.assertIn("PREFILL GAP ESCALATION RULE", prompt)
+        self.assertIn("STRICT OUT-OF-CORPUS ABSTENTION RULE", prompt)
+        self.assertIn("PASSAGE-STRICT INLINE CITATION RULE", prompt)
+
+        # 5. Zero corpus terms in the INJECTED rules (not the base SYSTEM_PROMPT which is corpus-specific)
+        # Extract only the appended Wave 5 rules by finding the rule markers
+        rules_start = prompt.find("PREFILL GAP ESCALATION RULE")
+        self.assertGreaterEqual(rules_start, 0, "Wave 5 rules should be injected")
+        injected_rules = prompt[rules_start:]
+        rules_lower = injected_rules.lower()
+        corpus_terms = ["millennium", "salander", "harriet", "vanger", "zalachenko",
+                        "gottfried", "blomkvist", "niedermann", "gullberg", "palmgren",
+                        "larsson", "dragon tattoo", "hornet", "[e1]", "[e2]"]
+        for term in corpus_terms:
+            self.assertNotIn(term, rules_lower, f"Injected rules contain corpus term: {term}")
+
+        # 6. Prompt rules are NOT injected when settings are disabled
+        class _S_off:
+            compact_tool_schemas = False
+            first_pass_citations = False
+            prefill_turn1_fastpath = False
+            native_plain_text_answers = False
+            prefill_gap_tool_escalation = False
+            strict_out_of_corpus_abstention = False
+            passage_strict_inline_citations = False
+
+        prompt_off = system_prompt_for(_S_off(), None)
+        self.assertNotIn("PREFILL GAP ESCALATION RULE", prompt_off)
+        self.assertNotIn("STRICT OUT-OF-CORPUS ABSTENTION RULE", prompt_off)
+        self.assertNotIn("PASSAGE-STRICT INLINE CITATION RULE", prompt_off)
+
+
 if __name__ == "__main__":
     unittest.main()
