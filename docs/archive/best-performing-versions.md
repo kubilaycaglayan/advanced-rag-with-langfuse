@@ -37,6 +37,23 @@ Values are means per group.
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.51-qwen4:35b-a3b</td>
+      <td>0.97(36)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>0.99(19)</td>
+      <td>0.92(36)</td>
+      <td>8.62</td>
+      <td>0.000</td>
+      <td><a href="78014038c0cd4584">7801</a></td>
+      <td><a href="8e6953e4-2ad9-4c57-9858-18327998acdb">8e69</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.33-qwen4:35b-a3b</td>
       <td>0.95(36)</td>
       <td>—</td>
@@ -53,7 +70,7 @@ Values are means per group.
       <td><a href="08c638b7-cd1e-43f1-9266-4e29768ab1e2">08c6</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.20-gpt-6-luna</td>
       <td>0.92(36)</td>
       <td>0.49(5)</td>
@@ -70,7 +87,7 @@ Values are means per group.
       <td><a href="bc42ea70">bc42</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.91(36)</td>
       <td>0.34(28)</td>
@@ -87,7 +104,7 @@ Values are means per group.
       <td><a href="d5e9c5ad">d5e9</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.90(35)</td>
       <td>0.37(5)</td>
@@ -103,27 +120,10 @@ Values are means per group.
       <td><a href="e7a4854a33235026">e7a4</a></td>
       <td><a href="5bd718f0">5bd7</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.16-gpt-6-luna</td>
-      <td>0.90(36)</td>
-      <td>0.29(31)</td>
-      <td>0.15(3)</td>
-      <td>1.00(2)</td>
-      <td>—</td>
-      <td>0.14(33)</td>
-      <td>0.64(30)</td>
-      <td>0.98(24)</td>
-      <td>0.91(36)</td>
-      <td>22.40</td>
-      <td>0.002</td>
-      <td><a href="4dc5a0a71e072c74">4dc5</a></td>
-      <td><a href="2a7000ac">2a70</a></td>
-    </tr>
   </tbody>
 </table>
 
-The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality metrics were not run for these executions, so those cells are blank. Latency is mean answer time, and local inference has no recorded provider charge.
+The v2.51-qwen4:35b-a3b and v2.33-qwen4:35b-a3b rows use `answer_correctness_v2`, with latency recorded as mean answer time and local inference shown as `$0.000/question` (no recorded provider charge). For v2.51-qwen4:35b-a3b, Faith and Rel were evaluated with local `qwen3:8b`, and retrieval columns are left blank because qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`. For v2.33-qwen4:35b-a3b, retrieval and answer-quality metrics were not run, so those cells are blank.
 
 2026-11-13 evaluator coverage for the QA.csv v2.18-gpt-6-luna row: P@5 30/36, P@10 5/36, H@5 2/36, H@10 1/36, SetP 33/36, CtxR 30/36, Faith 0/36, Rel 36/36. Faithfulness was unavailable because the recorded traces lacked sufficient agent input or used unsupported or rewritten answer paths.
 
@@ -160,6 +160,23 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.51-qwen4:35b-a3b</td>
+      <td>0.98(15)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>1.00(15)</td>
+      <td>1.00(15)</td>
+      <td>13.38</td>
+      <td>0.000</td>
+      <td><a href="03f0642d0a7590ea">03f0</a></td>
+      <td><a href="de3e9bde-458d-407c-9ede-aef5ba316cc0">de3e</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.20-qwen4:35b-a3b</td>
       <td>0.93(15)</td>
       <td>0.07(13)</td>
@@ -176,7 +193,7 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="189cc727-8460-46e1-af03-20e01dfe756d">189c</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.90(15)</td>
       <td>0.09(13)</td>
@@ -193,7 +210,7 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="2bfa8acb">2bfa</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.18-gpt-6-luna</td>
       <td>0.88(15)</td>
       <td>0.10(13)</td>
@@ -210,7 +227,7 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="24a6e548">24a6</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.20-gpt-6-luna</td>
       <td>0.84(15)</td>
       <td>0.08(13)</td>
@@ -226,27 +243,10 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="b96a0a2f3c6cc29d">b96a</a></td>
       <td><a href="f20a2184">f20a</a></td>
     </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.18-qwen3.6:35b</td>
-      <td>0.82(15)</td>
-      <td>0.03(8)</td>
-      <td>0.00(1)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.02(13)</td>
-      <td>0.42(13)</td>
-      <td>0.74(11)</td>
-      <td>0.96(15)</td>
-      <td>62.08</td>
-      <td>0.000</td>
-      <td><a href="806ac6a6e4648df5">806a</a></td>
-      <td><a href="ea32cd90">ea32</a></td>
-    </tr>
   </tbody>
 </table>
 
-2026-11-30 evaluator coverage for the v2.18-qwen3.6:35b winner: P@5 8/15, P@10 1/15, SetP 13/15, CtxR 13/15, Faith 11/15, Rel 15/15. Hit@K was unavailable because no items had single-evidence qrels.
+The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Faith/Rel; retrieval columns are left blank because qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`. Local inference has no recorded provider charge (`$0.000/question`).
 
 ### Dataset: right-set-3
 
@@ -296,6 +296,23 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
     </tr>
     <tr>
       <th>2</th>
+      <td>v2.51-qwen4:35b-a3b</td>
+      <td>0.94(28)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>1.00(23)</td>
+      <td>1.00(28)</td>
+      <td>12.07</td>
+      <td>0.000</td>
+      <td><a href="91721541480eb8ce">9172</a></td>
+      <td><a href="65a15231-f07d-41a6-805d-cc2a0cb099b5">65a1</a></td>
+    </tr>
+    <tr>
+      <th>3</th>
       <td>v2.18-qwen3.6:35b</td>
       <td>0.94(28)</td>
       <td>0.10(20)</td>
@@ -312,7 +329,7 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="754174c1">7541</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.33-qwen4:35b-a3b</td>
       <td>0.93(28)</td>
       <td>—</td>
@@ -329,7 +346,7 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td><a href="ea436f77-bf3f-434a-9f5a-ff397f539b35">ea43</a></td>
     </tr>
     <tr>
-      <th>4</th>
+      <th>5</th>
       <td>v2.13-qwen3.6:35b</td>
       <td>0.91(28)</td>
       <td>0.09(18)</td>
@@ -344,23 +361,6 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
       <td>N/A</td>
       <td><a href="99b35b171b966af9">99b3</a></td>
       <td><a href="3d8897b7">3d88</a></td>
-    </tr>
-    <tr>
-      <th>5</th>
-      <td>v2.18-gpt-6-luna</td>
-      <td>0.91(28)</td>
-      <td>0.10(23)</td>
-      <td>0.11(2)</td>
-      <td>—</td>
-      <td>—</td>
-      <td>0.04(24)</td>
-      <td>0.59(23)</td>
-      <td>0.95(24)</td>
-      <td>0.98(28)</td>
-      <td>27.59</td>
-      <td>0.003</td>
-      <td><a href="0b734a45bf8af6c1">0b73</a></td>
-      <td><a href="75afee7d">75af</a></td>
     </tr>
   </tbody>
 </table>
@@ -468,25 +468,25 @@ The v2.33-Qwen4 rows use `answer_correctness_v2`; retrieval and answer-quality m
     </tr>
     <tr>
       <th>5</th>
-      <td>v2.20-qwen4:35b-a3b</td>
-      <td>0.91(11)</td>
-      <td>0.06(5)</td>
-      <td>0.06(2)</td>
+      <td>v2.51-qwen4:35b-a3b</td>
+      <td>0.93(11)</td>
       <td>—</td>
       <td>—</td>
-      <td>0.05(9)</td>
-      <td>0.78(9)</td>
-      <td>0.94(7)</td>
-      <td>0.94(9)</td>
-      <td>41.44</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>1.00(10)</td>
+      <td>1.00(11)</td>
+      <td>12.59</td>
       <td>0.000</td>
-      <td><a href="ea0e89b8936df576">ea0e</a></td>
-      <td><a href="0051c93e-6c8e-4182-8791-dc92fdd174c9">0051</a></td>
+      <td><a href="9359107be61f3ea1">9359</a></td>
+      <td><a href="e2c37aee-4a1e-4361-a30b-64658ce19068">e2c3</a></td>
     </tr>
   </tbody>
 </table>
 
-The v2.20-qwen4:35b-a3b row is a sequential local Ollama run with all application cache layers refreshed. The v2.20 agent context window was 16,384 tokens; its quality metrics were judged by qwen3.6:35b. Two Additional Questions items had no qrels and were omitted from retrieval and answer-quality metrics. Local inference has no recorded provider charge, shown as $0.000 per question.
+The v2.51-qwen4:35b-a3b row is a sequential local Ollama run using `answer_correctness_v2`, with Faith and Rel evaluated by local `qwen3:8b`. Retrieval columns are left blank due to a qrels collection mismatch (qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`). Local inference has no recorded provider charge, shown as `$0.000/question`.
 
 Quality-metric counts vary because qrels or trace paths do not support every measure.
 
