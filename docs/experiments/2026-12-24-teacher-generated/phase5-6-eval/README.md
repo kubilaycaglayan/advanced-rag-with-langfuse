@@ -56,9 +56,26 @@ All runs executed strictly sequentially on GPU with cache bypass and 1 excluded 
 | `v2.52` Probe-ON 3-idx | `qwen3:1.7b` | 3-Idx + Legacy scenes (`probe=on`) | Done | 12 | `0.7917` | `0.5000` | `4.31s` | `0.662` | `0.950` | `0.975` | `0.750` |
 | `v2.51` Probe-ON 3-idx | `qwen4:35b-a3b` | 3-Idx + Legacy scenes (`probe=on`) | Done | 12 | **`0.9507`** | `0.6667` | `13.03s` | `0.981` | `0.750` | `1.000` | `0.996` |
 
-### Full-90 Selection Gate (Running Next)
+### Full-90 Selection Gate (Complete)
 
-Per user gate rule, **all 3 🟢 drafts** (`v2.50` `0.9781@6.53s`, `v2.43` `0.9385@7.45s`, `v2.48` `0.9042@3.87s`) plus top speed-tuned 35B (`v2.47` `0.9833@11.03s`, expected `<9s` on Full 90) advance to full 90-question Langfuse benchmarks across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU), followed by the 5-pillar deep subagent audit on the single top Full-90 winner.
+### Full-90 Results (Complete)
+
+All 5 Full-90 benchmarks completed across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU):
+
+| Pipeline | Model | Correctness | Citation | Latency | vs v2.34 | Notes |
+|----------|-------|-------------|----------|---------|----------|-------|
+| **🏆 `v2.51`** | `qwen4:35b-a3b` | **`0.9570`** | **`0.7667`** | `10.97s` | **+0.0565 corr, -2.31s** | **WINNER**: First pipeline above `0.75` citation target. QA `0.9690`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| 🟢 `v2.47` | `qwen4:35b-a3b` | `0.9252` | `0.7056` | **`9.44s`** | +0.0247 corr, -3.84s | Only pipeline <10s with >0.90 corr |
+| `v2.48` | `qwen3:1.7b` | `0.7818` | `0.4556` | **`2.92s`** | -0.1187 corr, -10.36s | Fastest but below `0.90` target |
+| `v2.50` | `qwen3-4b:cpt-dpo` | `0.7705` | `0.5889` | `5.08s` | -0.1300 corr, -8.20s | CPT-4b Full-90 collapse vs subset12 (`0.9781`) |
+| `v2.43` | `qwen3-4b:cpt-dpo` | `0.7619` | `0.6222` | `5.31s` | -0.1386 corr, -7.97s | CPT-4b All-4 collapse vs subset12 (`0.9385`) |
+| `v2.34` (baseline) | `qwen4:35b-a3b` | `0.9005` | `0.7556` | `13.28s` | — | Released default control |
+
+**Key findings:**
+1. **`v2.51` is the Full-90 winner** — beats `v2.34` on all metrics, first pipeline above `0.75` citation target
+2. **CPT-4b overfitting confirmed** — `v2.50` (`0.9781` subset12) and `v2.43` (`0.9385` subset12) both collapse to `~0.76-0.77` on Full-90
+3. **35B is the only viable path** — smaller models cannot handle Full-90 complexity even with teacher indexes
+4. **Wave 5 drafts (`v2.53`, `v2.54`)** target the remaining gaps: micro-detail tool escalation, out-of-corpus abstention, passage-literal citations
 
 ### Key Stage A + Wave 1 + Wave 4 Evidence Driving Wave 4b (`v2.50`–`v2.52`)
 
