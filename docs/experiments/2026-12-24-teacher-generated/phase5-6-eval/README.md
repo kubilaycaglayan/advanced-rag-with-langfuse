@@ -62,14 +62,14 @@ All runs executed strictly sequentially on GPU with cache bypass and 1 excluded 
 
 All 5 Full-90 benchmarks completed across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU):
 
-| Pipeline | Model | Correctness | Citation | Latency | vs v2.34 | Notes |
-|----------|-------|-------------|----------|---------|----------|-------|
-| **🏆 `v2.51`** | `qwen4:35b-a3b` | **`0.9570`** | **`0.7667`** | `10.97s` | **+0.0565 corr, -2.31s** | **WINNER**: First pipeline above `0.75` citation target. QA `0.9690`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
-| 🟢 `v2.47` | `qwen4:35b-a3b` | `0.9252` | `0.7056` | **`9.44s`** | +0.0247 corr, -3.84s | Only pipeline <10s with >0.90 corr |
-| `v2.48` | `qwen3:1.7b` | `0.7818` | `0.4556` | **`2.92s`** | -0.1187 corr, -10.36s | Fastest but below `0.90` target |
-| `v2.50` | `qwen3-4b:cpt-dpo` | `0.7705` | `0.5889` | `5.08s` | -0.1300 corr, -8.20s | CPT-4b Full-90 collapse vs subset12 (`0.9781`) |
-| `v2.43` | `qwen3-4b:cpt-dpo` | `0.7619` | `0.6222` | `5.31s` | -0.1386 corr, -7.97s | CPT-4b All-4 collapse vs subset12 (`0.9385`) |
-| `v2.34` (baseline) | `qwen4:35b-a3b` | `0.9005` | `0.7556` | `13.28s` | — | Released default control |
+| Pipeline | Model | Status | Questions | Correctness | Citation | Latency | vs v2.34 | Notes |
+|----------|-------|--------|-----------|-------------|----------|---------|----------|-------|
+| `v2.51` | `qwen4:35b-a3b` | 🏆 Done | `90` × 4 | **`0.9570`** | **`0.7667`** | `10.97s` | **+0.0565 corr, -2.31s** | **WINNER**: First pipeline above `0.75` citation target. QA `0.9690`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| `v2.47` | `qwen4:35b-a3b` | 🟢 Done | `90` × 4 | `0.9252` | `0.7056` | **`9.44s`** | +0.0247 corr, -3.84s | Only pipeline <10s with >0.90 corr |
+| `v2.48` | `qwen3:1.7b` | Done | `90` × 4 | `0.7818` | `0.4556` | **`2.92s`** | -0.1187 corr, -10.36s | Fastest but below `0.90` target |
+| `v2.50` | `qwen3-4b:cpt-dpo` | Done | `90` × 4 | `0.7705` | `0.5889` | `5.08s` | -0.1300 corr, -8.20s | CPT-4b Full-90 collapse vs subset12 (`0.9781`) |
+| `v2.43` | `qwen3-4b:cpt-dpo` | Done | `90` × 4 | `0.7619` | `0.6222` | `5.31s` | -0.1386 corr, -7.97s | CPT-4b All-4 collapse vs subset12 (`0.9385`) |
+| `v2.34` (baseline) | `qwen4:35b-a3b` | Released | `90` × 4 | `0.9005` | `0.7556` | `13.28s` | — | Released default control |
 
 **Key findings:**
 1. **`v2.51` is the Full-90 winner** — beats `v2.34` on all metrics, first pipeline above `0.75` citation target
