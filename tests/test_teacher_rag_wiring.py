@@ -468,6 +468,56 @@ class TeacherRagWiringTests(unittest.TestCase):
         expected_fast["max_turns"] = 2
         self.assertEqual(fast.agent_settings.__dict__, expected_fast)
 
+    def test_eval_harness_provider_and_reasoning_overrides(self):
+        """The experiment CLI forwards only explicit provider and effort overrides."""
+        import importlib.util
+        from types import SimpleNamespace
+
+        path = Path(__file__).resolve().parents[1] / (
+            "docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/run_ab_eval.py"
+        )
+        spec = importlib.util.spec_from_file_location("phase5_run_ab_eval", path)
+        harness = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(harness)
+
+        def make_args(**overrides):
+            values = {
+                "model": None,
+                "use_entity_cards": False,
+                "entity_index": "entity-index",
+                "use_scenes": False,
+                "scene_collection": "scene-collection",
+                "use_events": False,
+                "events_path": "events-path",
+                "use_hierarchy": False,
+                "hierarchy_path": "hierarchy-path",
+                "provider": None,
+                "reasoning_effort": None,
+            }
+            values.update(overrides)
+            return SimpleNamespace(**values)
+
+        self.assertEqual(harness.build_settings(make_args()), {})
+        self.assertEqual(
+            harness.build_settings(make_args(provider="openai", reasoning_effort="none")),
+            {"agent_provider": "openai", "agent_reasoning_effort": "none"},
+        )
+        for effort in ("none", "low", "medium", "high", "xhigh", "max"):
+            settings = harness.build_settings(make_args(provider="openai", reasoning_effort=effort))
+            self.assertEqual(settings["agent_reasoning_effort"], effort)
+        self.assertEqual(
+            harness.build_settings(make_args(provider="ollama", model="qwen3:8b")),
+            {"agent_model": "qwen3:8b", "agent_provider": "ollama"},
+        )
+        with self.assertRaises(ValueError):
+            harness.build_settings(make_args(model="not-allowed"))
+
+        settings = harness.build_settings(make_args(provider="openai", reasoning_effort="none"))
+        resolved = resolve("v2.51", settings)
+        self.assertEqual(resolved.agent_settings.provider, "openai")
+        self.assertEqual(resolved.agent_settings.model, "gpt-6-luna")
+        self.assertEqual(resolved.agent_settings.reasoning_effort, "none")
+
 
 if __name__ == "__main__":
     unittest.main()

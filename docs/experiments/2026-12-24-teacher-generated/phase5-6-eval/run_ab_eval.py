@@ -47,6 +47,12 @@ def build_settings(args) -> dict:
         if model not in ALLOWED_MODELS:
             raise ValueError(f"model must be one of {', '.join(ALLOWED_MODELS)}")
         settings["agent_model"] = model
+    provider = getattr(args, "provider", None)
+    if provider is not None:
+        settings["agent_provider"] = provider
+    reasoning_effort = getattr(args, "reasoning_effort", None)
+    if reasoning_effort is not None:
+        settings["agent_reasoning_effort"] = reasoning_effort
     if args.use_entity_cards:
         settings["entity_index"] = args.entity_index
         settings["teacher_entity_prefill"] = True
@@ -204,7 +210,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--label", required=True, help="Short experiment variant label")
     parser.add_argument("--pipeline", default="v2.34")
-    parser.add_argument("--model", default=None, help="Optional agent_model override (omit to use pipeline draft's own model)")
+    parser.add_argument("--model", default=None, help="Optional agent_model override (omit to use pipeline draft's own model; OpenAI auto-resolves gpt-6-luna)")
+    parser.add_argument("--provider", choices=("ollama", "openai"), default=None)
+    parser.add_argument("--reasoning-effort", choices=("none", "low", "medium", "high", "xhigh", "max"), default=None)
     parser.add_argument("--use-entity-cards", action="store_true")
     parser.add_argument("--entity-index", default=DEFAULT_ENTITY_INDEX)
     parser.add_argument("--use-scenes", action="store_true")
@@ -214,7 +222,7 @@ def main(argv=None) -> int:
     parser.add_argument("--use-hierarchy", action="store_true")
     parser.add_argument("--hierarchy-path", default=DEFAULT_HIERARCHY_PATH)
     parser.add_argument("--dataset", action="append")
-    parser.add_argument("--item-id", action="append")
+    parser.add_argument("--item-id", "--item-ids", dest="item_id", action="append")
     parser.add_argument("--baseline", type=Path, default=STAGE1_SUMMARY)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--confirm-eval", action="store_true")
