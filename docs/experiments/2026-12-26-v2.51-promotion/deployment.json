@@ -1,0 +1,67 @@
+{
+  "verified_at": "2026-12-26T23:12:46.234Z",
+  "release_commit": "8e511437bcdbdea9a66dc58bebd98bb75250bb37",
+  "prior_images": {
+    "app": "sha256:c691a3eccf0fbdb824f156bd7bd119b1707c065bf2588fe82f6c44ded64991c0",
+    "frontend": "sha256:3fd15e7160ff2cc8f4e652d4a49f70b19286e6c5d557802d7915aaa2710e0537"
+  },
+  "app_image": "sha256:b64a5ed2ebec9963e5ebb0a086c85a3bbcf3de403b05edce53767b272ce05f8b",
+  "frontend_image": "sha256:08174943ea29c6f1949fa31c4bab2af3350870db1797a39f76bf48f2035091df",
+  "container_resolve": {
+    "version": "v2.51",
+    "status": "released",
+    "pipeline_id": "pipeline-v2.51-595eb1ad",
+    "pipeline_derived": false,
+    "model": "qwen4:35b-a3b",
+    "provider": "ollama",
+    "git_revision": "8e511437bcdbdea9a66dc58bebd98bb75250bb37"
+  },
+  "host_container_identity": {
+    "pipeline_id": "pipeline-v2.51-595eb1ad",
+    "identity_check_cache_key": "c6f6c4bfcf7beb65321052501839a3f492ac17e5e524678efb287f4209c846d5",
+    "match": true
+  },
+  "health": {
+    "local_api_status": 200,
+    "status": "ok",
+    "qdrant": "ok",
+    "local_oracle_status": 200,
+    "production_oracle_status": 200
+  },
+  "default_api": {
+    "http_status": 200,
+    "pipeline_version": "v2.51",
+    "pipeline_status": "released",
+    "pipeline_id": "pipeline-v2.51-595eb1ad",
+    "pipeline_derived": false,
+    "trace_id": "91d14eb5302ec167deb8691c2c34a5e2",
+    "latency_seconds": 19.69,
+    "answer_cache_status": "bypassed"
+  },
+  "oracle_json": {
+    "http_status": 200,
+    "pipelineId": "pipeline-v2.51-595eb1ad",
+    "traceId": "29acc384be98c7180839161d207d876a",
+    "pipelineSeconds": 2.82
+  },
+  "oracle_stream": {
+    "http_status": 200,
+    "event_count": 31,
+    "event_types": ["status", "token", "done"],
+    "pipelineId": "pipeline-v2.51-595eb1ad",
+    "traceId": "1f4dc1abdff46039fbde5171cf35e61e"
+  },
+  "production_json": {
+    "http_status": 200,
+    "pipelineId": "pipeline-v2.51-595eb1ad",
+    "traceId": "3c1d74a1bb92a7ba8766dbab9f353b48",
+    "pipelineSeconds": 2.51
+  },
+  "production_stream": {
+    "http_status": 200,
+    "event_count": 31,
+    "event_types": ["status", "token", "done"],
+    "pipelineId": "pipeline-v2.51-595eb1ad",
+    "traceId": "03d2768f561602fdadb4ea6fc73fbccd"
+  }
+}
