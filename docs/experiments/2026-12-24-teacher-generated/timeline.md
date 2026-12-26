@@ -1,6 +1,6 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-26 00:00 UTC  
+**Updated:** 2026-12-26 04:35 UTC  
 **Baseline pipeline:** `v2.34` (released default, untouched — `0.9005` @ `13.28s` on `qwen4:35b-a3b`; `0.5883` @ `3.46s` on `qwen3:4b`)  
 **Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` wired into corpus-agnostic draft pipelines (`v2.35+`) that protect `>0.90` correctness while beating archive speeds (`<10s`, stretch `3–4s`, `$0` further OpenAI spend).
 
@@ -36,11 +36,11 @@ flowchart TD
             P45["[DONE] Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish\n528 audited fixes (273 local qwen4 + 255 audited OpenAI Luna @ $1.13); published live to :8765"]
         end
 
-        subgraph rag_later["5. RAG Pipeline Wiring, Benchmarks & Audit — ACTIVE"]
+        subgraph rag_later["5. RAG Pipeline Wiring, Benchmarks & Audit — DONE (AWAITING PROMOTION APPROVAL)"]
             P46["[DONE] Phase 4.6: Teacher Scene Summary Embeddings\n358 audited scenes embedded into Qdrant teacher_scenes_*; all 4/4 Teacher links live on :8765"]
             P5["[DONE] Phase 5: Corpus-Agnostic Draft Pipelines (v2.35-v2.45)\nManifest auto-resolution + Entity cards OPEN + 11 draft versions committed (v2.34 default untouched)"]
-            P6["[IN PROGRESS] Phase 6: Staged Benchmarks (12 Hard -> Full 90)\nSingle-index switches, All-4 tool modes, smaller models, speed-tuned v2.46+, full 90-Q runs for all greens (min top 3)"]
-            P65["[NEXT] Phase 6.5: Multi-Subagent Deep Audit (Top Winner 90-Q Only) & Promotion\nJudge audit, timing verification, 4-table index usefulness report, qm_* quality metrics on top winner -> user promotion pick"]
+            P6["[DONE] Phase 6: Staged Benchmarks (12 Hard -> Wave 5 -> 6 Full-90 Runs)\nv2.51 wins Full-90 (0.9570 corr, 0.7667 cit, 10.97s); v2.47 green runner-up (0.9252 @ 9.44s)"]
+            P65["[DONE] Phase 6.5: 5-Pillar Multi-Subagent Deep Audit (v2.51 Only)\nJudge/timing/4-table index/qm_*/integrity audits complete ($0 OpenAI) -> awaiting user promotion pick"]
         end
 
         S0 --> S1
@@ -71,11 +71,9 @@ flowchart TD
     classDef next fill:#e2d9f3,stroke:#6f42c1,color:#3d1a78,stroke-width:2px
     classDef later fill:#e9ecef,stroke:#6c757d,color:#383d41,stroke-width:1px
 
-    class S0,S1,VIS,S2,S3B,P1,P2,P3,P4,P45,P46,P5 done
+    class S0,S1,VIS,S2,S3B,P1,P2,P3,P4,P45,P46,P5,P6,P65 done
     class S3A,S4A issue
     class S4B stopped
-    class P6 active
-    class P65 next
 ```
 
 ## Status Legend & Step Breakdown
@@ -92,8 +90,8 @@ flowchart TD
 | **DONE** | **Phase 4: Clean Entity cards** | Replaces v1 on `Teacher-Generated` -> `Entity cards` (`/entity-cards?version=teacher`) | Rebuilt per-document (`Doc 1: 63`, `Doc 2: 65`, `Doc 3: 62`, 0 cross-book bleed), fixed cross-document merge collapse (`1752776`, restoring `155` distinct entities including `Harriet Vanger`, `Anita Vanger`, `Holger Palmgren`, `Miriam Wu`, `Mia Johansson`) and Pass-3 orphan alias-evidence bug (`888104a`), grounding cleanly at **`4,923 / 5,408 = 91.03%`** (`ec2_0b9d2d5d...`, `0` self-loops, `0` CJK/mojibake). |
 | **DONE** | **Phase 4.5: Dual-Model Full-Book Audit, Surgical Repair & Publish** | Republished clean audited `Teacher-Generated` -> `Entity cards` (`ec2_0b9d2d5d...`), `Extracted Events` (`117` events), and `Hierarchical Summaries` (`95` chapters, `358` scenes, corpus arcs) on `:8765`; `Legacy` tab untouched | Completed single bounded local `qwen4:35b-a3b` full-book warm-KV pass (`273` verified fixes across all 3 books) + cost-capped OpenAI `gpt-5.6-luna` full-book & corpus-arc cross-check (**`$1.13` total project spend**, `255` human-audited fixes + rescued catches = **`528` total verified fixes**). Eliminated all 22 known error patterns (`0/0/0`), all self-loops (`0`), and bogus aliases; verified HTTP 200 live on `:8765`. |
 | **DONE** | **Phase 4.6 & Phase 5: Scene Embeddings & Draft Pipeline Wiring** | All **4/4** `Teacher-Generated` indexes live on `:8765` (`Entity cards`, `Scene Summary Embeddings`, `Extracted Events`, `Hierarchical Summaries`); `Legacy` untouched | Embedded all `358` audited scenes into Qdrant (`teacher_scenes_5359480156b5`), added corpus-local Teacher manifest auto-resolution (`use_teacher_*`), opened Entity cards tools + compact formatter, and committed 11 draft pipelines (`v2.35`–`v2.45`, `156/156` tests green, `v2.34` default untouched). |
-| **IN PROGRESS** | **Phase 6: Pipeline Variations & Speed/Score Benchmarks** | Reads all 4 audited `Teacher-Generated` indexes (`v2.35`–`v2.48+` drafts); `v2.34` and `Legacy` remain untouched | Orchestrator-led staged Langfuse A/B campaign (12-item diagnostic slice -> full 90-question runs for all `🟢` drafts / top 3 winners, `$0` extra OpenAI spend), followed by orchestrator-spawned audit subagents checking judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics (`app/evaluation/metrics.py`) before promotion approval. |
-| **NEXT** | **Phase 6.5: Multi-Subagent Deep Audit (Top Winner Only) & Promotion** | Audits the top winning draft's 90-question runs across all 4 `Teacher-Generated` indexes + `Legacy`; keeps `v2.34` untouched until user approval | Orchestrator spawns dedicated audit subagents to verify judge scores, timing accuracy, 4-table index usefulness metrics, and `qm_*` quality metrics on the single top 90-question winner, then presents the final promotion table for user sign-off. |
+| **DONE** | **Phase 6: Pipeline Variations & Speed/Score Benchmarks** | Reads all 4 audited `Teacher-Generated` indexes (`v2.35`–`v2.58` drafts); `v2.34` and `Legacy` remain untouched | Completed Stage A, Wave 1, Wave 4/4b, Wave 5a/5b/5c (`mixed12`), and 6 Full-90 Langfuse runs (`v2.51`, `v2.54`, `v2.47`, `v2.48`, `v2.50`, `v2.43`) at `$0` OpenAI spend. **`v2.51`** won Full-90 (`0.9570` corr / `0.7667` cit / `10.97s`), with `v2.47` (`0.9252 @ 9.44s`) as `<10s` 🟢 speed runner-up. |
+| **DONE** | **Phase 6.5: Multi-Subagent Deep Audit (v2.51 Only) & Promotion** | Audited `v2.51` across all 6 observed index families (`Teacher Entity cards`, `Teacher Extracted Events`, `Teacher Hierarchical Summaries`, `Legacy Scene Summary Embeddings`, `Legacy passages`, `Legacy name/stats`); `v2.34` remains untouched until user approval | Completed all 5 audit pillars (`phase5-6-eval/v2.51-step7-deep-audit.md`, `v2.51-four-dataset-index-metrics.md`, `v2.51-qm-metrics.md`): Timing 100% PASS, Integrity 5/5 PASS (`$0.00` OpenAI across 193 runs), Index observability 90/90 `0` errors (`1,475` logical accesses, `350` Qdrant calls, `26` new cited passages from Teacher Entity cards), `qm_faithfulness=0.9963` / `qm_relevancy=0.9667` (retrieval qrels v5 mismatch flagged), and `qwen3:8b` judge bias honestly reported (`~90.0%` audited accuracy / `87.2%–93.3%` audited citation integrity). Ready for user promotion sign-off. |
 
 ## Phase 6 Pipeline Variations Outline (`v2.35`–`v2.52`, `v2.34` Default Untouched)
 
@@ -127,7 +125,8 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Wave 4b** | **🟢 `v2.50`** | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | **🟢 Done** | **`0.9781`** | `0.3750` | **`6.53s`** | 🟢 Top small-model slice winner (`>=0.969` on all 4 datasets!) -> Running Full 90 |
 | **Wave 4b** | `v2.51` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9507`** | `0.6667` | `13.03s` | Higher citation than `v2.47`, slower (`+2.0s`) |
 | **Wave 4b** | `v2.52` | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7917` | `0.5000` | `4.31s` | `probe=on` helped citations (`0.50`) but hurt 1.7B score (`0.792` vs `v2.48` `0.904`) |
-| **Full 90** | `v2.51` | `qwen4:35b-a3b` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | **🏆 Done** | **`0.9570`** | **`0.7667`** | `10.97s` | 🏆 **FULL-90 WINNER**: beats v2.34 by `+0.0565` corr & `-2.31s`; first pipeline above `0.75` citation target. QA `0.9690`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| **Full 90** | `v2.51` | `qwen4:35b-a3b` | **`90`** × 4 | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | **🏆 Audited Winner** | **`0.9570`** | **`0.7667`** | `10.97s` | 🏆 **TOP WINNER (Step 7 Audited)**: beats v2.34 by `+0.0565` corr & `-2.31s`; first pipeline above `0.75` citation target. QA `0.9690@8.62s`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| **Full 90** | `v2.54` | `qwen4:35b-a3b` | **`90`** × 4 | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.9304` | `0.7556` | `12.29s` | Wave 5 winner; strictly dominated by `v2.51` on all 3 axes (`-0.0266` corr, `-0.0111` cit, `+1.32s`) |
 | **Full 90** | `v2.47` | `qwen4:35b-a3b` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | 🟢 Done | **`0.9252`** | `0.7056` | **`9.44s`** | 🟢 Beats v2.34 by `+0.0247` corr & `-3.84s`. Only pipeline under `10s` with `>0.90` corr |
 | **Full 90** | `v2.48` | `qwen3:1.7b` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7818` | `0.4556` | **`2.92s`** | Fastest Full-90 latency but correctness below `0.90` target |
 | **Full 90** | `v2.50` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7705` | `0.5889` | `5.08s` | CPT-4b Full-90 underperforms vs subset12 (`0.9781`) — overfitting confirmed |

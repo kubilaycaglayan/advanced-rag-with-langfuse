@@ -1,6 +1,6 @@
 # Phase 5 & Phase 6 — Teacher-Generated RAG Wiring & Speed/Score Evaluation
 
-**Last updated:** 2026-12-26 00:00 UTC  
+**Last updated:** 2026-12-26 04:35 UTC  
 **Target bar:** Protect **`>0.90` correctness** (and **`>=0.75` citation support**) while beating `docs/archive/best-performing-versions.md` latency (**`<10s`** = 🟢, stretch **`3–4s`** = 🎄) with **`$0` further OpenAI spend** (`$1.13` locked from Phase 4.5).  
 **Control baselines (full 90/90, `v2.34` untouched):**
 - `v2.34` + `qwen4:35b-a3b`: `0.9005` correctness @ `13.28s`
@@ -58,18 +58,25 @@ All runs executed strictly sequentially on GPU with cache bypass and 1 excluded 
 
 ### Full-90 Selection Gate (Complete)
 
-### Full-90 Results (Complete)
+### Full-90 Results (Complete — All 6 Pipelines)
 
-All 5 Full-90 benchmarks completed across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU):
+All 6 Full-90 benchmarks completed across all 4 datasets (1 excluded warm-up each, strictly sequential on GPU, `$0` OpenAI spend):
 
 | Pipeline | Model | Status | Questions | Correctness | Citation | Latency | vs v2.34 | Notes |
 |----------|-------|--------|-----------|-------------|----------|---------|----------|-------|
-| `v2.51` | `qwen4:35b-a3b` | 🏆 Done | `90` × 4 | **`0.9570`** | **`0.7667`** | `10.97s` | **+0.0565 corr, -2.31s** | **WINNER**: First pipeline above `0.75` citation target. QA `0.9690`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
-| `v2.47` | `qwen4:35b-a3b` | 🟢 Done | `90` × 4 | `0.9252` | `0.7056` | **`9.44s`** | +0.0247 corr, -3.84s | Only pipeline <10s with >0.90 corr |
+| `v2.51` | `qwen4:35b-a3b` | 🏆 Audited Winner | `90` × 4 | **`0.9570`** | **`0.7667`** | `10.97s` | **+0.0565 corr, -2.31s** | **TOP WINNER** (Step 7 deep audited): beats `v2.34` on all 3 axes; QA `0.9690@8.62s`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| `v2.54` | `qwen4:35b-a3b` | Done | `90` × 4 | `0.9304` | `0.7556` | `12.29s` | +0.0299 corr, -0.99s | Wave 5 winner; strictly dominated by `v2.51` on all 3 metrics |
+| `v2.47` | `qwen4:35b-a3b` | 🟢 Done | `90` × 4 | `0.9252` | `0.7056` | **`9.44s`** | +0.0247 corr, -3.84s | Only pipeline `<10s` with `>0.90` corr (`probe=off` speed runner-up) |
 | `v2.48` | `qwen3:1.7b` | Done | `90` × 4 | `0.7818` | `0.4556` | **`2.92s`** | -0.1187 corr, -10.36s | Fastest but below `0.90` target |
 | `v2.50` | `qwen3-4b:cpt-dpo` | Done | `90` × 4 | `0.7705` | `0.5889` | `5.08s` | -0.1300 corr, -8.20s | CPT-4b Full-90 collapse vs subset12 (`0.9781`) |
 | `v2.43` | `qwen3-4b:cpt-dpo` | Done | `90` × 4 | `0.7619` | `0.6222` | `5.31s` | -0.1386 corr, -7.97s | CPT-4b All-4 collapse vs subset12 (`0.9385`) |
-| `v2.34` (baseline) | `qwen4:35b-a3b` | Released | `90` × 4 | `0.9005` | `0.7556` | `13.28s` | — | Released default control |
+| `v2.34` (baseline) | `qwen4:35b-a3b` | Released | `90` × 4 | `0.9005` | `0.7556` | `13.28s` | — | Released default control (untouched) |
+
+### Step 7 Multi-Subagent Deep Audit (`v2.51` Only — Complete)
+- **Unified 5-Pillar Audit Report:** [`v2.51-step7-deep-audit.md`](v2.51-step7-deep-audit.md)
+- **4-Table Lead-3 Index Observability Report:** [`v2.51-four-dataset-index-metrics.md`](v2.51-four-dataset-index-metrics.md) (`90/90` `metrics_completeness_errors == []`, `1,475` logical accesses vs `11,298` in `v2.29`, `350` physical Qdrant calls vs `635`, Teacher Entity cards delivered `26` useful new cited passages vs `1` in `v2.29`)
+- **`qm_*` Quality Metrics Report:** [`v2.51-qm-metrics.md`](v2.51-qm-metrics.md) (`qm_faithfulness_generation = 0.9963`, `qm_relevancy_generation = 0.9667`; retrieval `qm_*` flagged invalid due to `retrieval-qrels.json` v5 legacy collection ID mismatch)
+- **Judge, Timing & Integrity Verdicts:** Timing 100% PASS (`0` warm-up leakage, `0` cache hits, `max load_ms = 3.3 ms`, `0` GPU overlap); Integrity 5/5 PASS (`0` corpus terms, `v2.34` & legacy untouched, `$0.00` OpenAI across all 193 Phase 5/6 runs); Judge audit disclosed `qwen3:8b` opposite-sign bias (`~90.0%` audited true accuracy vs `0.9570` raw; `87.2%–93.3%` true citation integrity vs `0.7667` raw).
 
 **Key findings:**
 1. **`v2.51` is the Full-90 winner** — beats `v2.34` on all metrics, first pipeline above `0.75` citation target
