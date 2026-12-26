@@ -5392,160 +5392,11 @@ Released default for complete finalization evidence and tool-free forced answers
   "notes": "Draft 35B pipeline based on v2.51 (Full-90 winner: 0.9570 corr, 0.7667 cit) with Wave 5 prompt-tweak settings: prefill_gap_tool_escalation, strict_out_of_corpus_abstention, passage_strict_inline_citations. Targets further correctness gains and citation support >=0.75."
 }
 ```
-## Version v2.56 — 35B Wave 5c speed trial (two-turn ceiling)
+## Version v2.56 — 35B Concise & Grounded (max_turns=3)
 
 ```json
 {
   "id": "v2.56",
-  "status": "draft",
-  "engine": "agent",
-  "flow": [
-    {
-      "name": "prepare"
-    },
-    {
-      "name": "decide"
-    },
-    {
-      "name": "select"
-    },
-    {
-      "name": "tools"
-    },
-    {
-      "name": "review"
-    },
-    {
-      "name": "budget"
-    },
-    {
-      "name": "final"
-    }
-  ],
-  "agent": {
-    "model": "qwen4:35b-a3b",
-    "tools": [
-      "semantic_search",
-      "keyword_search",
-      "expand_query",
-      "search_scenes",
-      "read_scene",
-      "scene_moment",
-      "true_account",
-      "entity_card",
-      "find_connections",
-      "find_names",
-      "read_passage",
-      "read_chapter",
-      "submit_answer"
-    ],
-    "max_turns": 2,
-    "max_tool_calls": 8,
-    "min_tool_calls": 2,
-    "timeout_seconds": 900.0,
-    "context_length": 16384,
-    "num_predict": 550,
-    "think": false,
-    "snippet_chars": 300,
-    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
-    "provider": "ollama",
-    "scene_candidate_count": 30,
-    "initial_scene_probe": true,
-    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
-    "reasoning_effort": "none",
-    "straightforward_min_tool_calls": 1,
-    "final_turn_warning": true,
-    "budget_handoff_mode": "preserve_cache",
-    "verification_mode": "off",
-    "preserve_kv_cache_compaction": true,
-    "skip_redundant_synthesis": true,
-    "smart_index_tools": true,
-    "index_prefill": true,
-    "compact_tool_schemas": true,
-    "first_pass_citations": true,
-    "skip_prefilled_abstention_synthesis": true,
-    "disable_unused_indexes": true,
-    "prune_unuseful_retrieval": true,
-    "prefill_turn1_fastpath": true,
-    "parallel_retrieval_fastpath": true,
-    "backend_dedup_fastpath": true,
-    "skip_wasted_coverage_rewrite": true,
-    "native_plain_text_answers": true,
-    "compact_tool_outputs": true,
-    "fast_retrieval_rerank": true,
-    "turn5_tail_fixes": true,
-    "parallel_prechecks_and_tools": true,
-    "streaming_tool_pipeline": true,
-    "full_evidence_finalization": true,
-    "tool_free_budget_answer": true,
-    "use_teacher_entity_cards": true,
-    "teacher_entity_prefill": true,
-    "use_teacher_scenes": false,
-    "use_teacher_events": true,
-    "teacher_events_prefill": true,
-    "use_teacher_hierarchy": true,
-    "teacher_hierarchy_prefill": true,
-    "teacher_compact_grounding": false,
-    "prefill_gap_tool_escalation": true,
-    "strict_out_of_corpus_abstention": true,
-    "passage_strict_inline_citations": true
-  },
-  "settings": {
-    "retrieval_mode": "full",
-    "hyde": true,
-    "expansion_count": 3,
-    "name_completion": true,
-    "scene_search_hits": 10,
-    "scene_window": 6,
-    "scene_stride": 3,
-    "passage_chars": 1200,
-    "min_passage_chars": 400,
-    "passage_overlap": 0,
-    "generation": {
-      "temperature": 0.0,
-      "context_length": 8192,
-      "output_budgets": [
-        4096,
-        8192
-      ]
-    },
-    "parallel_transformations": false,
-    "scene_thinking": false
-  },
-  "prompts": {},
-  "index": {
-    "collection": null,
-    "corpus_checksum": null
-  },
-  "models": {
-    "embedding_model": {
-      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
-      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
-    },
-    "reranker_model": {
-      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
-    },
-    "scene_summary_model": {
-      "digest": null,
-      "name": "gemma4:26b",
-      "revision": null
-    },
-    "query_transformation_model": {
-      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
-      "name": "qwen3:8b",
-      "revision": null
-    }
-  },
-  "notes": "Draft 35B Wave 5c speed trial: exact v2.54 base with max_turns=2; all other settings unchanged."
-}
-```
-
-## Version v2.57 — 35B Wave 5c output-budget trial
-
-```json
-{
-  "id": "v2.57",
   "status": "draft",
   "engine": "agent",
   "flow": [
@@ -5635,9 +5486,10 @@ Released default for complete finalization evidence and tool-free forced answers
     "use_teacher_hierarchy": true,
     "teacher_hierarchy_prefill": true,
     "teacher_compact_grounding": false,
-    "prefill_gap_tool_escalation": true,
+    "prefill_gap_tool_escalation": false,
     "strict_out_of_corpus_abstention": true,
-    "passage_strict_inline_citations": true
+    "passage_strict_inline_citations": true,
+    "concise_grounded_answers": true
   },
   "settings": {
     "retrieval_mode": "full",
@@ -5686,9 +5538,161 @@ Released default for complete finalization evidence and tool-free forced answers
       "revision": null
     }
   },
-  "notes": "Draft 35B Wave 5c speed trial: exact v2.54 base with num_predict=450; max_turns and all other settings unchanged."
+  "notes": "Draft 35B Concise & Grounded pipeline based on v2.51 with concise grounded answers, strict abstention, passage-literal citations, and a reduced output budget."
 }
 ```
+
+
+## Version v2.57 — 35B Concise & Fast 2-Turn (max_turns=2)
+
+```json
+{
+  "id": "v2.57",
+  "status": "draft",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 2,
+    "max_tool_calls": 8,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 450,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": false,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true,
+    "teacher_compact_grounding": false,
+    "prefill_gap_tool_escalation": false,
+    "strict_out_of_corpus_abstention": true,
+    "passage_strict_inline_citations": true,
+    "concise_grounded_answers": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Draft 35B Concise & Fast 2-Turn pipeline: exact v2.56 config except max_turns=2."
+}
+```
+
 
 ## Version v2.58 — 35B Wave 5c escalation-off trial
 

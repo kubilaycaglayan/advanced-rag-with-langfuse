@@ -103,6 +103,7 @@ class AgentSettings:
     prefill_gap_tool_escalation: bool = setting(False, 'boolean', 'Force search/read_passage tool escalation whenever Turn-1 prefill does NOT explicitly state a requested fine-grained detail; prevents guessing or abstaining from insufficient prefill.', 'app/agent/latency.py')
     strict_out_of_corpus_abstention: bool = setting(False, 'boolean', 'Force strict abstention for out-of-corpus questions; never answer general knowledge from pretraining memory or fabricate citations.', 'app/agent/latency.py')
     passage_strict_inline_citations: bool = setting(False, 'boolean', 'Require every factual sentence to have an inline [xxxxxxxx] citation using exact 8-char passage IDs; cited passage must literally state the claim, not just be topically related.', 'app/agent/latency.py')
+    concise_grounded_answers: bool = setting(False, 'boolean', 'Require concise direct answers without preamble, unrequested background, or repetitive recaps while preserving required facts and exact inline passage citations.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

@@ -1142,6 +1142,12 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "- If no retrieved passage literally states a claim, omit that claim rather than citing a\n"
             "  loosely-related passage."
         )
+    if getattr(settings, "concise_grounded_answers", False):
+        prompt += (
+            "\n\nCONCISE GROUNDED ANSWER RULE:\n"
+            "- Answer directly in 2-4 crisp sentences (or compact bullets for multi-item lists).\n"
+            "- Omit preamble, background not requested by the question, and repetitive recaps, while keeping every required fact and exact inline [xxxxxxxx] passage citation."
+        )
     return prompt
 
 

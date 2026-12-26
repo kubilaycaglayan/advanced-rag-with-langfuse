@@ -420,6 +420,54 @@ class TeacherRagWiringTests(unittest.TestCase):
         self.assertNotIn("STRICT OUT-OF-CORPUS ABSTENTION RULE", prompt_off)
         self.assertNotIn("PASSAGE-STRICT INLINE CITATION RULE", prompt_off)
 
+    def test_concise_grounded_answers_setting_prompt_and_drafts(self):
+        """The concise rule is opt-in, corpus-agnostic, and limited to the two new drafts."""
+        from app.agent.latency import system_prompt_for
+        from app.pipelines.catalog import load_catalog
+        from app.settings_definitions import AgentSettings
+
+        catalog = load_catalog()
+        self.assertFalse(AgentSettings().concise_grounded_answers)
+
+        # Every pre-existing pipeline remains unchanged and uses the default False value.
+        for number in range(34, 56):
+            version = f"v2.{number}"
+            self.assertNotIn("concise_grounded_answers", catalog.get(version)["agent"])
+            self.assertFalse(resolve(version, catalog=catalog).agent_settings.concise_grounded_answers)
+
+        expected = (
+            "CONCISE GROUNDED ANSWER RULE:\n"
+            "- Answer directly in 2-4 crisp sentences (or compact bullets for multi-item lists).\n"
+            "- Omit preamble, background not requested by the question, and repetitive recaps, while keeping every required fact and exact inline [xxxxxxxx] passage citation."
+        )
+        enabled_prompt = system_prompt_for(AgentSettings(concise_grounded_answers=True), None)
+        self.assertIn(expected, enabled_prompt)
+        disabled_prompt = system_prompt_for(AgentSettings(), None)
+        self.assertNotIn("CONCISE GROUNDED ANSWER RULE", disabled_prompt)
+
+        injected = enabled_prompt.split("CONCISE GROUNDED ANSWER RULE:", 1)[1].lower()
+        corpus_terms = ["millennium", "salander", "harriet", "vanger", "zalachenko",
+                        "gottfried", "blomkvist", "niedermann", "gullberg", "palmgren",
+                        "larsson", "dragon tattoo", "hornet", "[e1]", "[e2]"]
+        for term in corpus_terms:
+            self.assertNotIn(term, injected, f"Injected concise rule contains corpus term: {term}")
+
+        concise = resolve("v2.56", catalog=catalog)
+        fast = resolve("v2.57", catalog=catalog)
+        self.assertEqual(concise.status, "draft")
+        self.assertEqual(fast.status, "draft")
+        self.assertEqual(concise.agent_settings.max_turns, 3)
+        self.assertEqual(fast.agent_settings.max_turns, 2)
+        for resolved in (concise, fast):
+            self.assertEqual(resolved.agent_settings.num_predict, 450)
+            self.assertFalse(resolved.agent_settings.prefill_gap_tool_escalation)
+            self.assertTrue(resolved.agent_settings.strict_out_of_corpus_abstention)
+            self.assertTrue(resolved.agent_settings.passage_strict_inline_citations)
+            self.assertTrue(resolved.agent_settings.concise_grounded_answers)
+        expected_fast = dict(concise.agent_settings.__dict__)
+        expected_fast["max_turns"] = 2
+        self.assertEqual(fast.agent_settings.__dict__, expected_fast)
+
 
 if __name__ == "__main__":
     unittest.main()

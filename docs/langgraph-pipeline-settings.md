@@ -63,6 +63,7 @@ Effective example: pipeline `v2.34`, explicit overrides `{}`. This table describ
 | `prefill_gap_tool_escalation` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Force search/read_passage tool escalation whenever Turn-1 prefill does NOT explicitly state a requested fine-grained detail; prevents guessing or abstaining from insufficient prefill. | [app/agent/latency.py](../app/agent/latency.py) |
 | `strict_out_of_corpus_abstention` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Force strict abstention for out-of-corpus questions; never answer general knowledge from pretraining memory or fabricate citations. | [app/agent/latency.py](../app/agent/latency.py) |
 | `passage_strict_inline_citations` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require every factual sentence to have an inline [xxxxxxxx] citation using exact 8-char passage IDs; cited passage must literally state the claim, not just be topically related. | [app/agent/latency.py](../app/agent/latency.py) |
+| `concise_grounded_answers` | `false` | `false` (not specified in the released catalog) | `false` | boolean | Require concise direct answers without preamble, unrequested background, or repetitive recaps while preserving required facts and exact inline passage citations. | [app/agent/latency.py](../app/agent/latency.py) |
 
 ## Embedded runtime limits
 
