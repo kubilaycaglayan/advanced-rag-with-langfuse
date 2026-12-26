@@ -39,6 +39,7 @@ AGENT_OPTIONAL_KEYS = {
     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
     "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
     "teacher_compact_grounding",
+    "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations",
 }
 
 

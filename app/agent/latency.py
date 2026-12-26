@@ -1100,6 +1100,48 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
                 "Reply directly in plain text when ready to answer (do not wrap your answer in a tool call). ",
             )
         )
+    if getattr(settings, "prefill_gap_tool_escalation", False):
+        prompt += (
+            "\n\nPREFILL GAP ESCALATION RULE:\n"
+            "- If the prefilled passages do NOT explicitly state a specific fine-grained detail requested by the question\n"
+            "  (such as an exact name, date, number, verbatim quote, specific object, or precise attribute),\n"
+            "  you MUST call semantic_search, keyword_search, or read_passage to find the exact supporting passage\n"
+            "  before answering.\n"
+            "- Do NOT guess, abstain, or answer from prefill alone when the specific detail is not explicitly stated\n"
+            "  in the prefilled passages.\n"
+            "- Escalation is required even if prefill appears topically relevant — relevance is not enough;\n"
+            "  the passage must explicitly state the requested detail.\n"
+            "- Only answer directly from prefill when the prefilled passages literally contain the exact requested detail\n"
+            "  verbatim or in unambiguous equivalent wording."
+        )
+    if getattr(settings, "strict_out_of_corpus_abstention", False):
+        prompt += (
+            "\n\nSTRICT OUT-OF-CORPUS ABSTENTION RULE:\n"
+            "- If the question asks about information that is NOT about the corpus documents\n"
+            "  (e.g., general knowledge, scientific facts, historical events outside the books, current events),\n"
+            "  you MUST abstain by stating ONLY that the source texts do not contain this information.\n"
+            "- NEVER answer from pretraining memory, general knowledge, or outside information,\n"
+            "  even if you are confident the answer is correct.\n"
+            "- NEVER fabricate citations or claim that passages state something they do not.\n"
+            "- If you are unsure whether the question is in-corpus or out-of-corpus,\n"
+            "  search first; if no relevant passages are found, abstain."
+        )
+    if getattr(settings, "passage_strict_inline_citations", False):
+        prompt += (
+            "\n\nPASSAGE-STRICT INLINE CITATION RULE:\n"
+            "- Every factual sentence in your answer MUST have an inline citation in the format [xxxxxxxx]\n"
+            "  using the exact 8-character passage ID returned by the search/read_passage tools.\n"
+            "- The cited passage must LITERALLY state the claim — not just be topically related.\n"
+            "  If the passage only mentions the topic but doesn't state the specific fact (exact name,\n"
+            "  number, date, quote), find another passage that does.\n"
+            "- Do NOT paraphrase from scene summaries or teacher index prefill. Quote or closely follow\n"
+            "  the exact wording of the cited passage.\n"
+            "- For multi-claim answers, each claim must have its own supporting passage citation.\n"
+            "- When using a fact from a neighbour passage returned by read_passage, cite that neighbour's\n"
+            "  8-char ID inline at the specific sentence that uses it.\n"
+            "- If no retrieved passage literally states a claim, omit that claim rather than citing a\n"
+            "  loosely-related passage."
+        )
     return prompt
 
 

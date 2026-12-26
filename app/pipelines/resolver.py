@@ -103,6 +103,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
                     "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
                     "teacher_compact_grounding",
+                    "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations",
                     "scene_collection_override", "teacher_events_path", "teacher_hierarchy_path"})
     allowed.update({"agent_provider", "agent_model", "agent_think", "agent_context_length",
                     "automatic_scene_search", "scene_candidate_count", "agent_max_turns",
@@ -136,7 +137,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer",
                                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
                                 "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
-                                "teacher_compact_grounding"})
+                                "teacher_compact_grounding",
+                                "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations"})
     config_overrides = {key: value for key, value in overrides.items() if key not in agent_override_keys}
     values.update(config_overrides)
     config = ResolvedPipelineConfig.from_mapping(values, use_environment=False)
@@ -146,7 +148,8 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     for name in ("full_evidence_finalization", "tool_free_budget_answer",
                  "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
                  "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
-                 "teacher_compact_grounding"):
+                 "teacher_compact_grounding",
+                 "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations"):
         if name in overrides:
             validate_agent_value(name, overrides[name])
             agent_settings = AgentSettings(**{**agent_settings.__dict__, name: overrides[name]})

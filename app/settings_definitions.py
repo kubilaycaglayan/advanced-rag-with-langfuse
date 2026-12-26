@@ -100,6 +100,9 @@ class AgentSettings:
     use_teacher_events: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher extracted-events catalog from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     use_teacher_hierarchy: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher hierarchical-summaries artifact from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     teacher_compact_grounding: bool = setting(False, 'boolean', 'Use compact Turn-1 teacher prefill budgets, passage-strict citation grounding rules, and tighter coverage-rewrite skipping for fast single-turn answers.', 'app/agent/latency.py')
+    prefill_gap_tool_escalation: bool = setting(False, 'boolean', 'Force search/read_passage tool escalation whenever Turn-1 prefill does NOT explicitly state a requested fine-grained detail; prevents guessing or abstaining from insufficient prefill.', 'app/agent/latency.py')
+    strict_out_of_corpus_abstention: bool = setting(False, 'boolean', 'Force strict abstention for out-of-corpus questions; never answer general knowledge from pretraining memory or fabricate citations.', 'app/agent/latency.py')
+    passage_strict_inline_citations: bool = setting(False, 'boolean', 'Require every factual sentence to have an inline [xxxxxxxx] citation using exact 8-char passage IDs; cited passage must literally state the claim, not just be topically related.', 'app/agent/latency.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)
