@@ -1,6 +1,6 @@
 # Teacher-Generated Global Indexes — Plan & Progress Timeline
 
-**Updated:** 2026-12-26 04:35 UTC  
+**Updated:** 2026-12-26 11:38 UTC  
 **Baseline pipeline:** `v2.34` (released default, untouched — `0.9005` @ `13.28s` on `qwen4:35b-a3b`; `0.5883` @ `3.46s` on `qwen3:4b`)  
 **Target:** High-accuracy, quote-grounded, entailment-verified global indexes built offline by `qwen4:35b-a3b` wired into corpus-agnostic draft pipelines (`v2.35+`) that protect `>0.90` correctness while beating archive speeds (`<10s`, stretch `3–4s`, `$0` further OpenAI spend).
 
@@ -125,13 +125,14 @@ Target bar from `docs/archive/best-performing-versions.md` & `v2.34` validation:
 | **Wave 4b** | **🟢 `v2.50`** | `qwen3-4b-2507:cpt-expB-dpo-q4km` | `12` -> **`90`** | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | **🟢 Done** | **`0.9781`** | `0.3750` | **`6.53s`** | 🟢 Top small-model slice winner (`>=0.969` on all 4 datasets!) -> Running Full 90 |
 | **Wave 4b** | `v2.51` | `qwen4:35b-a3b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | **`0.9507`** | `0.6667` | `13.03s` | Higher citation than `v2.47`, slower (`+2.0s`) |
 | **Wave 4b** | `v2.52` | `qwen3:1.7b` | `12` (slice) | **Teacher ON** | Legacy | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7917` | `0.5000` | `4.31s` | `probe=on` helped citations (`0.50`) but hurt 1.7B score (`0.792` vs `v2.48` `0.904`) |
-| **Full 90** | `v2.51` | `qwen4:35b-a3b` | **`90`** × 4 | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | **🏆 Audited Winner** | **`0.9570`** | **`0.7667`** | `10.97s` | 🏆 **TOP WINNER (Step 7 Audited)**: beats v2.34 by `+0.0565` corr & `-2.31s`; first pipeline above `0.75` citation target. QA `0.9690@8.62s`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
-| **Full 90** | `v2.54` | `qwen4:35b-a3b` | **`90`** × 4 | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.9304` | `0.7556` | `12.29s` | Wave 5 winner; strictly dominated by `v2.51` on all 3 axes (`-0.0266` corr, `-0.0111` cit, `+1.32s`) |
-| **Full 90** | `v2.47` | `qwen4:35b-a3b` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | 🟢 Done | **`0.9252`** | `0.7056` | **`9.44s`** | 🟢 Beats v2.34 by `+0.0247` corr & `-3.84s`. Only pipeline under `10s` with `>0.90` corr |
-| **Full 90** | `v2.48` | `qwen3:1.7b` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7818` | `0.4556` | **`2.92s`** | Fastest Full-90 latency but correctness below `0.90` target |
-| **Full 90** | `v2.50` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** × 4 | 3 Teacher idx | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7705` | `0.5889` | `5.08s` | CPT-4b Full-90 underperforms vs subset12 (`0.9781`) — overfitting confirmed |
-| **Full 90** | `v2.43` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** × 4 | All 4 Teacher idx | Teacher scenes | **Teacher ON** | **Teacher ON** | Open | Done | `0.7619` | `0.6222` | `5.31s` | CPT-4b All-4 collapses on Full-90 vs subset12 (`0.9385`) — `-0.1766` drop |
-| **Full 90** | `v2.34` (baseline) | `qwen4:35b-a3b` | **`90`** × 4 | OFF | Legacy | OFF | OFF | Closed | Released | `0.9005` | `0.7556` | `13.28s` | Released default control |
+| **Full 90** | `v2.51` | `qwen4:35b-a3b` | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | **🏆 Audited Winner** | **`0.9570`** (aud `0.9037`) | **`0.7667`** (aud `0.872–0.933`) | `10.97s` | 🏆 **TOP WINNER (Step 7 Audited)**: beats v2.34 by `+0.0565` corr & `-2.31s`; `$0.00/Q`; QA `0.9690@8.62s`, Add.Q `0.9273`, set3 `0.9789`, right-set-3 `0.9415` |
+| **Full 90** | `v2.51` + Luna | `gpt-6-luna` (`none`) | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Audited (`$0.043`) | `0.8547` (aud `0.8234`) | `0.6222` (aud `0.817–0.978`) | **`4.03s`** | 5-pillar audited (`v2.51-gpt-6-luna-step7-deep-audit.md`): `2.7×` faster than 35B, `$0.00047/Q`, only `3/90` hallucinations, beats `v2.47` audited (`+2.4 pp`) |
+| **Full 90** | `v2.54` | `qwen4:35b-a3b` | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.9304` | `0.7556` | `12.29s` | Wave 5 winner; strictly dominated by `v2.51` on all 3 axes (`-0.0266` corr, `-0.0111` cit, `+1.32s`) |
+| **Full 90** | `v2.47` | `qwen4:35b-a3b` | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | 🟢 Done | **`0.9252`** (aud `0.7994`) | `0.7056` (aud `0.800–0.939`) | **`9.44s`** | 🟢 Beats v2.34 by `+0.0247` corr & `-3.84s`; audited `-10.4 pp` below `v2.51` |
+| **Full 90** | `v2.48` | `qwen3:1.7b` | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7818` (aud `0.5741`) | `0.4556` (aud `0.456–0.744`) | **`2.92s`** | Fastest local but collapses to `0.5741` audited |
+| **Full 90** | `v2.50` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** (4 datasets) | **Teacher ON** | Legacy scenes | **Teacher ON** | **Teacher ON** | Prefill-only | Done | `0.7705` (aud `0.6857`) | `0.5889` (aud `0.644–0.811`) | `5.08s` | CPT-4b Full-90 underperforms vs subset12 (`0.9781`) |
+| **Full 90** | `v2.43` | `qwen3-4b-2507:cpt-expB-dpo-q4km` | **`90`** (4 datasets) | **Teacher ON** | **Teacher ON** | **Teacher ON** | **Teacher ON** | Open | Done | `0.7619` (aud `0.7142`) | `0.6222` (aud `0.678–0.794`) | `5.31s` | Best small model under audit (`0.7142`) |
+| **Full 90** | `v2.34` (baseline) | `qwen4:35b-a3b` | **`90`** (4 datasets) | OFF | Legacy | OFF | OFF | Closed | Released | `0.9005` | `0.7556` | `13.28s` | Released default control (untouched) |
 
 ## Wave 5c — Mixed12 Concise 35B Screen
 
