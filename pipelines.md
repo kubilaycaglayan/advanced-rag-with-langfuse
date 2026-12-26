@@ -5147,7 +5147,7 @@ Released default for complete finalization evidence and tool-free forced answers
     "min_tool_calls": 2,
     "timeout_seconds": 900.0,
     "context_length": 16384,
-    "num_predict": 600,
+    "num_predict": 550,
     "think": false,
     "snippet_chars": 300,
     "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
