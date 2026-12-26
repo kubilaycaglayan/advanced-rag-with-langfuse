@@ -96,12 +96,12 @@ class CurrentContract(TestCase):
     def test_current_identity_and_source_fingerprints_track_changes(self):
         import tempfile
         from app.identity import source_manifest
-        self.assertEqual(resolve().version, "v2.34")
-        self.assertEqual(resolve().pipeline_id, resolve("v2.34").pipeline_id)
+        self.assertEqual(resolve().version, "v2.51")
+        self.assertEqual(resolve().pipeline_id, resolve("v2.51").pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
                             resolve(overrides={"agent_provider": "openai"}).pipeline_id)
         self.assertNotEqual(resolve().pipeline_id,
-                            resolve(overrides={"passage_chars": 600}).pipeline_id)
+                            resolve(overrides={"agent_max_turns": 2}).pipeline_id)
         with tempfile.TemporaryDirectory() as directory:
             code = Path(directory) / "app/example.py"
             code.parent.mkdir()

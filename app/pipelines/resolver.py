@@ -61,6 +61,11 @@ def corpus_checksum() -> str:
     return hashlib.sha256(canonical_json(files).encode()).hexdigest()
 
 
+def _teacher_index_identity(path: str) -> str:
+    """Return a host-independent content identity for a teacher index file."""
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = None, *,
             catalog: PipelineCatalog | None = None, engine: str | None = None,
             collection: str | None = None) -> ResolvedRun:
@@ -336,13 +341,22 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "entity_contract": "entity-card-view-v2"}
     if config.scene_collection_override:
         entity_identity["scene_collection_override"] = config.scene_collection_override
-    if config.teacher_events_path:
-        entity_identity["teacher_events_path"] = config.teacher_events_path
-    if config.teacher_hierarchy_path:
-        entity_identity["teacher_hierarchy_path"] = config.teacher_hierarchy_path
+    teacher_identity = {}
+    for key in ("teacher_events_path", "teacher_hierarchy_path"):
+        path = getattr(config, key)
+        if path:
+            teacher_identity[key] = _teacher_index_identity(path)
+    identity_overrides = dict(overrides)
+    for key, value in teacher_identity.items():
+        if key in identity_overrides:
+            identity_overrides[key] = value
+    if "teacher_events_path" in teacher_identity:
+        entity_identity["teacher_events_path"] = teacher_identity["teacher_events_path"]
+    if "teacher_hierarchy_path" in teacher_identity:
+        entity_identity["teacher_hierarchy_path"] = teacher_identity["teacher_hierarchy_path"]
     definition_fingerprint = fingerprint(block) if block["status"] == "draft" else catalog.releases[version]
     digest = hashlib.sha256(canonical_json({"id": version, "fingerprint": definition_fingerprint,
-                                            "overrides": overrides, **entity_identity}).encode()).hexdigest()[:8]
+                                            "overrides": identity_overrides, **entity_identity}).encode()).hexdigest()[:8]
     prefix = "draft" if block["status"] == "draft" else "derived" if overrides else "pipeline"
     selected_corpus = corpus_config()
     return ResolvedRun(version, block["status"], block["engine"], config, agent_settings,

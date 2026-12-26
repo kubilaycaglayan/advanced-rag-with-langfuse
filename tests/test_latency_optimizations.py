@@ -61,12 +61,12 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.34")
+        self.assertEqual(default_run.version, "v2.51")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
         self.assertEqual(s.model, "qwen4:35b-a3b")
-        self.assertEqual(s.max_turns, 5)
+        self.assertEqual(s.max_turns, 3)
         self.assertEqual(s.min_tool_calls, 2)
         self.assertTrue(s.final_turn_warning)
         self.assertEqual(s.budget_handoff_mode, "preserve_cache")

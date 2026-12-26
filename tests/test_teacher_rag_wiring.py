@@ -98,7 +98,7 @@ class _DummyState:
 
 
 class TeacherRagWiringTests(unittest.TestCase):
-    def test_v234_default_unchanged_and_opt_in_scene_override_works(self):
+    def test_v234_release_unchanged_and_opt_in_scene_override_works(self):
         base = resolve("v2.34")
         self.assertFalse(base.agent_settings.teacher_entity_prefill)
         self.assertFalse(base.agent_settings.teacher_events_prefill)
@@ -224,7 +224,7 @@ class TeacherRagWiringTests(unittest.TestCase):
         from app.pipelines.catalog import load_catalog
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.34")
+        self.assertEqual(catalog.default, "v2.51")
         for vid in ("v2.35", "v2.36", "v2.37", "v2.38", "v2.39", "v2.40", "v2.41", "v2.42", "v2.43", "v2.44", "v2.45"):
             self.assertIn(vid, catalog.versions)
             self.assertEqual(catalog.versions[vid]["status"], "draft")
@@ -308,7 +308,7 @@ class TeacherRagWiringTests(unittest.TestCase):
                 self.assertTrue(any("Harbor Notes" in line for line in res["lines"]))
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.34")
+        self.assertEqual(catalog.default, "v2.51")
         self.assertFalse(resolve("v2.34", catalog=catalog).agent_settings.teacher_compact_grounding)
         for vid, expected_scenes in (("v2.46", False), ("v2.47", False), ("v2.48", False), ("v2.49", True)):
             r = resolve(vid, catalog=catalog)
@@ -324,7 +324,7 @@ class TeacherRagWiringTests(unittest.TestCase):
 
         for vid in ("v2.50", "v2.51", "v2.52"):
             r = resolve(vid, catalog=catalog)
-            self.assertEqual(r.status, "draft")
+            self.assertEqual(r.status, "released" if vid == "v2.51" else "draft")
             self.assertTrue(r.agent_settings.initial_scene_probe)
             self.assertTrue(r.agent_settings.disable_unused_indexes)
             self.assertFalse(r.agent_settings.teacher_compact_grounding)
@@ -353,7 +353,7 @@ class TeacherRagWiringTests(unittest.TestCase):
         from app.settings_definitions import AgentSettings
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.34")
+        self.assertEqual(catalog.default, "v2.51")
 
         # 1. Defaults are False on AgentSettings
         defaults = AgentSettings()

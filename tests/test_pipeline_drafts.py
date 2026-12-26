@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from app.answering.cache_identity import answer_cache_identity
 from app.pipelines.catalog import CATALOG, RELEASES, fingerprint, load_catalog, write_fingerprints
 from app.pipelines.resolver import resolve
 
@@ -49,7 +50,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(first.pipeline_id.startswith("draft-v99-"))
         self.assertEqual(first.fingerprint, fingerprint(self.draft))
         self.assertNotIn("v99", first_catalog.releases)
-        self.assertEqual(resolve(catalog=first_catalog).version, "v2.34")
+        self.assertEqual(resolve(catalog=first_catalog).version, "v2.51")
         self.draft["agent"]["max_turns"] += 1
         second = resolve("v99", catalog=self.catalog())
         self.assertNotEqual(first.pipeline_id, second.pipeline_id)
@@ -57,7 +58,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(resolve("v99", {"agent_max_turns": 2}, catalog=self.catalog()).derived)
 
     def test_draft_cannot_be_default(self):
-        self.source = self.source.replace('"default": "v2.34"', '"default": "v99"')
+        self.source = self.source.replace('"default": "v2.51"', '"default": "v99"')
         with self.assertRaisesRegex(ValueError, "default must name a released pipeline"):
             self.catalog()
 
@@ -74,6 +75,35 @@ class PipelineDrafts(unittest.TestCase):
         self.catalog()
         write_fingerprints(self.catalog_path, self.releases_path)
         self.assertEqual(self.releases_path.read_text(), RELEASES.read_text())
+
+    def test_teacher_index_identity_ignores_absolute_paths(self):
+        with tempfile.TemporaryDirectory() as first_directory, tempfile.TemporaryDirectory() as second_directory:
+            roots = [Path(first_directory), Path(second_directory)]
+            for root in roots:
+                (root / "events.json").write_text('{"events": []}')
+                (root / "hierarchy.json").write_text('{"documents": []}')
+
+            def overrides(root):
+                return {
+                    "teacher_events_path": str(root / "events.json"),
+                    "teacher_hierarchy_path": str(root / "hierarchy.json"),
+                }
+
+            first = resolve("v2.51", overrides(roots[0]))
+            second = resolve("v2.51", overrides(roots[1]))
+            self.assertEqual(first.pipeline_id, second.pipeline_id)
+            self.assertNotEqual(first.config.teacher_events_path, second.config.teacher_events_path)
+            self.assertEqual(first.index["teacher_events_path"], second.index["teacher_events_path"])
+            self.assertTrue(first.index["teacher_events_path"].startswith("sha256:"))
+            first_scope = answer_cache_identity("Q", first, first.index["collection"])
+            second_scope = answer_cache_identity("Q", second, second.index["collection"])
+            self.assertEqual(first_scope["cache_key"], second_scope["cache_key"])
+
+            (roots[1] / "events.json").write_text('{"events": [{"changed": true}]}')
+            changed = resolve("v2.51", overrides(roots[1]))
+            self.assertNotEqual(first.pipeline_id, changed.pipeline_id)
+            changed_scope = answer_cache_identity("Q", changed, changed.index["collection"])
+            self.assertNotEqual(first_scope["cache_key"], changed_scope["cache_key"])
 
 
 if __name__ == "__main__":

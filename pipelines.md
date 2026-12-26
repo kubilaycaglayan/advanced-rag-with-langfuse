@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.34, carrying forward v2.33 with complete selected evidence in synthesis and always-on submission verification (`full_evidence_finalization`) and tool-free forced budget answers (`tool_free_budget_answer`). Adopted on 2026-12-22 after the 90-question, four-dataset validation and explicit user approval. Historical released definitions remain unchanged.
+The default is v2.51, the audited local Ollama `qwen4:35b-a3b` Full-90 winner. It combines Teacher Entity Cards, Extracted Events, and Hierarchical Summaries with Legacy Scene Summary Embeddings and the audited speed-tuned settings. Adopted on 2026-12-26 after the 90-question, four-dataset validation, deep audit, and explicit user approval. Historical released definitions remain unchanged.
 
 ```json
 {
-  "default": "v2.34"
+  "default": "v2.51"
 }
 ```
 
@@ -4808,7 +4808,7 @@ Released default for complete finalization evidence and tool-free forced answers
 ```json
 {
   "id": "v2.51",
-  "status": "draft",
+  "status": "released",
   "engine": "agent",
   "flow": [
     {
@@ -4945,7 +4945,7 @@ Released default for complete finalization evidence and tool-free forced answers
       "revision": null
     }
   },
-  "notes": "Draft Probe-ON speed-tuned 35B MoE pipeline with audited Teacher Entity Cards, Extracted Events, and Hierarchical Summaries (Legacy scenes kept, initial_scene_probe=true), compact 6-tool prefill-only schema, max_turns=3, num_predict=700."
+  "notes": "Released local Ollama qwen4:35b-a3b Probe-ON speed-tuned 35B MoE pipeline with audited Teacher Entity Cards, Extracted Events, and Hierarchical Summaries (Legacy scenes kept, initial_scene_probe=true), compact 6-tool prefill-only schema, max_turns=3, num_predict=700. Adopted as default on 2026-12-26 after Full-90 validation, deep audit, and explicit user approval."
 }
 ```
 
