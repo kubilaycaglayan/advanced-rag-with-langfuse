@@ -1,0 +1,178 @@
+{
+  "label": "wave5c-35b-concise",
+  "pipeline_version": "v2.56",
+  "pipeline_id": "draft-v2.56-0e367d68",
+  "settings": {},
+  "datasets": [
+    {
+      "dataset_name": "QA.csv",
+      "execution_id": "32f2ecdc-4bab-42cc-996e-cd7a9b184eb4",
+      "dataset_item_count": 5,
+      "completed_item_count": 5,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.89,
+          "valid_count": 5
+        },
+        "citation_support_v1": {
+          "mean": 0.8,
+          "valid_count": 5
+        }
+      },
+      "mean_latency_seconds": 7.087999999999999,
+      "items": [
+        {
+          "item_id": "09543843-b857-5bcd-ac6c-428ac4eb6501",
+          "correctness": 1.0,
+          "citation_support": 1.0,
+          "latency_seconds": 11.6,
+          "failed": false
+        },
+        {
+          "item_id": "f59e5c80-b58e-5639-add4-ac587c7a368a",
+          "correctness": 0.5,
+          "citation_support": 0.5,
+          "latency_seconds": 12.75,
+          "failed": false
+        },
+        {
+          "item_id": "e23fcfc0-fc13-5abc-b7d3-9d91ae09cc49",
+          "correctness": 0.95,
+          "citation_support": 0.5,
+          "latency_seconds": 6.66,
+          "failed": false
+        },
+        {
+          "item_id": "b02fc4c3-53b3-5c8d-9e75-ee6c717bb165",
+          "correctness": 1.0,
+          "citation_support": 1.0,
+          "latency_seconds": 2.66,
+          "failed": false
+        },
+        {
+          "item_id": "08f5075a-61f3-531b-a483-0a11e4c86307",
+          "correctness": 1.0,
+          "citation_support": 1.0,
+          "latency_seconds": 1.77,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "execution_id": "9254195a-c21f-439d-b6c0-8d6401cedce1",
+      "dataset_item_count": 3,
+      "completed_item_count": 3,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.6666666666666666,
+          "valid_count": 3
+        },
+        "citation_support_v1": {
+          "mean": 0.6666666666666666,
+          "valid_count": 3
+        }
+      },
+      "mean_latency_seconds": 13.493333333333334,
+      "items": [
+        {
+          "item_id": "8acd68c6-d285-42c3-b33b-ac2fb9833565",
+          "correctness": 0.5,
+          "citation_support": 1.0,
+          "latency_seconds": 13.74,
+          "failed": false
+        },
+        {
+          "item_id": "36c50723-3b65-49f6-9d9b-70574cc9471c",
+          "correctness": 0.5,
+          "citation_support": 0.5,
+          "latency_seconds": 15.36,
+          "failed": false
+        },
+        {
+          "item_id": "e43e2f16-b8e6-4735-8179-9ebd7cfbd42f",
+          "correctness": 1.0,
+          "citation_support": 0.5,
+          "latency_seconds": 11.38,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "set3",
+      "execution_id": "e7214121-bb75-4a95-9e1a-287ecd1a915d",
+      "dataset_item_count": 2,
+      "completed_item_count": 2,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.9624999999999999,
+          "valid_count": 2
+        },
+        "citation_support_v1": {
+          "mean": 0.5,
+          "valid_count": 2
+        }
+      },
+      "mean_latency_seconds": 6.465,
+      "items": [
+        {
+          "item_id": "cf527045-31e2-56b5-a91d-1fb1f13fdd71",
+          "correctness": 0.975,
+          "citation_support": 0.5,
+          "latency_seconds": 6.25,
+          "failed": false
+        },
+        {
+          "item_id": "3fc5cd25-8333-56d6-8c81-136571fc84fe",
+          "correctness": 0.95,
+          "citation_support": 0.5,
+          "latency_seconds": 6.68,
+          "failed": false
+        }
+      ]
+    },
+    {
+      "dataset_name": "right-set-3",
+      "execution_id": "5fb462d5-4d81-422d-9fbc-bca6cdd20634",
+      "dataset_item_count": 2,
+      "completed_item_count": 2,
+      "failed_item_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.975,
+          "valid_count": 2
+        },
+        "citation_support_v1": {
+          "mean": 0.75,
+          "valid_count": 2
+        }
+      },
+      "mean_latency_seconds": 13.54,
+      "items": [
+        {
+          "item_id": "d56c8075-e9d0-549c-801c-64233d45b3ed",
+          "correctness": 1.0,
+          "citation_support": 1.0,
+          "latency_seconds": 14.97,
+          "failed": false
+        },
+        {
+          "item_id": "c46ccf1a-a344-5c12-a4c3-d0c240a6a5fc",
+          "correctness": 0.95,
+          "citation_support": 0.5,
+          "latency_seconds": 12.11,
+          "failed": false
+        }
+      ]
+    }
+  ],
+  "aggregate": {
+    "count": 12,
+    "mean_correctness": 0.8604166666666666,
+    "mean_citation_support": 0.7083333333333334,
+    "mean_latency_seconds": 9.660833333333334
+  }
+}
