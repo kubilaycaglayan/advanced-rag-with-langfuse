@@ -523,6 +523,23 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
   <tbody>
     <tr>
       <th>1</th>
+      <td>v2.51-qwen4:35b-a3b</td>
+      <td>0.86(14)</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td>12.46</td>
+      <td>0.000</td>
+      <td><a href="73137409e30f9501">7313</a></td>
+      <td><a href="107242ef-8fcd-4ca0-8ca3-e916c3fbeafe">1072</a></td>
+    </tr>
+    <tr>
+      <th>2</th>
       <td>v2.12-gpt-6-luna</td>
       <td>0.82(14)</td>
       <td>0.09(13)</td>
@@ -539,7 +556,7 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
       <td><a href="f5eddd27">f5ed</a></td>
     </tr>
     <tr>
-      <th>2</th>
+      <th>3</th>
       <td>v2.12-qwen3.6:35b</td>
       <td>0.81(13)</td>
       <td>0.10(14)</td>
@@ -556,7 +573,7 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
       <td><a href="43d7cdf4">43d7</a></td>
     </tr>
     <tr>
-      <th>3</th>
+      <th>4</th>
       <td>v2.16-gpt-6-luna</td>
       <td>0.64(14)</td>
       <td>0.10(12)</td>
@@ -574,6 +591,8 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
     </tr>
   </tbody>
 </table>
+
+The v2.51-qwen4:35b-a3b row is the 2026-12-26 local Ollama set-1 run on Alienist teacher indexes. Correctness is `answer_correctness_v2` over all 14 items. Latency is mean answer time. Local inference has no recorded provider charge (`$0.000/question`). Retrieval, Faith, and Rel were not run on this execution, so those cells are blank. Alienist qrels currently target collection `thealienist_books_b579fad4de89e8892f26`; this run used `thealienist_books_036190559990bc1ffe47`.
 
 
 ### Metric abbreviations
