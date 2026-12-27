@@ -26,3 +26,10 @@ corpora/thealienist/set-1.csv
 /docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-warmup.json
 /docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-subset.json
 /docs/experiments/2026-12-24-teacher-generated/phase5-6-eval/*/*/*-full.json
+# Alienist v2.51 experiment runtime ledgers, passage inventory, and eval dumps.
+/docs/experiments/2026-12-26-alienist-v2.51/teacher-build/
+/docs/experiments/2026-12-26-alienist-v2.51/passages-v2.51.json
+/docs/experiments/2026-12-26-alienist-v2.51/warmup.stdout
+/docs/experiments/2026-12-26-alienist-v2.51/warmup.stderr
+/docs/experiments/2026-12-26-alienist-v2.51/full.stdout
+/docs/experiments/2026-12-26-alienist-v2.51/full.stderr
