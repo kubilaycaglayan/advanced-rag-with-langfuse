@@ -1,0 +1,46 @@
+PROMPT chars=1094877 sha256=9525c6f09f1ea4160f74103a54bd09c50d202f47f2a3bffd5c550d72d64b049f
+OLLAMA_PS_BEFORE
+NAME             ID              SIZE     PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen4:35b-a3b    2590105c1e3f    22 GB    100% GPU     16384      llamacpp    4 minutes from now    
+
+OLLAMA unloaded
+START /usr/local/lib/ollama/llama-server -m /usr/share/ollama/.ollama/models/blobs/sha256-daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5 --no-mmproj -c 900096 -ngl 999 -fa on -ctk q8_0 -ctv q8_0 -np 1 --slot-save-path /home/ubuntu/dev/millenium/data/thealienist/teacher-kv --host 127.0.0.1 --port 11437 --jinja --no-context-shift --alias qwen4:35b-a3b --spec-type draft-mtp --spec-draft-n-max 4 --spec-draft-backend-sampling --load-mode dio -b 512 -ub 512
+HEALTH {'status': 'ok'}
+TOKENS 248884
+PREFILL start
+SERVER exited -6
+Traceback (most recent call last):
+  File "/home/ubuntu/dev/millenium/docs/experiments/2026-12-26-alienist-v2.51/freeze_alienist_kv.py", line 309, in <module>
+    main()
+    ~~~~^^
+  File "/home/ubuntu/dev/millenium/docs/experiments/2026-12-26-alienist-v2.51/freeze_alienist_kv.py", line 218, in main
+    _, prefill = http_json("POST", "/v1/chat/completions", prefill_payload, timeout=3600)
+                 ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/dev/millenium/docs/experiments/2026-12-26-alienist-v2.51/freeze_alienist_kv.py", line 52, in http_json
+    with urlopen(request, timeout=timeout) as response:
+         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/urllib/request.py", line 487, in open
+    response = self._open(req, data)
+  File "/usr/local/lib/python3.14/urllib/request.py", line 504, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/local/lib/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/local/lib/python3.14/urllib/request.py", line 1362, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/urllib/request.py", line 1337, in do_open
+    r = h.getresponse()
+  File "/usr/local/lib/python3.14/http/client.py", line 1478, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/http/client.py", line 343, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/http/client.py", line 312, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response

@@ -1,0 +1,15 @@
+PROMPT chars=1094877 sha256=9525c6f09f1ea4160f74103a54bd09c50d202f47f2a3bffd5c550d72d64b049f
+OLLAMA_PS_BEFORE
+NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL 
+
+OLLAMA unloaded
+START /usr/local/lib/ollama/llama-server -m /usr/share/ollama/.ollama/models/blobs/sha256-daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5 --no-mmproj -c 900096 -ngl 999 -fa on -ctk q8_0 -ctv q8_0 -np 1 --slot-save-path /home/ubuntu/dev/millenium/data/thealienist/teacher-kv --host 127.0.0.1 --port 11437 --jinja --no-context-shift --alias qwen4:35b-a3b --spec-type draft-mtp --spec-draft-n-max 4 --spec-draft-backend-sampling --load-mode dio -b 512 -ub 512
+HEALTH {'status': 'ok'}
+TOKENS 248884
+PREFILL start
+PREFILL done seconds=334.87 usage={'completion_tokens': 1, 'prompt_tokens': 248919, 'total_tokens': 248920, 'prompt_tokens_details': {'cached_tokens': 0}}
+SAVE seconds=1.565 bytes=4347410440 response={'id_slot': 0, 'filename': 'qwen4-35b-a3b-corpus-slot0-nothink.bin', 'n_saved': 248919, 'n_written': 4347410440, 'timings': {'save_ms': 1563.871}}
+ERASE {'id_slot': 0, 'n_erased': 248919}
+RESTORE seconds=0.807 response={'id_slot': 0, 'filename': 'qwen4-35b-a3b-corpus-slot0-nothink.bin', 'n_restored': 248919, 'n_read': 4347410440, 'timings': {'restore_ms': 806.111}}
+FOLLOWUP seconds=4.149 usage={'completion_tokens': 128, 'prompt_tokens': 248933, 'total_tokens': 249061, 'prompt_tokens_details': {'cached_tokens': 248902}} decode_tps=34.0663956734068
+DONE

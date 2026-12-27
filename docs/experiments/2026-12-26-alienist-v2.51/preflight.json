@@ -1,0 +1,23 @@
+{
+  "checked_at": "2026-12-26T23:14:00Z",
+  "git_head": "d4e3b2c",
+  "catalog_default": "v2.51",
+  "live_app_corpus": "millennium",
+  "langfuse_project": "thealienist",
+  "langfuse_project_id": "cmvj9vofj001jmj7t7ng23o63",
+  "dataset_name": "set-1",
+  "dataset_id": "cmvj9y4060029mj7t4s82us89",
+  "dataset_version": "2026-10-22T08:23:48.493000+00:00",
+  "dataset_items": 14,
+  "evaluators": [
+    "thealienist-answer_correctness_v2",
+    "thealienist-citation_support_v1"
+  ],
+  "passage_collection": "thealienist_books_036190559990bc1ffe47",
+  "passage_count": 1639,
+  "corpus_checksum": "5b086967955e88c406d980b6d7f091af75898d49af9670b26a84701b2235f4b5",
+  "teacher_indexes_present": false,
+  "llama_server_11437": "down",
+  "ollama_loaded_during_preflight": ["qwen4:35b-a3b"],
+  "millennium_kv_slot_bytes": 12461004100
+}

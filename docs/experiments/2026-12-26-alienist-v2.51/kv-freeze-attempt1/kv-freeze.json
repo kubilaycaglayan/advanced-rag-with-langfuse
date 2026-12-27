@@ -1,0 +1,35 @@
+{
+  "server": "/usr/local/lib/ollama/llama-server",
+  "model_blob": "/usr/share/ollama/.ollama/models/blobs/sha256-daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5",
+  "port": 11437,
+  "ctx_size": 900096,
+  "kv_cache_type": "q8_0",
+  "ld_library_path": "/usr/local/lib/ollama/rocm_v7_2:/usr/local/lib/ollama",
+  "ggml_backend_path": "/usr/local/lib/ollama/rocm_v7_2/libggml-hip.so",
+  "slot_save_path": "/home/ubuntu/dev/millenium/data/thealienist/teacher-kv/qwen4-35b-a3b-corpus-slot0-nothink.bin",
+  "enable_thinking": false,
+  "spec_type": "draft-mtp",
+  "spec_draft_n_max": 4,
+  "load_mode": "dio",
+  "batch_size": 512,
+  "ubatch_size": 512,
+  "corpus": {
+    "corpus_dir": "/home/ubuntu/dev/millenium/corpora/thealienist/books",
+    "document_count": 1,
+    "total_words": 189526,
+    "total_chars": 1094877,
+    "system_prompt_sha256": "9525c6f09f1ea4160f74103a54bd09c50d202f47f2a3bffd5c550d72d64b049f",
+    "documents": [
+      {
+        "file": "The Alienist.epub",
+        "title": "The Alienist",
+        "words": 189526,
+        "chars": 1094582,
+        "sha256": "e0f6e2c98637828cb21604427e125825244d55c72d94fc93af4a8550b37b8683"
+      }
+    ]
+  },
+  "millennium_slot_bytes_before": 12461004100,
+  "corpus_tokens": 248884,
+  "status": "failed"
+}
