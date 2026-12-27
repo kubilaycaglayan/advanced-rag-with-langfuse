@@ -1,0 +1,72 @@
+{
+  "corpus_id": "thealienist",
+  "pipeline": "v2.51",
+  "collection": "thealienist_books_036190559990bc1ffe47",
+  "passage_count": 1639,
+  "corpus_checksum": "5b086967955e88c406d980b6d7f091af75898d49af9670b26a84701b2235f4b5",
+  "kv_freeze": {
+    "slot": "data/thealienist/teacher-kv/qwen4-35b-a3b-corpus-slot0-nothink.bin",
+    "slot_bytes": 4347410440,
+    "system_prompt_sha256": "9525c6f09f1ea4160f74103a54bd09c50d202f47f2a3bffd5c550d72d64b049f",
+    "corpus_tokens": 248884,
+    "prefill_seconds": 334.87,
+    "restore_seconds": 0.807,
+    "enable_thinking": false,
+    "millennium_slot_bytes": 12461004100
+  },
+  "entity_cards": {
+    "roster_count": 99,
+    "card_count": 99,
+    "pre_audit_artifact_id": "ec2_3beaacb78d0ad67342aff5e9d39b8f6b33de2116534ab7a19f479074b17ebf7b",
+    "pre_audit_quote_match_rate": 0.9353632478632479,
+    "pre_audit_matched_quotes": 1751,
+    "pre_audit_total_quotes": 1872,
+    "published_artifact_id": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7",
+    "published_quote_match_rate": 0.9394426580921758,
+    "published_matched_quotes": 1753,
+    "published_total_quotes": 1866,
+    "gate": 0.9,
+    "passed": true
+  },
+  "timeline": {
+    "extracted_events": 34,
+    "published_catalog_events": 33,
+    "quote_match_rate": 0.9705882352941176,
+    "matched_quotes": 33,
+    "total_quotes": 34,
+    "gate": 0.9,
+    "passed": true,
+    "audit_findings": 0
+  },
+  "hierarchy": {
+    "documents": 1,
+    "chapters": 49,
+    "scenes": 163,
+    "quote_match_rate": 0.9713114754098361,
+    "matched_quotes": 237,
+    "total_quotes": 244,
+    "gate": 0.9,
+    "passed": true,
+    "repaired_quote_match_rate": 0.9713114754098361
+  },
+  "audit": {
+    "document": "The Alienist",
+    "think": "off",
+    "batches": 22,
+    "total_items_audited": 1983,
+    "total_findings": 71,
+    "verified_findings": 60,
+    "applied_count": 59,
+    "skipped_count": 12,
+    "cards_changed": true,
+    "hierarchy_changed": true,
+    "timeline_changed": false
+  },
+  "published": {
+    "manifest": "data/thealienist/teacher-indexes/manifest.json",
+    "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7",
+    "events_file": "timeline-events.json",
+    "hierarchy_file": "hierarchy.json",
+    "teacher_scenes": false
+  }
+}
