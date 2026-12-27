@@ -39,12 +39,12 @@ Values are means per group.
       <th>1</th>
       <td>v2.51-qwen4:35b-a3b</td>
       <td>0.97(36)</td>
+      <td>0.10(2)</td>
       <td>—</td>
+      <td>1.00(1)</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.11(5)</td>
+      <td>0.38(5)</td>
       <td>0.99(19)</td>
       <td>0.92(36)</td>
       <td>8.62</td>
@@ -56,14 +56,14 @@ Values are means per group.
       <th>2</th>
       <td>v2.33-qwen4:35b-a3b</td>
       <td>0.95(36)</td>
+      <td>0.25(4)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.12(5)</td>
+      <td>0.58(5)</td>
+      <td>0.99(23)</td>
+      <td>0.92(36)</td>
       <td>10.22</td>
       <td>0.000</td>
       <td><a href="cb6af01e2d0cafee">cb6a</a></td>
@@ -123,7 +123,7 @@ Values are means per group.
   </tbody>
 </table>
 
-The v2.51-qwen4:35b-a3b and v2.33-qwen4:35b-a3b rows use `answer_correctness_v2`, with latency recorded as mean answer time and local inference shown as `$0.000/question` (no recorded provider charge). For v2.51-qwen4:35b-a3b, Faith and Rel were evaluated with local `qwen3:8b`, and retrieval columns are left blank because qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`. For v2.33-qwen4:35b-a3b, retrieval and answer-quality metrics were not run, so those cells are blank.
+The v2.51-qwen4:35b-a3b and v2.33-qwen4:35b-a3b rows use `answer_correctness_v2`, with latency recorded as mean answer time and local inference shown as `$0.000/question` (no recorded provider charge). Faith and Rel were evaluated with local `qwen3:8b`. Retrieval metrics were scored from the recorded traces against collection-specific qrels v5 sidecars: v2.51 used `corpora/millennium/retrieval-qrels.v5-59b17360dd15df4153a1.json` for `millennium_books_59b17360dd15df4153a1`, and v2.33 used `corpora/millennium/retrieval-qrels.v5-6ceed065d4141e932cac.json` for `millennium_books_6ceed065d4141e932cac`. Headline retrieval metrics are direct-only; Hit@K is used for single-evidence questions; broad and `awaiting_user` qrels are skipped. 2026-12-27 evaluator coverage: v2.51 P@5 2/36, P@10 0/36, H@5 1/36, H@10 0/36, SetP 5/36, CtxR 5/36; v2.33 P@5 4/36, P@10 0/36, H@5 0/36, H@10 0/36, SetP 5/36, CtxR 5/36, Faith 23/36, Rel 36/36. P@10 is blank because recorded search lists stayed under 10 hits. QA.csv retrieval coverage is thin because 28 items are still `awaiting_user` and one item is broad. v2.33 Faith was skipped on 13 traces whose recorded agent context could not be verified.
 
 2026-11-13 evaluator coverage for the QA.csv v2.18-gpt-6-luna row: P@5 30/36, P@10 5/36, H@5 2/36, H@10 1/36, SetP 33/36, CtxR 30/36, Faith 0/36, Rel 36/36. Faithfulness was unavailable because the recorded traces lacked sufficient agent input or used unsupported or rewritten answer paths.
 
@@ -162,12 +162,12 @@ The v2.51-qwen4:35b-a3b and v2.33-qwen4:35b-a3b rows use `answer_correctness_v2`
       <th>1</th>
       <td>v2.51-qwen4:35b-a3b</td>
       <td>0.98(15)</td>
+      <td>0.14(8)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.05(13)</td>
+      <td>0.69(13)</td>
       <td>1.00(15)</td>
       <td>1.00(15)</td>
       <td>13.38</td>
@@ -246,7 +246,7 @@ The v2.51-qwen4:35b-a3b and v2.33-qwen4:35b-a3b rows use `answer_correctness_v2`
   </tbody>
 </table>
 
-The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Faith/Rel; retrieval columns are left blank because qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`. Local inference has no recorded provider charge (`$0.000/question`).
+The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Faith/Rel. Retrieval metrics were scored from the recorded traces against sidecar `corpora/millennium/retrieval-qrels.v5-59b17360dd15df4153a1.json` for collection `millennium_books_59b17360dd15df4153a1`. Headline retrieval metrics are direct-only; broad qrels are skipped. 2026-12-27 evaluator coverage: P@5 8/15, P@10 0/15, SetP 13/15, CtxR 13/15. P@10 is blank because recorded search lists stayed under 10 hits. Hit@K was unavailable because no items had single-evidence qrels. Local inference has no recorded provider charge (`$0.000/question`).
 
 ### Dataset: right-set-3
 
@@ -298,12 +298,12 @@ The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Fa
       <th>2</th>
       <td>v2.51-qwen4:35b-a3b</td>
       <td>0.94(28)</td>
+      <td>0.13(13)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.06(24)</td>
+      <td>0.61(23)</td>
       <td>1.00(23)</td>
       <td>1.00(28)</td>
       <td>12.07</td>
@@ -332,14 +332,14 @@ The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Fa
       <th>4</th>
       <td>v2.33-qwen4:35b-a3b</td>
       <td>0.93(28)</td>
+      <td>0.08(17)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.05(24)</td>
+      <td>0.59(23)</td>
+      <td>1.00(26)</td>
+      <td>0.96(28)</td>
       <td>14.75</td>
       <td>0.000</td>
       <td><a href="2d1cfe33471cd974">2d1c</a></td>
@@ -368,6 +368,8 @@ The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Fa
 2026-11-13 evaluator coverage for the previous v2.13-qwen3.6:35b winner: P@5 18/28, P@10 4/28, SetP 24/28, CtxR 23/28, Faith 17/28, Rel 28/28. Faithfulness was unavailable on 11 traces because of answer-path or rewrite guards.
 
 2026-11-30 evaluator coverage for the v2.18-qwen3.6:35b winner: P@5 20/28, P@10 7/28, SetP 24/28, CtxR 23/28, Faith 21/28, Rel 28/28. Hit@K was unavailable because no items had single-evidence qrels.
+
+2026-12-27 retrieval scoring for v2.51-qwen4:35b-a3b used sidecar `corpora/millennium/retrieval-qrels.v5-59b17360dd15df4153a1.json` for collection `millennium_books_59b17360dd15df4153a1`. Coverage: P@5 13/28, P@10 0/28, SetP 24/28, CtxR 23/28. Existing Faith 1.00(23) and Rel 1.00(28) were left unchanged. For v2.33-qwen4:35b-a3b, retrieval used sidecar `corpora/millennium/retrieval-qrels.v5-6ceed065d4141e932cac.json` for collection `millennium_books_6ceed065d4141e932cac`, and Faith/Rel were judged with local `qwen3:8b`. Coverage: P@5 17/28, P@10 0/28, SetP 24/28, CtxR 23/28, Faith 26/28, Rel 28/28. Headline retrieval metrics are direct-only; broad qrels are skipped. P@10 is blank because recorded search lists stayed under 10 hits. Hit@K was unavailable because no items had single-evidence qrels. v2.33 Faith was skipped on 2 traces whose recorded agent context could not be verified.
 
 ### Dataset: Additional Questions
 
@@ -470,12 +472,12 @@ The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Fa
       <th>5</th>
       <td>v2.51-qwen4:35b-a3b</td>
       <td>0.93(11)</td>
+      <td>0.13(7)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.05(9)</td>
+      <td>0.78(9)</td>
       <td>1.00(10)</td>
       <td>1.00(11)</td>
       <td>12.59</td>
@@ -486,7 +488,7 @@ The v2.51-qwen4:35b-a3b row uses `answer_correctness_v2` and local `qwen3:8b` Fa
   </tbody>
 </table>
 
-The v2.51-qwen4:35b-a3b row is a sequential local Ollama run using `answer_correctness_v2`, with Faith and Rel evaluated by local `qwen3:8b`. Retrieval columns are left blank due to a qrels collection mismatch (qrels v5 target legacy collection `millennium_books_a7ebc5a988df037cd2ee`). Local inference has no recorded provider charge, shown as `$0.000/question`.
+The v2.51-qwen4:35b-a3b row is a sequential local Ollama run using `answer_correctness_v2`, with Faith and Rel evaluated by local `qwen3:8b`. Retrieval metrics were scored from the recorded traces against sidecar `corpora/millennium/retrieval-qrels.v5-59b17360dd15df4153a1.json` for collection `millennium_books_59b17360dd15df4153a1`. Headline retrieval metrics are direct-only. 2026-12-27 evaluator coverage: P@5 7/11, P@10 0/11, SetP 9/11, CtxR 9/11. Two items had no qrels and were skipped. P@10 is blank because recorded search lists stayed under 10 hits. Hit@K was unavailable because no items had single-evidence qrels. Local inference has no recorded provider charge, shown as `$0.000/question`.
 
 Quality-metric counts vary because qrels or trace paths do not support every measure.
 

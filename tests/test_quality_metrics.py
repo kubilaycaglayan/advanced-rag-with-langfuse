@@ -34,6 +34,45 @@ class QualityMetricChecks(unittest.TestCase):
         self.assertEqual(union_ids, {"11111111", "22222222", "33333333", "44444444", "55555555"})
         self.assertEqual(texts["44444444"], "four")
 
+    def test_extract_trace_reads_cached_passage_search_lists(self):
+        observations = [
+            SimpleNamespace(id="dense", name="cache bypassed: search",
+                            input={"query": "dense", "limit": 30},
+                            output=[{"id": "aaaaaaaa-1111", "payload": {"text": "dense hit", "book": "Book"}}]),
+            SimpleNamespace(id="toolish", name="cache refreshed: search",
+                            input={"query": "ranked", "limit": 5},
+                            output=[{"id": f"{index:08d}-xxxx", "text": f"hit {index}"} for index in range(5)]),
+            SimpleNamespace(id="scene", name="cache hit: search",
+                            input={"query": "scene", "limit": 30},
+                            output=[{"id": "scene-1", "payload": {"members": ["bbbbbbbb-2222"], "summary": "scene"}}]),
+            SimpleNamespace(id="scene-tool", name="cache hit: search",
+                            input={"query": "scene-tool", "limit": 5},
+                            output=[{"id": "scene-2", "payload": {"members": ["cccccccc-3333"], "summary": "scene"}}]),
+        ]
+        calls, union_ids, texts, _, _ = extract_trace(observations)
+        self.assertEqual([call.query for call in calls], ["ranked"])
+        self.assertEqual(calls[0].hit_ids, ["00000000", "00000001", "00000002", "00000003", "00000004"])
+        self.assertEqual(union_ids, {"00000000", "00000001", "00000002", "00000003", "00000004", "cccccccc"})
+        self.assertNotIn("aaaaaaaa", union_ids)
+        self.assertNotIn("bbbbbbbb", union_ids)
+        self.assertNotIn("aaaaaaaa", texts)
+
+    def test_extract_trace_prefers_tool_search_calls_over_duplicate_cache_lists(self):
+        observations = [
+            SimpleNamespace(id="tool", name="tool: keyword_search",
+                            output={"query": "ranked", "hits": [{"id": "11111111"}, {"id": "22222222"},
+                                                                {"id": "33333333"}, {"id": "44444444"},
+                                                                {"id": "55555555"}]}),
+            SimpleNamespace(id="cache", name="cache bypassed: search",
+                            input={"query": "ranked", "limit": 5},
+                            output=[{"id": "11111111"}, {"id": "22222222"}, {"id": "33333333"},
+                                    {"id": "44444444"}, {"id": "55555555"}]),
+        ]
+        calls, union_ids, _, _, _ = extract_trace(observations)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].tool, "tool: keyword_search")
+        self.assertIn("11111111", union_ids)
+
 
     def test_extract_trace_prefers_full_read_text_over_a_search_snippet(self):
         observations = [
@@ -168,6 +207,29 @@ class QualityMetricChecks(unittest.TestCase):
         self.assertEqual(result["errors"], ["faithfulness"])
         self.assertIn("judge unavailable", result["faithfulness"]["reason"])
         self.assertEqual(result["metrics"]["qm_relevancy_generation"], 0.8)
+
+    def test_retrieval_only_skips_answer_quality_judges(self):
+        observations = [
+            SimpleNamespace(id="search", name="tool: semantic_search", output={
+                "query": "q", "hits": [{"id": "12345678"}, {"id": "22345678"}, {"id": "32345678"},
+                                       {"id": "42345678"}, {"id": "52345678"}]}),
+            SimpleNamespace(name="agent run", output={"stopped": "submit", "answer": "answer"}),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "qrels.json"
+            path.write_text(json.dumps({"datasets": {"set": {"item": {
+                "question": "question", "passages": [{"short_id": "12345678", "relevance": "direct"}]}}}}))
+            with patch("app.evaluation.metrics.Langfuse"), \
+                 patch("app.evaluation.metrics.fetch_observations", return_value=observations), \
+                 patch("app.evaluation.metrics.judge_faithfulness") as faith, \
+                 patch("app.evaluation.metrics.judge_relevancy") as relevancy:
+                result = score_trace("trace", path, "set", "item", (5,), "judge", write=False,
+                                     include_answer_quality=False)
+        faith.assert_not_called()
+        relevancy.assert_not_called()
+        self.assertEqual(result["metrics"]["qm_precision_retrieval_at_5"], 0.2)
+        self.assertNotIn("qm_faithfulness_generation", result["metrics"])
+        self.assertNotIn("qm_relevancy_generation", result["metrics"])
 
 
 if __name__ == "__main__":

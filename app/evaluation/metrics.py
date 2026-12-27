@@ -30,6 +30,7 @@ from app.corpus_config import corpus_config, langfuse_dataset_name
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_QRELS = corpus_config().root / "retrieval-qrels.json"
 SEARCH_TOOLS = ("tool: semantic_search", "tool: keyword_search")
+CACHE_SEARCH_SUFFIX = ": search"
 JUDGE_MAX_CONTEXT_TOKENS = 262144
 JUDGE_OUTPUT_TOKENS = 4096
 JUDGE_PROMPT_OVERHEAD = 2048
@@ -79,31 +80,63 @@ def load_qrels(path: Path, dataset: str, item_id: str) -> tuple[dict[str, Any], 
 
 
 def fetch_observations(client: Langfuse, trace_id: str) -> list[Any]:
-    page = client.api.observations.get_many(trace_id=trace_id, limit=200,
-                                            fields="core,basic,io,metadata")
-    return list(page.data)
+    observations: list[Any] = []
+    cursor = None
+    seen_cursors: set[str] = set()
+    while True:
+        page = client.api.observations.get_many(trace_id=trace_id, limit=200, cursor=cursor,
+                                                fields="core,basic,io,metadata")
+        observations.extend(page.data)
+        next_cursor = page.meta.cursor if page.meta else None
+        if not next_cursor or next_cursor in seen_cursors:
+            break
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+    return observations
+
+
+def _cache_search_observation(name: str | None) -> bool:
+    return isinstance(name, str) and name.startswith("cache ") and name.endswith(CACHE_SEARCH_SUFFIX)
+
+
+def _hit_row(hit: Any) -> dict[str, Any] | None:
+    if not isinstance(hit, dict):
+        return None
+    payload = hit.get("payload") if isinstance(hit.get("payload"), dict) else {}
+    row = dict(payload)
+    row.update({key: value for key, value in hit.items() if key != "payload"})
+    return row
+
+
+def _scene_hit(row: dict[str, Any]) -> bool:
+    return isinstance(row.get("members"), list) and not isinstance(row.get("text"), str)
 
 
 def extract_trace(observations: list[Any]) -> tuple[list[SearchCall], set[str], dict[str, str], str, dict[str, dict[str, Any]]]:
     """Collect search calls, the union of passage IDs, passage texts, locations and the final answer."""
     calls: list[SearchCall] = []
+    cache_calls: list[SearchCall] = []
     union_ids: set[str] = set()
     texts: dict[str, str] = {}
     locations: dict[str, dict[str, Any]] = {}
     answer = ""
 
     def add_row(row: Any) -> None:
-        if not isinstance(row, dict):
+        normalized = _hit_row(row)
+        if normalized is None:
             return
-        short = str(row.get("id") or "")[:8]
+        if _scene_hit(normalized):
+            add_ids(normalized.get("members"))
+            return
+        short = str(normalized.get("id") or "")[:8]
         if short:
             union_ids.add(short)
-            if isinstance(row.get("text"), str):
+            if isinstance(normalized.get("text"), str):
                 # Search hits carry short snippets; a later read_passage has the full text.
-                if len(row["text"]) > len(texts.get(short, "")):
-                    texts[short] = row["text"]
-            if any(row.get(key) is not None for key in ("book", "chapter", "paragraph")):
-                locations.setdefault(short, {key: row.get(key) for key in ("book", "chapter", "paragraph")})
+                if len(normalized["text"]) > len(texts.get(short, "")):
+                    texts[short] = normalized["text"]
+            if any(normalized.get(key) is not None for key in ("book", "chapter", "paragraph")):
+                locations.setdefault(short, {key: normalized.get(key) for key in ("book", "chapter", "paragraph")})
 
     def add_ids(values: Any) -> None:
         if isinstance(values, list):
@@ -112,17 +145,57 @@ def extract_trace(observations: list[Any]) -> tuple[list[SearchCall], set[str], 
                 if short:
                     union_ids.add(short)
 
+    def ranked_hits(rows: list[Any], *, include_scene_members: bool = True) -> tuple[list[str], list[dict[str, Any]]]:
+        hit_ids: list[str] = []
+        passage_rows: list[dict[str, Any]] = []
+        for hit in rows:
+            row = _hit_row(hit)
+            if row is None:
+                continue
+            if _scene_hit(row):
+                if include_scene_members:
+                    add_ids(row.get("members"))
+                continue
+            short = str(row.get("id") or "")[:8]
+            if short:
+                hit_ids.append(short)
+                passage_rows.append(row)
+        return hit_ids, passage_rows
+
     for observation in observations:
         data = _loads(observation.output)
-        if not isinstance(data, dict):
-            continue
-        if observation.name in SEARCH_TOOLS:
+        if observation.name in SEARCH_TOOLS and isinstance(data, dict):
             hits = data.get("hits") or []
+            hit_ids, passage_rows = ranked_hits(hits if isinstance(hits, list) else [])
             calls.append(SearchCall(observation_id=observation.id, tool=observation.name,
                                     query=str(data.get("query") or ""),
-                                    hit_ids=[str(hit.get("id"))[:8] for hit in hits if isinstance(hit, dict)]))
-            for hit in hits:
-                add_row(hit)
+                                    hit_ids=hit_ids))
+            for row in passage_rows:
+                add_row(row)
+        elif _cache_search_observation(observation.name):
+            rows = data if isinstance(data, list) else (data.get("hits") if isinstance(data, dict) else None)
+            if isinstance(rows, list):
+                query = ""
+                limit = None
+                raw_input = _loads(getattr(observation, "input", None))
+                if isinstance(raw_input, dict):
+                    query = str(raw_input.get("query") or "")
+                    if isinstance(raw_input.get("limit"), int):
+                        limit = raw_input["limit"]
+                    elif isinstance(raw_input.get("k"), int):
+                        limit = raw_input["k"]
+                tool_scale = limit is None or limit <= 10
+                hit_ids, passage_rows = ranked_hits(rows, include_scene_members=tool_scale)
+                # Keep assembled-context union aligned with tool-scale lists, not 30-hit probes.
+                if passage_rows and tool_scale:
+                    for row in passage_rows:
+                        add_row(row)
+                # Tool-equivalent ranked lists are short; 30-hit dense probes stay out of P@K.
+                if passage_rows and (limit is None or 5 <= limit <= 10) and len(hit_ids) >= 5:
+                    cache_calls.append(SearchCall(observation_id=observation.id, tool=observation.name,
+                                                  query=query, hit_ids=hit_ids))
+        if not isinstance(data, dict):
+            continue
         add_row(data.get("passage"))
         for key in ("neighbours", "passages"):
             for row in data.get(key) or []:
@@ -150,6 +223,15 @@ def extract_trace(observations: list[Any]) -> tuple[list[SearchCall], set[str], 
                 add_row(row)
         if observation.name == "tool: submit_answer" and isinstance(data.get("answer"), str) and not answer:
             answer = data["answer"]
+    if not calls:
+        calls = cache_calls
+    else:
+        seen = {(call.query, tuple(call.hit_ids[:5])) for call in calls}
+        for call in cache_calls:
+            key = (call.query, tuple(call.hit_ids[:5]))
+            if key not in seen:
+                calls.append(call)
+                seen.add(key)
     return calls, union_ids, texts, answer, locations
 
 
@@ -261,7 +343,8 @@ def judge_relevancy(question: str, answer: str, model: str) -> dict[str, Any]:
 
 
 def score_trace(trace_id: str, qrels_path: Path, dataset: str, item_id: str,
-                ks: tuple[int, ...], model: str, *, write: bool) -> dict[str, Any]:
+                ks: tuple[int, ...], model: str, *, write: bool,
+                include_answer_quality: bool = True) -> dict[str, Any]:
     qrels, passages = load_qrels(qrels_path, dataset, item_id)
     direct = {row["short_id"] for row in passages if row["relevance"] == "direct"}
     item = qrels["datasets"][dataset][item_id]
@@ -359,42 +442,47 @@ def score_trace(trace_id: str, qrels_path: Path, dataset: str, item_id: str,
                                                   "reason": "Provisional qrels" if not retrieval_ready else "Broad question" if broad else None})
 
             errors = []
-            with scope("faithfulness evaluation", input={"question": question, "answer": answer},
-                       metadata=metadata) as faith_span:
-                faith_start = time.perf_counter()
-                context, context_error = faithfulness_context(observations)
-                try:
-                    faithfulness = (judge_faithfulness(question, answer, context, model)
-                                    if answer and context is not None else
-                                    {"score": None, "reason": context_error or "Missing answer"})
-                except Exception as exc:
-                    faithfulness = {"score": None, "reason": f"{type(exc).__name__}: {exc}"}
-                    errors.append("faithfulness")
-                faith_seconds = time.perf_counter() - faith_start
-                metrics["qm_faithfulness_generation"] = faithfulness.get("score")
-                score(faith_span, "qm_faithfulness_generation", faithfulness.get("score"), faith_seconds,
-                      comment=f"{dataset}/{item_id[:8]} direct-only qm_faithfulness_generation")
-                if faith_span is not None:
-                    faith_span.update(output={**faithfulness, "duration_seconds": faith_seconds},
-                                      level="ERROR" if "faithfulness" in errors else "DEFAULT",
-                                      status_message=faithfulness.get("reason"))
+            faithfulness: dict[str, Any] = {"score": None, "reason": "Answer-quality scoring skipped"}
+            relevancy: dict[str, Any] = {"score": None, "reason": "Answer-quality scoring skipped"}
+            faith_seconds = 0.0
+            rel_seconds = 0.0
+            if include_answer_quality:
+                with scope("faithfulness evaluation", input={"question": question, "answer": answer},
+                           metadata=metadata) as faith_span:
+                    faith_start = time.perf_counter()
+                    context, context_error = faithfulness_context(observations)
+                    try:
+                        faithfulness = (judge_faithfulness(question, answer, context, model)
+                                        if answer and context is not None else
+                                        {"score": None, "reason": context_error or "Missing answer"})
+                    except Exception as exc:
+                        faithfulness = {"score": None, "reason": f"{type(exc).__name__}: {exc}"}
+                        errors.append("faithfulness")
+                    faith_seconds = time.perf_counter() - faith_start
+                    metrics["qm_faithfulness_generation"] = faithfulness.get("score")
+                    score(faith_span, "qm_faithfulness_generation", faithfulness.get("score"), faith_seconds,
+                          comment=f"{dataset}/{item_id[:8]} direct-only qm_faithfulness_generation")
+                    if faith_span is not None:
+                        faith_span.update(output={**faithfulness, "duration_seconds": faith_seconds},
+                                          level="ERROR" if "faithfulness" in errors else "DEFAULT",
+                                          status_message=faithfulness.get("reason"))
 
-            with scope("relevancy evaluation", input={"question": question, "answer": answer},
-                       metadata=metadata) as rel_span:
-                rel_start = time.perf_counter()
-                try:
-                    relevancy = judge_relevancy(question, answer, model) if answer else {"score": None, "reason": "Missing answer"}
-                except Exception as exc:
-                    relevancy = {"score": None, "reason": f"{type(exc).__name__}: {exc}"}
-                    errors.append("relevancy")
-                rel_seconds = time.perf_counter() - rel_start
-                metrics["qm_relevancy_generation"] = relevancy.get("score")
-                score(rel_span, "qm_relevancy_generation", relevancy.get("score"), rel_seconds,
-                      comment=f"{dataset}/{item_id[:8]} direct-only qm_relevancy_generation")
-                if rel_span is not None:
-                    rel_span.update(output={**relevancy, "duration_seconds": rel_seconds},
-                                    level="ERROR" if "relevancy" in errors else "DEFAULT",
-                                    status_message=relevancy.get("reason"))
+                with scope("relevancy evaluation", input={"question": question, "answer": answer},
+                           metadata=metadata) as rel_span:
+                    rel_start = time.perf_counter()
+                    try:
+                        relevancy = judge_relevancy(question, answer, model) if answer else {"score": None, "reason": "Missing answer"}
+                    except Exception as exc:
+                        relevancy = {"score": None, "reason": f"{type(exc).__name__}: {exc}"}
+                        errors.append("relevancy")
+                    rel_seconds = time.perf_counter() - rel_start
+                    metrics["qm_relevancy_generation"] = relevancy.get("score")
+                    score(rel_span, "qm_relevancy_generation", relevancy.get("score"), rel_seconds,
+                          comment=f"{dataset}/{item_id[:8]} direct-only qm_relevancy_generation")
+                    if rel_span is not None:
+                        rel_span.update(output={**relevancy, "duration_seconds": rel_seconds},
+                                        level="ERROR" if "relevancy" in errors else "DEFAULT",
+                                        status_message=relevancy.get("reason"))
 
             output = {"trace_id": trace_id, "dataset": dataset, "item_id": item_id,
                       "question": question, "answer": answer, "search_calls": per_call,
@@ -424,10 +512,13 @@ def main() -> int:
     parser.add_argument("--k", default="5,10")
     parser.add_argument("--model", default=os.getenv("QUALITY_JUDGE_MODEL", "qwen3.6:35b"))
     parser.add_argument("--write", action="store_true", help="write spans and scores to Langfuse")
+    parser.add_argument("--retrieval-only", action="store_true",
+                        help="score retrieval metrics without faithfulness or relevancy judges")
     args = parser.parse_args()
     ks = tuple(sorted({int(value) for value in args.k.split(",") if value.strip()}))
     result = score_trace(args.trace_id, args.qrels, args.dataset, args.item_id, ks,
-                         args.model, write=args.write)
+                         args.model, write=args.write,
+                         include_answer_quality=not args.retrieval_only)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 1 if result["errors"] else 0
 
