@@ -28,6 +28,7 @@ from app.entity_cards.teacher_extract import (
     QUOTE_WORD_MIN,
     corpus_system_prefix,
     deduplicate_roster,
+    extract_json_text,
     llama_server_payload,
     merge_per_document_cards,
     pass1_target_key,
@@ -155,6 +156,13 @@ class TeacherEntityCardTests(unittest.TestCase):
 
     def tearDown(self):
         self.socket_patch.stop()
+
+    def test_extract_json_text_strips_same_line_fence_and_short_closer(self):
+        fenced = '```json\n{"ok": true}\n```'
+        self.assertEqual(extract_json_text(fenced), '{"ok": true}')
+        same_line = '```json{\n  "repairs": []\n}`'
+        self.assertEqual(extract_json_text(same_line), '{\n  "repairs": []\n}')
+        self.assertEqual(json.loads(extract_json_text(same_line)), {"repairs": []})
 
     def test_prefix_sha256_parity_with_load_corpus_prompt(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1051,6 +1059,107 @@ class TeacherEntityCardTests(unittest.TestCase):
             folded["span"]["quote"],
         )
         self.assertTrue(folded["span"]["quote"].startswith("Harbor City"))
+
+    def test_quote_grounding_dropcap_spaces_keep_original_passage_slice(self):
+        sources = source_inventory([
+            {
+                "id": "p-dropcap-1",
+                "text": "CHAPTER 4\nT rue to the harbor master's warning, the east pier stayed closed.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 4,
+                "paragraph_end": 4,
+                "part": 1,
+                "part_end": 1,
+                "document_text": (
+                    "True to the harbor master's warning, the east pier stayed closed. "
+                    "An unexpected tide covered the lower steps before dawn. "
+                    "A note arrived after the tide. "
+                    "I puzzled over the brass key until the clerk returned with the ledger."
+                ),
+            },
+            {
+                "id": "p-dropcap-2",
+                "text": "CHAPTER 5\nA n unexpected tide covered the lower steps before dawn.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 5,
+                "paragraph_end": 5,
+                "part": 1,
+                "part_end": 1,
+                "document_text": (
+                    "True to the harbor master's warning, the east pier stayed closed. "
+                    "An unexpected tide covered the lower steps before dawn. "
+                    "A note arrived after the tide. "
+                    "I puzzled over the brass key until the clerk returned with the ledger."
+                ),
+            },
+            {
+                "id": "p-plain-1",
+                "text": "I puzzled over the brass key until the clerk returned with the ledger.",
+                "book": "Harbor Notes",
+                "book_file": "harbor-notes.txt",
+                "section": "s1",
+                "paragraph": 6,
+                "paragraph_end": 6,
+                "part": 1,
+                "part_end": 1,
+                "document_text": (
+                    "True to the harbor master's warning, the east pier stayed closed. "
+                    "An unexpected tide covered the lower steps before dawn. "
+                    "A note arrived after the tide. "
+                    "I puzzled over the brass key until the clerk returned with the ledger."
+                ),
+            },
+        ])
+        dropped = ground_quote(
+            "True to the harbor master's warning, the east pier stayed closed.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(dropped["status"], "matched")
+        self.assertEqual(dropped["span"]["normalization"], "dropcap")
+        self.assertEqual(
+            dropped["span"]["quote"],
+            "T rue to the harbor master's warning, the east pier stayed closed.",
+        )
+        self.assertEqual(
+            sources["p-dropcap-1"]["text"][dropped["span"]["start"]:dropped["span"]["end"]],
+            dropped["span"]["quote"],
+        )
+
+        article = ground_quote(
+            "An unexpected tide covered the lower steps before dawn.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(article["status"], "matched")
+        self.assertEqual(article["span"]["normalization"], "dropcap")
+        self.assertEqual(
+            article["span"]["quote"],
+            "A n unexpected tide covered the lower steps before dawn.",
+        )
+
+        plain = ground_quote(
+            "I puzzled over the brass key until the clerk returned with the ledger.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(plain["status"], "matched")
+        self.assertNotEqual(plain["span"].get("normalization"), "dropcap")
+        self.assertEqual(
+            plain["span"]["quote"],
+            "I puzzled over the brass key until the clerk returned with the ledger.",
+        )
+
+        joined_plain = ground_quote(
+            "Ipuzzled over the brass key until the clerk returned with the ledger.",
+            sources,
+            "Harbor Notes",
+        )
+        self.assertEqual(joined_plain["status"], "mismatched")
 
     def test_pass2_article_unknown_tolerance_and_out_of_bounds_quote_skip(self):
         payload = {
