@@ -203,12 +203,26 @@ class EntityResolver:
         return None
 
 
-def prepare_inventory(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def prepare_inventory(
+    sources: dict[str, dict[str, Any]],
+    document_texts: dict[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
     prepared = {}
+    texts = document_texts or {}
     for passage_id, row in sources.items():
         item = dict(row)
         folded = _fold_quotes(item["text"])
         item["_folded"] = folded
+        title = _document_title(item)
+        if title and title in texts:
+            item["_document_text"] = texts[title]
+        elif item.get("document_text") and "_document_text" not in item:
+            item["_document_text"] = item["document_text"]
+        if item.get("_document_text"):
+            folded_dropcap, index_map = _fold_safe_dropcaps(folded, item["_document_text"])
+            if folded_dropcap is not None:
+                item["_dropcap_folded"] = folded_dropcap
+                item["_dropcap_map"] = index_map
         prepared[passage_id] = item
     return prepared
 
@@ -216,6 +230,8 @@ def prepare_inventory(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str,
 def _ensure_prepared(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     sample = next(iter(sources.values()), None)
     if sample is not None and "_folded" in sample:
+        if (sample.get("document_text") or sample.get("_document_text")) and "_document_text" not in sample:
+            return prepare_inventory(sources)
         return sources
     return prepare_inventory(sources)
 
@@ -279,6 +295,121 @@ def token_spans(text: str, quote: str) -> list[tuple[int, int]]:
         return []
     pattern = r"[^\w]{1,20}".join(re.escape(word) for word in words)
     return [(match.start(), match.end()) for match in re.finditer(pattern, _fold_quotes(text))]
+
+
+_DROPCAP_SPLIT = re.compile(r"(^|\n)([A-Z]) ([a-z]+)")
+_DROPCAP_DOC_CACHE: dict[tuple[int, str, str], bool] = {}
+_FOLDED_DOC_CACHE: dict[int, str] = {}
+
+
+def _folded_document(document_text: str) -> str:
+    key = id(document_text)
+    cached = _FOLDED_DOC_CACHE.get(key)
+    if cached is None:
+        cached = _fold_quotes(document_text)
+        _FOLDED_DOC_CACHE[key] = cached
+    return cached
+
+
+def _word_present(haystack: str, needle: str) -> bool:
+    if not needle:
+        return False
+    pattern = rf"(?<!\w){re.escape(needle)}(?!\w)"
+    return re.search(pattern, haystack) is not None
+
+
+def _dropcap_should_fold(letter: str, rest: str, quote: str, document_text: str | None) -> bool:
+    joined = letter + rest
+    spaced = f"{letter} {rest}"
+    folded_quote = _fold_quotes(quote)
+    if document_text:
+        cache_key = (id(document_text), letter, rest)
+        cached = _DROPCAP_DOC_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        folded_document = _folded_document(document_text)
+        allowed = _word_present(folded_document, joined) and not _word_present(folded_document, spaced)
+        _DROPCAP_DOC_CACHE[cache_key] = allowed
+        return allowed
+    return _word_present(folded_quote, joined) and not _word_present(folded_quote, spaced)
+
+
+def _fold_safe_dropcaps(
+    folded_text: str,
+    document_text: str | None,
+    quote: str | None = None,
+) -> tuple[str, list[int]] | tuple[None, None]:
+    pieces: list[str] = []
+    index_map: list[int] = []
+    last = 0
+    changed = False
+    for match in _DROPCAP_SPLIT.finditer(folded_text):
+        if not _dropcap_should_fold(match.group(2), match.group(3), quote or "", document_text):
+            continue
+        space_at = match.start() + len(match.group(1)) + 1
+        for index in range(last, space_at):
+            pieces.append(folded_text[index])
+            index_map.append(index)
+        last = space_at + 1
+        changed = True
+    if not changed:
+        return None, None
+    for index in range(last, len(folded_text)):
+        pieces.append(folded_text[index])
+        index_map.append(index)
+    return "".join(pieces), index_map
+
+
+def _spans_from_dropcap_fold(haystack: str, index_map: list[int], quote: str) -> list[tuple[int, int]]:
+    folded_quote = _fold_quotes(quote)
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    while True:
+        found = haystack.find(folded_quote, pos)
+        if found < 0:
+            break
+        start = index_map[found]
+        end = index_map[found + len(folded_quote) - 1] + 1
+        spans.append((start, end))
+        pos = found + 1
+    if spans:
+        return spans
+    haystack_cf = haystack.casefold()
+    needle_cf = folded_quote.casefold()
+    pos = 0
+    while True:
+        found = haystack_cf.find(needle_cf, pos)
+        if found < 0:
+            break
+        start = index_map[found]
+        end = index_map[found + len(needle_cf) - 1] + 1
+        spans.append((start, end))
+        pos = found + 1
+    return spans
+
+
+def dropcap_spans(
+    text: str,
+    quote: str,
+    document_text: str | None = None,
+    folded_dropcap: str | None = None,
+    index_map: list[int] | None = None,
+) -> list[tuple[int, int]]:
+    """Match quotes against line-start drop-cap spaces such as 'T rue'.
+
+    Passage extraction can insert a space after a decorative initial. Fold a
+    split only when the joined form is the attested wording, so ordinary line
+    starts such as 'I puzzled' stay unchanged. Offsets stay on the original
+    passage text.
+    """
+    if not quote:
+        return []
+    if folded_dropcap is not None and index_map is not None:
+        return _spans_from_dropcap_fold(folded_dropcap, index_map, quote)
+    haystack, mapped = _fold_safe_dropcaps(_fold_quotes(text), document_text, quote)
+    if haystack is None or mapped is None:
+        return []
+    return _spans_from_dropcap_fold(haystack, mapped, quote)
 
 
 def _compile_quote_patterns(quote: str) -> dict[str, Any]:
@@ -362,6 +493,18 @@ def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str |
             return []
         return [(match.start(), match.end(), "punctuation") for match in pattern.finditer(row["_folded"])]
 
+    def dropcap_finder(row, _quote):
+        return [
+            (start, end, "dropcap")
+            for start, end in dropcap_spans(
+                row["text"],
+                quote,
+                row.get("_document_text"),
+                row.get("_dropcap_folded"),
+                row.get("_dropcap_map"),
+            )
+        ]
+
     hits = _collect_prepared_hits(inventory, quote, exact_finder)
     if not hits:
         hits = _collect_prepared_hits(inventory, quote, whitespace_finder)
@@ -369,6 +512,8 @@ def ground_quote(quote: str, sources: dict[str, dict[str, Any]], document: str |
         hits = _collect_prepared_hits(inventory, quote, casefold_finder)
     if not hits:
         hits = _collect_prepared_hits(inventory, quote, token_finder)
+    if not hits:
+        hits = _collect_prepared_hits(inventory, quote, dropcap_finder)
     candidates = [
         {
             "passage_id": item["passage_id"],
