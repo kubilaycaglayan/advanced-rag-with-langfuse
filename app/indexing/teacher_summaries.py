@@ -944,9 +944,16 @@ def collect_chapter_batch_quotes(chapters: list[dict[str, Any]], document_title:
     return quotes
 
 
-def _inventory(sources: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def _inventory(
+    sources: dict[str, dict[str, Any]],
+    document_texts: dict[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    if isinstance(sources, dict):
+        sample = next(iter(sources.values()), None)
+        if sample is not None and "_folded" in sample:
+            return sources
     raw = source_inventory(sources.values() if isinstance(sources, dict) else sources)
-    return prepare_inventory(raw)
+    return prepare_inventory(raw, document_texts=document_texts)
 
 
 def ground_quote_items(
@@ -954,8 +961,9 @@ def ground_quote_items(
     sources: dict[str, dict[str, Any]],
     *,
     workers: int | None = None,
+    document_texts: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    inventory = _inventory(sources)
+    inventory = _inventory(sources, document_texts=document_texts)
     grounded = _ground_quote_items(items, inventory, workers=workers)
     results = []
     for item in grounded:
@@ -987,6 +995,7 @@ def ground_quote_list(
     sources: dict[str, dict[str, Any]],
     *,
     workers: int | None = None,
+    document_texts: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     items = [
         {
@@ -998,7 +1007,7 @@ def ground_quote_list(
         }
         for index, item in enumerate(quotes)
     ]
-    grounded = ground_quote_items(items, sources, workers=workers)
+    grounded = ground_quote_items(items, sources, workers=workers, document_texts=document_texts)
     grounded.sort(key=lambda row: row["index"])
     matched = sum(1 for row in grounded if row.get("status") == "matched")
     total = len(grounded)
@@ -1438,7 +1447,7 @@ def run_summaries(
     summary: dict[str, Any] | None = None
     shared_prompt = None
     corpus_row = None
-    source_texts = document_source_texts(corpus_dir)
+    source_texts = attach_document_texts(sources, corpus_dir)
     corpus_source_text = "\n".join(source_texts.values())
     selected_chapters = parse_only_chapters(only_chapters)
     if selected_chapters and reuse_hierarchy is None:
@@ -1758,6 +1767,22 @@ def write_summary_outputs(
     return report
 
 
+def attach_document_texts(
+    sources: dict[str, dict[str, Any]] | None,
+    corpus_dir: Path,
+) -> dict[str, str]:
+    try:
+        source_texts = document_source_texts(corpus_dir)
+    except (FileNotFoundError, ValueError, OSError):
+        return {}
+    if sources:
+        for row in sources.values():
+            title = str(row.get("book") or row.get("document") or "").strip()
+            if title in source_texts:
+                row["document_text"] = source_texts[title]
+    return source_texts
+
+
 def default_corpus_dir() -> Path:
     return Path(corpus_config().books)
 
@@ -1830,6 +1855,7 @@ def cli(argv=None) -> int:
     corpus_dir = args.corpus_dir or default_corpus_dir()
     if args.merge_hierarchies:
         inventory = load_passages_file(args.passages)
+        attach_document_texts(inventory["sources"], corpus_dir)
         corpus_payload = None
         if args.corpus_arcs is not None:
             loaded = json.loads(Path(args.corpus_arcs).read_text(encoding="utf-8"))
@@ -1886,6 +1912,7 @@ def cli(argv=None) -> int:
         client.restore_slot(args.slot_filename)
     args.ledger_dir.mkdir(parents=True, exist_ok=True)
     inventory = load_passages_file(args.passages)
+    attach_document_texts(inventory["sources"], corpus_dir)
     if args.synthesize_corpus_arcs:
         documents = load_hierarchy_documents(args.synthesize_corpus_arcs)
         source_text = "\n".join(document_source_texts(corpus_dir).values())
