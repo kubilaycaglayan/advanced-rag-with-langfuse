@@ -5,6 +5,7 @@ import time
 from typing import Any, Callable
 
 from app.corpus_profiles import agent_prompt
+from app.answering.streaming import current_answer_stream
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.execution import run_agent as run_graph_agent
 from app.pipelines.resolver import ResolvedRun
@@ -28,7 +29,13 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
     citations = [label if str(label).startswith("[") else f"[{label}]" for label in agent.get("citations") or []]
     if on_status:
         on_status("answering")
-    if on_token:
+    stream = current_answer_stream()
+    if stream is not None:
+        # Provider deltas, when available, are already live.  Otherwise finish()
+        # emits one buffered token; if a draft was revised, it replaces the draft.
+        stream.finish(agent["answer"])
+    elif on_token:
+        # Direct callers that do not use the HTTP stream retain the legacy replay.
         words = agent["answer"].split(" ")
         for index, word in enumerate(words):
             on_token(word + (" " if index < len(words) - 1 else ""))

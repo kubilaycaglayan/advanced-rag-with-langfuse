@@ -96,7 +96,7 @@ test('groups questions by IP and passes the stable browser ID as the user', asyn
 
 test('streams answer tokens and ends with the same payload a plain request gets', async () => {
   const events = [{ type: 'trace', trace_id: traceId }, { type: 'status', status: 'answering' }, { type: 'token', text: 'Answer ' },
-    { type: 'token', text: '[E2]' }, { type: 'done', result: { answer: 'Answer [E2]', citations: ['[E2]'],
+    { type: 'token', text: '[E2]' }, { type: 'answer_replace', text: 'Answer [E2]' }, { type: 'done', result: { answer: 'Answer [E2]', citations: ['[E2]'],
       reranked: [{ book: 'One', text: 'first' }, { book: 'Two', text: 'second' }], trace_id: traceId, pipeline_id: 'pipeline-123', latency_seconds: 3.4 } }]
   const text = events.map(event => JSON.stringify(event) + '\n').join('')
   const seen = []
@@ -119,8 +119,8 @@ test('streams answer tokens and ends with the same payload a plain request gets'
     assert.match(response.headers.get('content-type'), /application\/x-ndjson/)
     const received = (await response.text()).trim().split('\n').map(line => JSON.parse(line))
     assert.ok(seen[0].endsWith('/ask/stream'))
-    assert.deepEqual(received.slice(0, 3), [{ type: 'status', status: 'answering' }, { type: 'token', text: 'Answer ' }, { type: 'token', text: '[E2]' }])
-    const done = received[3]
+    assert.deepEqual(received.slice(0, 4), [{ type: 'status', status: 'answering' }, { type: 'token', text: 'Answer ' }, { type: 'token', text: '[E2]' }, { type: 'answer_replace', text: 'Answer [E2]' }])
+    const done = received[4]
     assert.equal(done.type, 'done')
     assert.equal(done.answer, 'Answer [E2]')
     assert.equal(done.traceId, traceId)

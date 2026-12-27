@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.answering.interactive import _run_ask
+from app.answering.streaming import answer_stream
 from app.api.access import _require_langfuse_project_access
 from app.api.access import _reserve_ask_slot
 from fastapi import APIRouter
@@ -76,7 +77,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
 
 @router.post("/ask/stream")
 def ask_stream(request: AskRequest) -> StreamingResponse:
-    """/ask as newline-delimited JSON events: trace, status, token (the answer as it is written), then done or error.
+    """/ask as NDJSON events: trace, status, token/answer_replace, then done or error.
 
     The pipeline runs in its own thread, in a copy of this request's context, so its Langfuse trace is the one /ask
     records; it finishes and records its trace even if the client goes away.
@@ -91,9 +92,10 @@ def ask_stream(request: AskRequest) -> StreamingResponse:
 
     def work() -> None:
         try:
-            result = _run_ask(request, prepared, on_trace=lambda trace_id: events.put({"type": "trace", "trace_id": trace_id}),
-                              on_token=lambda text: events.put({"type": "token", "text": text}),
-                              on_status=lambda status: events.put({"type": "status", "status": status}))
+            with answer_stream(events.put):
+                result = _run_ask(request, prepared, on_trace=lambda trace_id: events.put({"type": "trace", "trace_id": trace_id}),
+                                  on_token=lambda text: events.put({"type": "token", "text": text}),
+                                  on_status=lambda status: events.put({"type": "status", "status": status}))
             events.put({"type": "done", "result": result})
         except Exception as exc:
             events.put({"type": "error", "status": 400 if isinstance(exc, ValueError) else 502, "detail": str(exc)})

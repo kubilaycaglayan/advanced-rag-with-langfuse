@@ -39,7 +39,7 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
       res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' })
       res.flushHeaders()
       for await (const event of ndjsonEvents(upstream.body)) {
-        if (event.type === 'token' || event.type === 'status') res.write(JSON.stringify(event) + '\n')
+        if (event.type === 'token' || event.type === 'status' || event.type === 'answer_replace') res.write(JSON.stringify(event) + '\n')
         else if (event.type === 'done') res.write(JSON.stringify({ type: 'done', ...answerPayload(event.result || {}) }) + '\n')
         else if (event.type === 'error') res.write(JSON.stringify({ type: 'error', error: 'The pipeline could not answer this question.' }) + '\n')
       }

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from app.models.agent_context import measure_request, record_request
+from app.answering.streaming import current_answer_stream
 from app.settings_definitions import runtime_limits
 from app.agent.state import AgentSettings
 from app.agent.state import AgentState
 from app.context.conversation import _compact
 from app.observability import observation
 from app.observability import update as update_observation
-from typing import Any
+from typing import Any, Iterator
 import json
 import logging
 import os
@@ -18,11 +19,26 @@ import requests
 logger = logging.getLogger(__name__)
 
 
+class _StreamUnavailable(Exception):
+    pass
+
+
+_STREAM_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout,
+                  requests.exceptions.ChunkedEncodingError)
+_STREAM_FALLBACK_ERRORS = _STREAM_ERRORS + (_StreamUnavailable,)
+
+
 def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, settings: AgentSettings,
                  *, compact: bool = True, num_predict: int | None = None,
-                 on_tool_call: Any = None) -> dict[str, Any]:
+                 on_tool_call: Any = None, on_token: Any = None,
+                 _allow_stream: bool = True) -> dict[str, Any]:
     base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    use_stream = bool(on_tool_call is not None and tools and getattr(settings, "streaming_tool_pipeline", False))
+    streaming_tools = bool(on_tool_call is not None and tools
+                           and getattr(settings, "streaming_tool_pipeline", False))
+    # Do not change tool-call semantics for pipelines that have not enabled the
+    # established tool-streaming path.  Tool-free final answers can stream directly.
+    token_stream = bool(on_token is not None and (not tools or streaming_tools))
+    use_stream = bool(_allow_stream and (token_stream or streaming_tools))
     payload: dict[str, Any] = {"model": settings.model, "messages": messages, "stream": use_stream,
                                "think": settings.think,
                                "options": {"temperature": 0, "num_ctx": settings.context_length,
@@ -33,43 +49,285 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
             from app.agent.latency import compaction_budget_for
             _compact(messages, budget=compaction_budget_for(settings))
     record_request(payload, messages, settings, "ollama")
-    response = requests.post(base + "/api/chat", json=payload,
-                             timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds),
-                             stream=use_stream)
-    response.raise_for_status()
-    if not use_stream:
-        return response.json()
-    content_parts: list[str] = []
-    tool_calls: list[dict[str, Any]] = []
-    final_chunk: dict[str, Any] = {}
-    for line in response.iter_lines(decode_unicode=True):
-        if not line:
+    response = None
+    emitted = False
+    try:
+        response = requests.post(base + "/api/chat", json=payload,
+                                 timeout=(runtime_limits().http_connect_seconds, runtime_limits().ollama_read_seconds),
+                                 stream=use_stream)
+        response.raise_for_status()
+        if not use_stream or not hasattr(response, "iter_lines") or _is_json_response(response):
+            result = response.json()
+            message = result.get("message") or {}
+            # A non-streaming fallback still gives the UI one complete answer event.
+            if on_token is not None and not message.get("tool_calls"):
+                content = message.get("content") or ""
+                if content:
+                    on_token(content)
+            if (on_token is not None or use_stream) and on_tool_call is not None:
+                for call in message.get("tool_calls") or []:
+                    try:
+                        on_tool_call(call)
+                    except Exception:
+                        pass
+            return result
+        content_parts: list[str] = []
+        tool_calls: list[dict[str, Any]] = []
+        final_chunk: dict[str, Any] = {}
+        last_chunk: dict[str, Any] = {}
+        for line in response.iter_lines(decode_unicode=True):
+            if not line:
+                continue
+            if isinstance(line, bytes):
+                line = line.decode("utf-8")
+            chunk = json.loads(line)
+            last_chunk = chunk
+            msg = chunk.get("message") or {}
+            if msg.get("content"):
+                content = str(msg["content"])
+                content_parts.append(content)
+                emitted = True
+                if on_token is not None:
+                    on_token(content)
+            if msg.get("tool_calls"):
+                for tc in msg["tool_calls"]:
+                    tool_calls.append(tc)
+                    emitted = True
+                    if on_tool_call is not None:
+                        try:
+                            on_tool_call(tc)
+                        except Exception:
+                            pass
+            if chunk.get("done"):
+                final_chunk = chunk
+        result = dict(final_chunk or last_chunk)
+        result["message"] = {"role": "assistant", "content": "".join(content_parts), "tool_calls": tool_calls}
+        return result
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout,
+            requests.exceptions.ChunkedEncodingError):
+        # Retry only before any output was emitted; a mid-stream retry could duplicate
+        # answer text or tool side effects.
+        if use_stream and on_token is not None and not emitted and _allow_stream:
+            return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
+                                on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False)
+        raise
+    finally:
+        if response is not None:
+            close = getattr(response, "close", None)
+            if close is not None:
+                close()
+
+
+def _emit_buffered_answer(on_token: Any, message: dict[str, Any]) -> None:
+    if on_token is None or message.get("tool_calls"):
+        return
+    content = message.get("content") or ""
+    if content:
+        on_token(content)
+
+
+def _is_json_response(response: Any) -> bool:
+    headers = getattr(response, "headers", {}) or {}
+    return "application/json" in str(headers.get("content-type", "")).lower()
+
+
+def _iter_sse_data(response: Any) -> Iterator[str]:
+    if not hasattr(response, "iter_lines") or _is_json_response(response):
+        raise _StreamUnavailable()
+    data: list[str] = []
+    for raw in response.iter_lines(decode_unicode=True):
+        if not raw:
+            if data:
+                yield "\n".join(data)
+                data = []
             continue
-        chunk = json.loads(line)
-        msg = chunk.get("message") or {}
-        if msg.get("content"):
-            content_parts.append(str(msg["content"]))
-        if msg.get("tool_calls"):
-            for tc in msg["tool_calls"]:
-                tool_calls.append(tc)
-                try:
-                    on_tool_call(tc)
-                except Exception:
-                    pass
-        if chunk.get("done"):
-            final_chunk = chunk
-    result = dict(final_chunk)
-    result["message"] = {"role": "assistant", "content": "".join(content_parts), "tool_calls": tool_calls}
-    return result
+        line = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        if line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            data.append(line[5:].lstrip())
+    if data:
+        yield "\n".join(data)
+
+
+def _normalize_responses_result(result: dict[str, Any], settings: AgentSettings) -> dict[str, Any]:
+    text_parts: list[str] = []
+    normalized_calls = []
+    for output in result.get("output") or []:
+        if output.get("type") == "function_call":
+            try:
+                arguments = json.loads(output.get("arguments") or "{}")
+            except (json.JSONDecodeError, TypeError):
+                arguments = {}
+            normalized_calls.append({"id": output.get("call_id"), "function": {
+                "name": output.get("name"), "arguments": arguments}})
+        elif output.get("type") == "message":
+            text_parts.extend(part.get("text", "") for part in output.get("content") or []
+                              if part.get("type") == "output_text")
+    usage = result.get("usage") or {}
+    input_details = usage.get("input_tokens_details") or {}
+    output_details = usage.get("output_tokens_details") or {}
+    return {"message": {"content": "".join(text_parts), "tool_calls": normalized_calls},
+            "provider_prompt_tokens_available": "input_tokens" in usage,
+            "prompt_eval_count": usage.get("input_tokens", 0), "eval_count": usage.get("output_tokens", 0),
+            "provider_usage": {"provider": "openai", "model": settings.model,
+                               "prompt_tokens": usage.get("input_tokens", 0),
+                               "completion_tokens": usage.get("output_tokens", 0),
+                               "total_tokens": usage.get("total_tokens", 0),
+                               "cached_prompt_tokens": input_details.get("cached_tokens", 0),
+                               "reasoning_tokens": output_details.get("reasoning_tokens", 0)}}
+
+
+def _normalize_chat_result(result: dict[str, Any], settings: AgentSettings) -> dict[str, Any]:
+    choice = (result.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    normalized_calls = []
+    for call in message.get("tool_calls") or []:
+        function = call.get("function") or {}
+        arguments = function.get("arguments") or "{}"
+        try:
+            arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
+        except (json.JSONDecodeError, TypeError):
+            arguments = {}
+        normalized_calls.append({"id": call.get("id"), "function": {
+            "name": function.get("name"), "arguments": arguments}})
+    usage = result.get("usage") or {}
+    prompt_details = usage.get("prompt_tokens_details") or {}
+    completion_details = usage.get("completion_tokens_details") or {}
+    return {"message": {"content": message.get("content") or "", "tool_calls": normalized_calls},
+            "provider_prompt_tokens_available": "prompt_tokens" in usage,
+            "prompt_eval_count": usage.get("prompt_tokens", 0),
+            "eval_count": usage.get("completion_tokens", 0),
+            "provider_usage": {"provider": "openai", "model": settings.model,
+                               "prompt_tokens": usage.get("prompt_tokens", 0),
+                               "completion_tokens": usage.get("completion_tokens", 0),
+                               "total_tokens": usage.get("total_tokens", 0),
+                               "cached_prompt_tokens": prompt_details.get("cached_tokens", 0),
+                               "reasoning_tokens": completion_details.get("reasoning_tokens", 0)}}
+
+
+def _openai_responses_stream(url: str, payload: dict[str, Any], headers: dict[str, str],
+                             timeout: Any, settings: AgentSettings, on_token: Any) -> dict[str, Any]:
+    response = requests.post(url, json=payload, headers=headers, timeout=timeout, stream=True)
+    try:
+        if not response.ok:
+            try:
+                detail = (response.json().get("error") or {}).get("message")
+            except (ValueError, AttributeError):
+                detail = None
+            raise RuntimeError(f"OpenAI Responses query-agent request failed (HTTP {response.status_code}): {detail or 'no error detail returned'}")
+        result = None
+        output_items: dict[str, dict[str, Any]] = {}
+        text_parts: list[str] = []
+        usage: dict[str, Any] = {}
+        emitted = False
+        for data in _iter_sse_data(response):
+            if data.strip() == "[DONE]":
+                break
+            event = json.loads(data)
+            kind = event.get("type", "")
+            if kind == "response.output_text.delta":
+                text = event.get("delta") or ""
+                if text:
+                    text_parts.append(text)
+                    emitted = True
+                    on_token(text)
+            elif kind in {"response.output_item.added", "response.output_item.done"}:
+                item = event.get("item") or {}
+                if item:
+                    key = str(item.get("id") or item.get("call_id") or f"index-{len(output_items)}")
+                    output_items[key] = item
+            elif kind == "response.completed":
+                result = event.get("response") or result
+                usage = (event.get("response") or {}).get("usage") or usage
+            elif event.get("usage"):
+                usage = event["usage"]
+        if result is None:
+            output = list(output_items.values())
+            if text_parts and not any(item.get("type") == "message" for item in output):
+                output.append({"type": "message", "content": [{"type": "output_text", "text": "".join(text_parts)}]})
+            result = {"output": output, "usage": usage}
+        normalized = _normalize_responses_result(result, settings)
+        if not emitted:
+            _emit_buffered_answer(on_token, normalized["message"])
+        return normalized
+    finally:
+        close = getattr(response, "close", None)
+        if close is not None:
+            close()
+
+
+def _openai_chat_stream(url: str, payload: dict[str, Any], headers: dict[str, str],
+                        timeout: Any, settings: AgentSettings, on_token: Any) -> dict[str, Any]:
+    response = requests.post(url, json=payload, headers=headers, timeout=timeout, stream=True)
+    try:
+        if not response.ok:
+            try:
+                detail = (response.json().get("error") or {}).get("message")
+            except (ValueError, AttributeError):
+                detail = None
+            raise RuntimeError(f"OpenAI query-agent request failed (HTTP {response.status_code}): {detail or 'no error detail returned'}")
+        content_parts: list[str] = []
+        calls: dict[int, dict[str, Any]] = {}
+        usage: dict[str, Any] = {}
+        final_message = None
+        emitted = False
+        for data in _iter_sse_data(response):
+            if data.strip() == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if chunk.get("usage"):
+                usage = chunk["usage"]
+            choices = chunk.get("choices") or []
+            if not choices:
+                continue
+            choice = choices[0]
+            if choice.get("message"):
+                final_message = choice["message"]
+            delta = choice.get("delta") or {}
+            content = delta.get("content") or ""
+            if content:
+                content_parts.append(content)
+                emitted = True
+                on_token(content)
+            for call in delta.get("tool_calls") or []:
+                index = call.get("index")
+                if not isinstance(index, int):
+                    index = len(calls)
+                current = calls.setdefault(index, {"id": None, "function": {"name": "", "arguments": ""}})
+                if call.get("id"):
+                    current["id"] = call["id"]
+                function = call.get("function") or {}
+                if function.get("name"):
+                    current["function"]["name"] = function["name"]
+                arguments = function.get("arguments")
+                if arguments:
+                    if not isinstance(arguments, str):
+                        arguments = json.dumps(arguments, ensure_ascii=False)
+                    current["function"]["arguments"] += arguments
+        if final_message is not None and not content_parts and not calls:
+            message = final_message
+        else:
+            message = {"content": "".join(content_parts),
+                       "tool_calls": [calls[index] for index in sorted(calls)]}
+        normalized = _normalize_chat_result({"choices": [{"message": message}], "usage": usage}, settings)
+        if not emitted:
+            _emit_buffered_answer(on_token, normalized["message"])
+        return normalized
+    finally:
+        close = getattr(response, "close", None)
+        if close is not None:
+            close()
 
 
 def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
                 settings: AgentSettings, *, compact: bool = True, num_predict: int | None = None,
-                on_tool_call: Any = None) -> dict[str, Any]:
+                on_tool_call: Any = None, on_token: Any = None,
+                _allow_stream: bool = True) -> dict[str, Any]:
     """Call the configured query-agent provider and normalize its response to the Ollama chat shape."""
     if settings.provider == "ollama":
         return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
-                            on_tool_call=on_tool_call)
+                            on_tool_call=on_tool_call, on_token=on_token, _allow_stream=_allow_stream)
     if settings.provider != "openai":
         raise ValueError(f"unsupported query-agent provider {settings.provider!r}")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -113,6 +371,27 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
             payload["tools"] = [{"type": "function", **(tool.get("function") or {}), "strict": False}
                                 for tool in tools]
             payload["tool_choice"] = "auto"
+        if on_token is not None and _allow_stream:
+            payload["stream"] = True
+            record_request(payload, messages, settings, "responses")
+            emitted = False
+
+            def emit(text: str) -> None:
+                nonlocal emitted
+                emitted = True
+                on_token(text)
+
+            try:
+                return _openai_responses_stream(
+                    "https://api.openai.com/v1/responses", payload,
+                    {"Authorization": f"Bearer {api_key}"},
+                    (runtime_limits().http_connect_seconds, runtime_limits().openai_responses_read_seconds),
+                    settings, emit)
+            except _STREAM_FALLBACK_ERRORS:
+                if not emitted:
+                    return _agent_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
+                                       on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False)
+                raise
         record_request(payload, messages, settings, "responses")
         response = requests.post("https://api.openai.com/v1/responses", json=payload,
                                  headers={"Authorization": f"Bearer {api_key}"}, timeout=(runtime_limits().http_connect_seconds, runtime_limits().openai_responses_read_seconds))
@@ -123,31 +402,9 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
                 detail = None
             raise RuntimeError(f"OpenAI Responses query-agent request failed (HTTP {response.status_code}): {detail or 'no error detail returned'}")
         result = response.json()
-        text_parts: list[str] = []
-        normalized_calls = []
-        for output in result.get("output") or []:
-            if output.get("type") == "function_call":
-                try:
-                    arguments = json.loads(output.get("arguments") or "{}")
-                except (json.JSONDecodeError, TypeError):
-                    arguments = {}
-                normalized_calls.append({"id": output.get("call_id"), "function": {
-                    "name": output.get("name"), "arguments": arguments}})
-            elif output.get("type") == "message":
-                text_parts.extend(part.get("text", "") for part in output.get("content") or []
-                                  if part.get("type") == "output_text")
-        usage = result.get("usage") or {}
-        input_details = usage.get("input_tokens_details") or {}
-        output_details = usage.get("output_tokens_details") or {}
-        return {"message": {"content": "".join(text_parts), "tool_calls": normalized_calls},
-                "provider_prompt_tokens_available": "input_tokens" in usage,
-                "prompt_eval_count": usage.get("input_tokens", 0), "eval_count": usage.get("output_tokens", 0),
-                "provider_usage": {"provider": "openai", "model": settings.model,
-                                   "prompt_tokens": usage.get("input_tokens", 0),
-                                   "completion_tokens": usage.get("output_tokens", 0),
-                                   "total_tokens": usage.get("total_tokens", 0),
-                                   "cached_prompt_tokens": input_details.get("cached_tokens", 0),
-                                   "reasoning_tokens": output_details.get("reasoning_tokens", 0)}}
+        normalized = _normalize_responses_result(result, settings)
+        _emit_buffered_answer(on_token, normalized["message"])
+        return normalized
     payload: dict[str, Any] = {
         "model": settings.model,
         "messages": [],
@@ -177,6 +434,28 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
         payload["parallel_tool_calls"] = False
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    if on_token is not None and _allow_stream:
+        payload["stream"] = True
+        payload["stream_options"] = {"include_usage": True}
+        record_request(payload, messages, settings, "chat_completions")
+        emitted = False
+
+        def emit(text: str) -> None:
+            nonlocal emitted
+            emitted = True
+            on_token(text)
+
+        try:
+            return _openai_chat_stream(
+                "https://api.openai.com/v1/chat/completions", payload,
+                {"Authorization": f"Bearer {api_key}"},
+                (runtime_limits().http_connect_seconds, runtime_limits().openai_chat_read_seconds),
+                settings, emit)
+        except _STREAM_FALLBACK_ERRORS:
+            if not emitted:
+                return _agent_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
+                                   on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False)
+            raise
     record_request(payload, messages, settings, "chat_completions")
     response = requests.post("https://api.openai.com/v1/chat/completions", json=payload,
                              headers={"Authorization": f"Bearer {api_key}"}, timeout=(runtime_limits().http_connect_seconds, runtime_limits().openai_chat_read_seconds))
@@ -187,31 +466,9 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
             detail = None
         raise RuntimeError(f"OpenAI query-agent request failed (HTTP {response.status_code}): {detail or 'no error detail returned'}")
     result = response.json()
-    choice = (result.get("choices") or [{}])[0]
-    message = choice.get("message") or {}
-    normalized_calls = []
-    for call in message.get("tool_calls") or []:
-        function = call.get("function") or {}
-        arguments = function.get("arguments") or "{}"
-        try:
-            arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
-        except (json.JSONDecodeError, TypeError):
-            arguments = {}
-        normalized_calls.append({"id": call.get("id"), "function": {
-            "name": function.get("name"), "arguments": arguments}})
-    usage = result.get("usage") or {}
-    prompt_details = usage.get("prompt_tokens_details") or {}
-    completion_details = usage.get("completion_tokens_details") or {}
-    return {"message": {"content": message.get("content") or "", "tool_calls": normalized_calls},
-            "provider_prompt_tokens_available": "prompt_tokens" in usage,
-            "prompt_eval_count": usage.get("prompt_tokens", 0),
-            "eval_count": usage.get("completion_tokens", 0),
-            "provider_usage": {"provider": "openai", "model": settings.model,
-                               "prompt_tokens": usage.get("prompt_tokens", 0),
-                               "completion_tokens": usage.get("completion_tokens", 0),
-                               "total_tokens": usage.get("total_tokens", 0),
-                               "cached_prompt_tokens": prompt_details.get("cached_tokens", 0),
-                               "reasoning_tokens": completion_details.get("reasoning_tokens", 0)}}
+    normalized = _normalize_chat_result(result, settings)
+    _emit_buffered_answer(on_token, normalized["message"])
+    return normalized
 
 
 def _record_agent_usage(state: AgentState, reply: dict[str, Any], purpose: str) -> dict[str, Any]:
@@ -277,8 +534,20 @@ def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                     and getattr(state.settings, "streaming_tool_pipeline", False)):
                 from app.agent.latency import submit_streamed_tool_prefetch
                 on_tc = lambda call: submit_streamed_tool_prefetch(state, call)
+            stream = current_answer_stream()
+            stream_token = None
+            if stream is not None and purpose in {"tool selection and answer", "forced answer", "answer synthesis"}:
+                stream.start_candidate()
+                stream_token = stream.token
+            chat_kwargs: dict[str, Any] = {"on_tool_call": on_tc}
+            if stream_token is not None:
+                chat_kwargs["on_token"] = stream_token
             reply = _agent_chat(messages, tools, state.settings, compact=compact, num_predict=num_predict,
-                                on_tool_call=on_tc)
+                                **chat_kwargs)
+            if stream is not None and stream_token is not None and (reply.get("message") or {}).get("tool_calls"):
+                # Tool selection is not answer text.  Clear any optimistic content
+                # delta before the tool runs; the final result will replace it if needed.
+                stream.start_candidate()
         usage = _record_agent_usage(state, reply, purpose)
         message = reply.get("message") or {}
         update_observation(generation,
