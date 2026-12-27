@@ -204,12 +204,21 @@ def completed_ledger_rows(path: Path) -> dict[tuple[str, str], dict[str, Any]]:
 def extract_json_text(content: str) -> str:
     text = str(content or "").strip()
     if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
+        newline = text.find("\n")
+        first = text if newline < 0 else text[:newline]
+        rest = "" if newline < 0 else text[newline + 1 :]
+        fence_tail = first[3:].lstrip()
+        if fence_tail.lower().startswith("json"):
+            fence_tail = fence_tail[4:].lstrip()
+        if fence_tail.startswith("{") or fence_tail.startswith("["):
+            text = fence_tail if not rest else f"{fence_tail}\n{rest}"
+        else:
+            text = rest
+        text = text.strip()
+        if text.endswith("```"):
+            text = text[:-3].rstrip()
+        elif text.endswith("`") and (text.rstrip("`").rstrip().endswith("}") or text.rstrip("`").rstrip().endswith("]")):
+            text = text.rstrip("`").rstrip()
     return text
 
 
