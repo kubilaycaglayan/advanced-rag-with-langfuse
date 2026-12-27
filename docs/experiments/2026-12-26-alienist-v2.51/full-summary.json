@@ -1,0 +1,161 @@
+{
+  "execution_id": "107242ef-8fcd-4ca0-8ca3-e916c3fbeafe",
+  "status": "completed",
+  "dataset_id": "cmvj9y4060029mj7t4s82us89",
+  "dataset_version": "2026-10-22T08:23:48.493000+00:00",
+  "dataset_snapshot_sha256": "9fec3f33de15d1070198f74be15b2645f15671330970b8e7ad3f87270ee0f1ba",
+  "dataset_item_count": 14,
+  "completed_item_count": 14,
+  "failed_item_count": 0,
+  "evaluation_failure_count": 0,
+  "missing_correctness_score_count": 0,
+  "telemetry_failure_count": 0,
+  "dataset_run_id": "73137409e30f9501",
+  "dataset_run_url": "http://127.0.0.1:28420/project/cmvj9vofj001jmj7t7ng23o63/datasets/cmvj9y4060029mj7t4s82us89/runs/73137409e30f9501",
+  "mean_answer_correctness_v2": 0.8571428571428571,
+  "mean_citation_support_v1": 0.8928571428571429,
+  "mean_latency_seconds": 12.456428571428573,
+  "median_latency_seconds": 11.99,
+  "items": [
+    {
+      "item_id": "88e3874f-0af5-5234-9c17-9a35345c45c7",
+      "trace_id": "effe5339a3523ddb6642460cd2bbd884",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 8.38,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "30f0775d-66b8-569c-b87b-30a4ed0649cb",
+      "trace_id": "b1e682cb436deaa832062eef13f0daae",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 12.02,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "90abd137-d1d0-5b76-8e2c-462b7ea19f74",
+      "trace_id": "14023d034d74f3872ae80b8e872b44c1",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 11.16,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "a58da51b-d066-5eb7-8c68-4b8badb4a52b",
+      "trace_id": "95ef40fdef2860a0033f4fa073efd568",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 12.73,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "26734d08-3de8-5158-8c5b-18deb61f7de8",
+      "trace_id": "f5b71cc2d9508239832e89bd478b1c4b",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 15.2,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "994407c7-1757-5093-92f1-a92874e9cae1",
+      "trace_id": "681802ba474f01de73bff43549d43e2a",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 11.96,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "13d2133f-78f1-5ed6-87aa-ed6c495265bc",
+      "trace_id": "a3ba936e2af4fe23e2976a96e2ad9832",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 17.43,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "da2df1d0-e929-527e-932e-f1e610207524",
+      "trace_id": "c43ff293b130af812cb6654d7045672e",
+      "failed": false,
+      "answer_correctness_v2": 0.5,
+      "citation_support_v1": 0.5,
+      "latency_seconds": 16.99,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "6752f8a7-d52e-502c-977d-833cea33b4ea",
+      "trace_id": "7f9d8ba290f5ce3943d389e4cd3ef5b8",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 6.12,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "bf6a97dd-c087-5f11-a5bf-6e49e9192ee3",
+      "trace_id": "17164e1b7347ebffcbc00fd38fcc1208",
+      "failed": false,
+      "answer_correctness_v2": 0.5,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 10.88,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "4a4cc6c4-84ee-5d16-a1b4-38474ea9f675",
+      "trace_id": "98dd645f3479aad9f79e9ddb14b2aab8",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 7.74,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "7b95d08d-eb14-5c9a-bd49-5cb14460e39f",
+      "trace_id": "7b296ea98389c194e7f5cd53e5da4537",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 13.56,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "61875a8f-498b-53e6-9dda-cc999d5bb53d",
+      "trace_id": "198c7a527b8c5c6049bf11f440e7e1b6",
+      "failed": false,
+      "answer_correctness_v2": 0.0,
+      "citation_support_v1": 0.5,
+      "latency_seconds": 20.16,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    },
+    {
+      "item_id": "2d9a46bc-2e03-5686-a3cf-5eef4f8d2880",
+      "trace_id": "15857400a36b454851488e7e794f0d6f",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 0.5,
+      "latency_seconds": 10.06,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    }
+  ]
+}

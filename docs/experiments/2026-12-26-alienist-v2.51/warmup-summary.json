@@ -1,0 +1,31 @@
+{
+  "execution_id": "ac67d23c-6d82-46e1-989d-93db49f2c3f0",
+  "status": "completed",
+  "dataset_id": "cmvj9y4060029mj7t4s82us89",
+  "dataset_version": "2026-10-22T08:23:48.493000+00:00",
+  "dataset_snapshot_sha256": "9fec3f33de15d1070198f74be15b2645f15671330970b8e7ad3f87270ee0f1ba",
+  "dataset_item_count": 1,
+  "completed_item_count": 1,
+  "failed_item_count": 0,
+  "evaluation_failure_count": 0,
+  "missing_correctness_score_count": 0,
+  "telemetry_failure_count": 0,
+  "dataset_run_id": "ce042250ed77a872",
+  "dataset_run_url": "http://127.0.0.1:28420/project/cmvj9vofj001jmj7t7ng23o63/datasets/cmvj9y4060029mj7t4s82us89/runs/ce042250ed77a872",
+  "mean_answer_correctness_v2": 1.0,
+  "mean_citation_support_v1": 1.0,
+  "mean_latency_seconds": 26.98,
+  "median_latency_seconds": 26.98,
+  "items": [
+    {
+      "item_id": "2d9a46bc-2e03-5686-a3cf-5eef4f8d2880",
+      "trace_id": "0b32848e8f50a01ea3e0b4b304c3735d",
+      "failed": false,
+      "answer_correctness_v2": 1.0,
+      "citation_support_v1": 1.0,
+      "latency_seconds": 26.98,
+      "corpus_id": "thealienist",
+      "entity_index": "ec2_9b831d6880bcfaa6d3cad879580c5f110c82f201916a1833439c480f2588f7d7"
+    }
+  ]
+}
