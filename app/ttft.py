@@ -117,6 +117,30 @@ def _safe_update(observation: Any, **fields: Any) -> None:
         return
 
 
+def _rate(tokens: int | float | None, seconds: float | None) -> float | None:
+    if tokens is None or seconds is None:
+        return None
+    if tokens <= 0 or seconds <= 0:
+        return None
+    value = float(tokens) / float(seconds)
+    return round(value, 4) if math.isfinite(value) else None
+
+
+def _nonneg_int(value: Any) -> int:
+    if isinstance(value, bool) or value is None:
+        return 0
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return parsed if parsed > 0 else 0
+
+
+MIN_CLIENT_DECODE_TOKENS = 2
+MIN_CLIENT_DECODE_SECONDS = 0.01
+MIN_EFFECTIVE_SECONDS = 0.001
+
+
 @dataclass
 class GenerationMeasurement:
     observation: Any
@@ -127,6 +151,8 @@ class GenerationMeasurement:
     content_parts: list[str] = field(default_factory=list)
     content_text: str = ""
     first_content: Timestamp | None = None
+    first_output: Timestamp | None = None
+    ended: Timestamp | None = None
     streamed_content: bool = False
     buffered_content: bool = False
     tool_calls: bool = False
@@ -134,6 +160,15 @@ class GenerationMeasurement:
     error: str | None = None
     closed: bool = False
     _completion_set: bool = False
+    completion_tokens: int = 0
+    reasoning_tokens: int = 0
+    decode_tokens: int = 0
+    decode_seconds: float | None = None
+    decode_tokens_per_second: float | None = None
+    decode_status: str = "unavailable"
+    decode_source: str = "unavailable"
+    call_seconds: float | None = None
+    effective_output_tokens_per_second: float | None = None
 
     @property
     def streamed(self) -> bool:
@@ -145,6 +180,11 @@ class GenerationMeasurement:
             return None
         return _seconds(self.first_content.monotonic - self.started.monotonic)
 
+    def on_output_delta(self) -> None:
+        """Record the first streamed output delta (content or tool call) without affecting TTFT."""
+        if self.first_output is None:
+            self.first_output = timestamp()
+
     def on_content(self, text: str, *, streamed: bool) -> None:
         """Record answer content, never tool calls or reasoning/thinking."""
         if not text:
@@ -153,8 +193,12 @@ class GenerationMeasurement:
         self.content_parts.append(text)
         if streamed:
             self.streamed_content = True
+            now: Timestamp | None = None
+            if self.first_output is None:
+                now = timestamp()
+                self.first_output = now
             if self.first_content is None and text.strip():
-                self.first_content = timestamp()
+                self.first_content = now or timestamp()
                 self._set_completion(self.first_content.utc)
         elif text.strip():
             self.buffered_content = True
@@ -165,9 +209,66 @@ class GenerationMeasurement:
         _safe_update(self.observation, completion_start_time=value)
         self._completion_set = True
 
+    def _compute_throughput(self, reply: dict[str, Any] | None) -> None:
+        reply = reply or {}
+        provider_usage = reply.get("provider_usage") or {}
+        completion_tokens = _nonneg_int(
+            provider_usage.get("completion_tokens")
+            if "completion_tokens" in provider_usage
+            else reply.get("eval_count")
+        )
+        reasoning_tokens = _nonneg_int(provider_usage.get("reasoning_tokens"))
+        self.completion_tokens = completion_tokens
+        self.reasoning_tokens = reasoning_tokens
+
+        if self.ended is not None:
+            elapsed = self.ended.monotonic - self.started.monotonic
+            if elapsed >= MIN_EFFECTIVE_SECONDS:
+                self.call_seconds = _seconds(elapsed)
+                if completion_tokens > 0:
+                    self.effective_output_tokens_per_second = _rate(completion_tokens, elapsed)
+
+        eval_duration_ns = _number(reply.get("eval_duration"))
+        if eval_duration_ns is not None and eval_duration_ns > 0 and completion_tokens > 0:
+            eval_seconds = eval_duration_ns / 1_000_000_000.0
+            self.decode_tokens = completion_tokens
+            self.decode_seconds = _seconds(eval_seconds)
+            self.decode_tokens_per_second = _rate(completion_tokens, eval_seconds)
+            self.decode_status = "measured"
+            self.decode_source = "provider_eval_duration"
+            return
+
+        if self.first_output is not None and self.ended is not None:
+            visible_tokens = max(0, completion_tokens - reasoning_tokens)
+            window = self.ended.monotonic - self.first_output.monotonic
+            if visible_tokens >= MIN_CLIENT_DECODE_TOKENS and window >= MIN_CLIENT_DECODE_SECONDS:
+                self.decode_tokens = visible_tokens
+                self.decode_seconds = _seconds(window)
+                self.decode_tokens_per_second = _rate(visible_tokens, window)
+                self.decode_status = "measured"
+                self.decode_source = "client_stream_visible" if reasoning_tokens > 0 else "client_stream"
+            elif visible_tokens > 0:
+                self.decode_status = "insufficient_tokens"
+                self.decode_source = "client_stream_visible" if reasoning_tokens > 0 else "client_stream"
+            else:
+                self.decode_status = "no_output_tokens"
+                self.decode_source = "unavailable"
+            return
+
+        if completion_tokens > 0:
+            self.decode_status = "buffered"
+            self.decode_source = "buffered"
+        elif self.error:
+            self.decode_status = "error"
+            self.decode_source = "error"
+        else:
+            self.decode_status = "unavailable"
+            self.decode_source = "unavailable"
+
     def finish(self, reply: dict[str, Any] | None) -> None:
         if self.closed:
             return
+        self.ended = timestamp()
         message = (reply or {}).get("message") or {}
         self.tool_calls = bool(message.get("tool_calls"))
         content = message.get("content")
@@ -178,16 +279,23 @@ class GenerationMeasurement:
         self.observation_id = getattr(self.observation, "id", None)
         if self.first_content is not None:
             self._set_completion(self.first_content.utc)
+        self._compute_throughput(reply)
         self.closed = True
         self._update_metadata()
 
     def fail(self, exc: BaseException) -> None:
         self.error = f"{type(exc).__name__}: {exc}"
+        self.decode_status = "error"
+        self.decode_source = "error"
 
     def close(self) -> None:
         if not self.closed:
+            self.ended = self.ended or timestamp()
             self.content_text = "".join(self.content_parts)
             self.observation_id = getattr(self.observation, "id", None)
+            if self.error:
+                self.decode_status = "error"
+                self.decode_source = "error"
             self.closed = True
             self._update_metadata()
 
@@ -220,9 +328,17 @@ class GenerationMeasurement:
             "ttft_generation_status": status,
             "ttft_generation_source": source,
             "ttft_generation_id": self.observation_id,
+            "decode_tps_status": self.decode_status,
+            "decode_tps_source": self.decode_source,
         })
         if self.ttft_seconds is not None:
             metadata["generation_ttft_seconds"] = self.ttft_seconds
+        if self.decode_tokens_per_second is not None:
+            metadata["generation_decode_tokens_per_second"] = self.decode_tokens_per_second
+            metadata["generation_decode_tokens"] = self.decode_tokens
+            metadata["generation_decode_seconds"] = self.decode_seconds
+        if self.effective_output_tokens_per_second is not None:
+            metadata["generation_effective_tokens_per_second"] = self.effective_output_tokens_per_second
         if self.error:
             metadata["ttft_generation_error"] = self.error[:200]
         return {key: value for key, value in metadata.items() if value is not None}
@@ -265,6 +381,111 @@ class RequestTTFT:
                     and not generation.tool_calls and generation.matches(answer)):
                 return generation
         return None
+
+    def _matching_answer_generation_for_tps(self, answer: str, generation_id: str | None) -> GenerationMeasurement | None:
+        if generation_id:
+            for generation in reversed(self.generations):
+                if generation.observation_id == generation_id:
+                    return generation
+        if not answer.strip():
+            return None
+        for generation in reversed(self.generations):
+            if (generation.purpose in ANSWER_PURPOSES and not generation.tool_calls
+                    and generation.matches(answer)):
+                return generation
+        return None
+
+    def _summarize_throughput(self, answer_text: str, generation_id: str | None, *,
+                              error: Any = None, replay: bool = False) -> dict[str, Any]:
+        if replay or self.replay:
+            return {
+                "decode_tokens_per_second": None,
+                "decode_tokens_per_second_avg": None,
+                "answer_decode_tokens_per_second": None,
+                "effective_output_tokens_per_second": None,
+                "decode_tokens": None,
+                "decode_seconds": None,
+                "decode_generation_count": 0,
+                "tps_status": "not_applicable_replay",
+                "tps_source": "replay",
+            }
+        measured = [
+            g for g in self.generations
+            if g.decode_tokens_per_second is not None and g.decode_tokens > 0
+            and g.decode_seconds is not None and g.decode_seconds > 0
+        ]
+        effective_gens = [
+            g for g in self.generations
+            if g.completion_tokens > 0 and g.call_seconds is not None and g.call_seconds >= MIN_EFFECTIVE_SECONDS
+        ]
+        effective_tps = (
+            _rate(sum(g.completion_tokens for g in effective_gens), sum(g.call_seconds or 0.0 for g in effective_gens))
+            if effective_gens else None
+        )
+        if self.shortcut is not None and not measured:
+            return {
+                "decode_tokens_per_second": None,
+                "decode_tokens_per_second_avg": None,
+                "answer_decode_tokens_per_second": None,
+                "effective_output_tokens_per_second": effective_tps,
+                "decode_tokens": None,
+                "decode_seconds": None,
+                "decode_generation_count": 0,
+                "tps_status": "no_llm_shortcut",
+                "tps_source": str(self.shortcut.get("source") or "shortcut"),
+            }
+        if error and not measured:
+            return {
+                "decode_tokens_per_second": None,
+                "decode_tokens_per_second_avg": None,
+                "answer_decode_tokens_per_second": None,
+                "effective_output_tokens_per_second": effective_tps,
+                "decode_tokens": None,
+                "decode_seconds": None,
+                "decode_generation_count": 0,
+                "tps_status": "error",
+                "tps_source": "error",
+            }
+        if measured:
+            total_tokens = sum(g.decode_tokens for g in measured)
+            total_seconds = sum(g.decode_seconds or 0.0 for g in measured)
+            weighted_tps = _rate(total_tokens, total_seconds)
+            avg_tps = round(statistics.mean(g.decode_tokens_per_second for g in measured if g.decode_tokens_per_second is not None), 4)
+            answer_gen = self._matching_answer_generation_for_tps(answer_text, generation_id)
+            answer_tps = answer_gen.decode_tokens_per_second if answer_gen is not None else None
+            sources = {g.decode_source for g in measured}
+            tps_source = next(iter(sources)) if len(sources) == 1 else "mixed"
+            return {
+                "decode_tokens_per_second": weighted_tps,
+                "decode_tokens_per_second_avg": avg_tps,
+                "answer_decode_tokens_per_second": answer_tps,
+                "effective_output_tokens_per_second": effective_tps,
+                "decode_tokens": total_tokens,
+                "decode_seconds": _seconds(total_seconds),
+                "decode_generation_count": len(measured),
+                "tps_status": "measured",
+                "tps_source": tps_source,
+            }
+        statuses = {g.decode_status for g in self.generations}
+        if "buffered" in statuses:
+            tps_status, tps_source = "buffered", "buffered"
+        elif "insufficient_tokens" in statuses:
+            tps_status, tps_source = "insufficient_tokens", "client_stream"
+        elif "error" in statuses:
+            tps_status, tps_source = "error", "error"
+        else:
+            tps_status, tps_source = "unavailable", "unavailable"
+        return {
+            "decode_tokens_per_second": None,
+            "decode_tokens_per_second_avg": None,
+            "answer_decode_tokens_per_second": None,
+            "effective_output_tokens_per_second": effective_tps,
+            "decode_tokens": None,
+            "decode_seconds": None,
+            "decode_generation_count": 0,
+            "tps_status": tps_status,
+            "tps_source": tps_source,
+        }
 
     def finalize(self, answer: Any = "", *, stopped: str | None = None,
                  error: Any = None, replay: bool = False) -> dict[str, Any]:
@@ -318,6 +539,10 @@ class RequestTTFT:
         shortcut_seconds = None
         if status == "no_llm_shortcut" and first is not None:
             shortcut_seconds = _seconds(first.monotonic - self.started.monotonic)
+        throughput = self._summarize_throughput(
+            answer_text, generation_id if status == "measured" else None,
+            error=error, replay=replay,
+        )
         summary = {
             "answer_ttft_seconds": answer_seconds if status == "measured" else None,
             "agent_ttft_seconds": agent_seconds if status == "measured" else None,
@@ -328,6 +553,7 @@ class RequestTTFT:
             "ttft_generation_id": generation_id if status == "measured" else None,
             "ttft_clock_start": self.clock_start,
             "ttft_measurement_version": TTFT_VERSION,
+            **throughput,
         }
         self._finalized = summary
         return dict(summary)
@@ -448,6 +674,15 @@ def mark_replay_result(result: dict[str, Any], *, source_trace_id: str | None = 
         "ttft_generation_id": None,
         "ttft_clock_start": "replay",
         "ttft_measurement_version": TTFT_VERSION,
+        "decode_tokens_per_second": None,
+        "decode_tokens_per_second_avg": None,
+        "answer_decode_tokens_per_second": None,
+        "effective_output_tokens_per_second": None,
+        "decode_tokens": None,
+        "decode_seconds": None,
+        "decode_generation_count": 0,
+        "tps_status": "not_applicable_replay",
+        "tps_source": "replay",
     }
     result.update(summary)
     result["ttft"] = dict(summary)
@@ -467,6 +702,10 @@ def observation_metadata(result: dict[str, Any]) -> dict[str, str]:
         "answer_ttft_seconds", "agent_ttft_seconds", "shortcut_ttft_seconds",
         "ttft_status", "ttft_source", "ttft_delivery", "ttft_generation_id",
         "ttft_clock_start", "ttft_measurement_version",
+        "decode_tokens_per_second", "decode_tokens_per_second_avg",
+        "answer_decode_tokens_per_second", "effective_output_tokens_per_second",
+        "decode_tokens", "decode_seconds", "decode_generation_count",
+        "tps_status", "tps_source",
     )
     metadata: dict[str, str] = {}
     for key in keys:
@@ -521,15 +760,63 @@ def ttft_score(output: Any) -> dict[str, Any]:
     }
 
 
+def throughput_scores(output: Any) -> list[dict[str, Any]]:
+    """Return numeric decode tok/s scores (weighted, simple avg, final answer), or tps_status."""
+    if not isinstance(output, dict):
+        output = {}
+    values = output
+    if isinstance(output.get("ttft"), dict):
+        values = {**output, **output["ttft"]}
+    meta = observation_metadata(output)
+    scores: list[dict[str, Any]] = []
+    weighted = _number(values.get("decode_tokens_per_second"))
+    if weighted is not None:
+        scores.append({
+            "name": "decode_tokens_per_second", "value": weighted, "data_type": "NUMERIC",
+            "comment": f"token-weighted all-turns decode tok/s ({values.get('tps_source') or 'measured'})",
+            "metadata": meta,
+        })
+        avg_tps = _number(values.get("decode_tokens_per_second_avg"))
+        if avg_tps is not None:
+            scores.append({
+                "name": "decode_tokens_per_second_avg", "value": avg_tps, "data_type": "NUMERIC",
+                "comment": "unweighted average decode tok/s across measured turns",
+                "metadata": meta,
+            })
+        answer_tps = _number(values.get("answer_decode_tokens_per_second"))
+        if answer_tps is not None:
+            scores.append({
+                "name": "answer_decode_tokens_per_second", "value": answer_tps, "data_type": "NUMERIC",
+                "comment": "final accepted answer generation decode tok/s",
+                "metadata": meta,
+            })
+        return scores
+    status = str(values.get("tps_status") or "not_recorded")
+    return [{
+        "name": "tps_status", "value": status, "data_type": "CATEGORICAL",
+        "comment": "Decode tokens/second was not measured for this answer path",
+        "metadata": meta,
+    }]
+
+
 def score_current_result(client: Any, result: dict[str, Any]) -> None:
-    """Score one interactive TTFT value/status on the current root span only."""
+    """Score interactive TTFT and throughput values/statuses on the current root span."""
     if client is None or not hasattr(client, "score_current_span"):
         return
     try:
         client.score_current_span(**ttft_score(result))
     except Exception:
         # Scoring is telemetry and must never change the answer path.
-        return
+        pass
+    has_tps = (isinstance(result, dict)
+               and ("tps_status" in result
+                    or (isinstance(result.get("ttft"), dict) and "tps_status" in result["ttft"])))
+    if has_tps:
+        for score in throughput_scores(result):
+            try:
+                client.score_current_span(**score)
+            except Exception:
+                pass
 
 
 def experiment_ttft_evaluator(*, output: Any, **kwargs: Any) -> dict[str, Any]:
@@ -539,6 +826,11 @@ def experiment_ttft_evaluator(*, output: Any, **kwargs: Any) -> dict[str, Any]:
     also call ``score_current_span`` in experiment tasks.
     """
     return ttft_score(output)
+
+
+def experiment_throughput_evaluator(*, output: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    """Emit per-item decode tok/s scores (weighted, avg, final answer) or tps_status."""
+    return throughput_scores(output)
 
 
 def _percentile(values: list[float], percentile: float) -> float | None:
@@ -635,4 +927,123 @@ def experiment_ttft_run_evaluator(*, item_results: list[Any], **kwargs: Any) -> 
         data_type="CATEGORICAL", comment="Run-level TTFT status distribution")
     add("ttft_source_counts", json.dumps(summary["source_counts"], sort_keys=True, separators=(",", ":")),
         data_type="CATEGORICAL", comment="Run-level TTFT source distribution")
+    return evaluations
+
+
+def _tps_stats(values: list[float], total: int) -> dict[str, Any]:
+    p50 = _percentile(values, 0.50)
+    p95 = _percentile(values, 0.95)
+    return {
+        "count": len(values),
+        "missing_count": max(0, total - len(values)),
+        "mean_tps": round(statistics.mean(values), 4) if values else None,
+        "p50_tps": round(p50, 4) if p50 is not None else None,
+        "p95_tps": round(p95, 4) if p95 is not None else None,
+    }
+
+
+def summarize_throughput(rows: list[Any]) -> dict[str, Any]:
+    """Aggregate per-item decode and end-to-end throughput without mixing shortcuts/replays."""
+    outputs: list[dict[str, Any]] = []
+    for row in rows:
+        if isinstance(row, dict):
+            output = row.get("output")
+            if not isinstance(output, dict):
+                output = row
+        else:
+            output = getattr(row, "output", None)
+            if not isinstance(output, dict):
+                output = {}
+        outputs.append(output)
+    weighted_values: list[float] = []
+    avg_turn_values: list[float] = []
+    answer_values: list[float] = []
+    effective_values: list[float] = []
+    total_tokens = 0
+    total_seconds = 0.0
+    statuses: dict[str, int] = {}
+    sources: dict[str, int] = {}
+    for output in outputs:
+        values = {**output, **output["ttft"]} if isinstance(output.get("ttft"), dict) else output
+        weighted = _number(values.get("decode_tokens_per_second"))
+        avg_turn = _number(values.get("decode_tokens_per_second_avg"))
+        answer_tps = _number(values.get("answer_decode_tokens_per_second"))
+        effective = _number(values.get("effective_output_tokens_per_second"))
+        tokens = _nonneg_int(values.get("decode_tokens"))
+        seconds = _number(values.get("decode_seconds"))
+        if weighted is not None:
+            weighted_values.append(weighted)
+        if avg_turn is not None:
+            avg_turn_values.append(avg_turn)
+        if answer_tps is not None:
+            answer_values.append(answer_tps)
+        if effective is not None:
+            effective_values.append(effective)
+        if tokens > 0 and seconds is not None and seconds > 0:
+            total_tokens += tokens
+            total_seconds += seconds
+        status = str(values.get("tps_status") or "not_recorded")
+        source = str(values.get("tps_source") or "unavailable")
+        statuses[status] = statuses.get(status, 0) + 1
+        sources[source] = sources.get(source, 0) + 1
+    total = len(outputs)
+    all_turns = _tps_stats(weighted_values, total)
+    all_turns["weighted_tps"] = _rate(total_tokens, total_seconds) if total_tokens > 0 and total_seconds > 0 else None
+    all_turns["avg_turn_mean_tps"] = round(statistics.mean(avg_turn_values), 4) if avg_turn_values else None
+    all_turns["total_decode_tokens"] = total_tokens
+    all_turns["total_decode_seconds"] = _seconds(total_seconds) if total_seconds > 0 else 0.0
+    return {
+        "question_count": total,
+        "all_turns": all_turns,
+        "answer": _tps_stats(answer_values, total),
+        "effective_output": _tps_stats(effective_values, total),
+        "status_counts": statuses,
+        "source_counts": sources,
+    }
+
+
+def experiment_throughput_run_evaluator(*, item_results: list[Any], **kwargs: Any) -> list[dict[str, Any]]:
+    """Return run-level decode tok/s aggregates for Langfuse's dataset-run score API."""
+    summary = summarize_throughput(item_results)
+    evaluations: list[dict[str, Any]] = []
+
+    def add(name: str, value: Any, *, data_type: str = "NUMERIC", comment: str) -> None:
+        if value is None:
+            return
+        evaluations.append({
+            "name": name,
+            "value": value,
+            "data_type": data_type,
+            "comment": comment,
+            "metadata": {"ttft_measurement_version": TTFT_VERSION},
+        })
+
+    all_turns = summary["all_turns"]
+    add("tps_decode_weighted", all_turns.get("weighted_tps"),
+        comment="Run-level token-weighted decode tok/s across all measured generations")
+    add("tps_decode_mean", all_turns.get("mean_tps"),
+        comment="Run-level mean of per-question token-weighted decode tok/s")
+    add("tps_decode_avg_turn_mean", all_turns.get("avg_turn_mean_tps"),
+        comment="Run-level mean of per-question unweighted average turn decode tok/s")
+    add("tps_decode_p50", all_turns.get("p50_tps"),
+        comment="Run-level p50 of per-question decode tok/s")
+    add("tps_decode_p95", all_turns.get("p95_tps"),
+        comment="Run-level p95 of per-question decode tok/s")
+    add("tps_measured_count", all_turns.get("count"),
+        comment="Number of experiment items with measured decode tok/s")
+
+    answer = summary["answer"]
+    add("tps_answer_mean", answer.get("mean_tps"),
+        comment="Run-level mean final-answer generation decode tok/s")
+    add("tps_answer_p50", answer.get("p50_tps"),
+        comment="Run-level p50 final-answer generation decode tok/s")
+    add("tps_answer_p95", answer.get("p95_tps"),
+        comment="Run-level p95 final-answer generation decode tok/s")
+    add("tps_answer_count", answer.get("count"),
+        comment="Number of experiment items with measured final-answer decode tok/s")
+
+    add("tps_status_counts", json.dumps(summary["status_counts"], sort_keys=True, separators=(",", ":")),
+        data_type="CATEGORICAL", comment="Run-level decode tok/s status distribution")
+    add("tps_source_counts", json.dumps(summary["source_counts"], sort_keys=True, separators=(",", ":")),
+        data_type="CATEGORICAL", comment="Run-level decode tok/s source distribution")
     return evaluations

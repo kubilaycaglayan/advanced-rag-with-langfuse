@@ -41,10 +41,19 @@ _STREAM_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeo
 _STREAM_FALLBACK_ERRORS = _STREAM_ERRORS + (_StreamUnavailable,)
 
 
+def _emit_output_delta(on_output_delta: Any) -> None:
+    if on_output_delta is not None:
+        try:
+            on_output_delta()
+        except Exception:
+            pass
+
+
 def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, settings: AgentSettings,
                  *, compact: bool = True, num_predict: int | None = None,
                  on_tool_call: Any = None, on_token: Any = None,
                  _allow_stream: bool = True, on_content: Any = None,
+                 on_output_delta: Any = None,
                  stream_for_measurement: bool = False) -> dict[str, Any]:
     base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
     streaming_tools = bool(on_tool_call is not None and tools
@@ -107,6 +116,7 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
                 emitted = True
                 _emit_text(on_token, on_content, content, streamed=True)
             if msg.get("tool_calls"):
+                _emit_output_delta(on_output_delta)
                 for tc in msg["tool_calls"]:
                     tool_calls.append(tc)
                     emitted = True
@@ -127,7 +137,8 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
         if use_stream and (on_token is not None or content_stream) and not emitted and _allow_stream:
             return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
                                 on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False,
-                                on_content=on_content, stream_for_measurement=stream_for_measurement)
+                                on_content=on_content, on_output_delta=on_output_delta,
+                                stream_for_measurement=stream_for_measurement)
         raise
     finally:
         if response is not None:
@@ -226,7 +237,7 @@ def _normalize_chat_result(result: dict[str, Any], settings: AgentSettings) -> d
 
 def _openai_responses_stream(url: str, payload: dict[str, Any], headers: dict[str, str],
                              timeout: Any, settings: AgentSettings, on_token: Any,
-                             on_content: Any = None) -> dict[str, Any]:
+                             on_content: Any = None, on_output_delta: Any = None) -> dict[str, Any]:
     response = requests.post(url, json=payload, headers=headers, timeout=timeout, stream=True)
     try:
         if not response.ok:
@@ -250,10 +261,16 @@ def _openai_responses_stream(url: str, payload: dict[str, Any], headers: dict[st
                 if text:
                     text_parts.append(text)
                     emitted = True
+                    _emit_output_delta(on_output_delta)
                     _emit_text(on_token, on_content, text, streamed=True)
+            elif kind == "response.function_call_arguments.delta":
+                if event.get("delta"):
+                    _emit_output_delta(on_output_delta)
             elif kind in {"response.output_item.added", "response.output_item.done"}:
                 item = event.get("item") or {}
                 if item:
+                    if kind == "response.output_item.added" and item.get("type") == "function_call":
+                        _emit_output_delta(on_output_delta)
                     key = str(item.get("id") or item.get("call_id") or f"index-{len(output_items)}")
                     output_items[key] = item
             elif kind == "response.completed":
@@ -278,7 +295,7 @@ def _openai_responses_stream(url: str, payload: dict[str, Any], headers: dict[st
 
 def _openai_chat_stream(url: str, payload: dict[str, Any], headers: dict[str, str],
                         timeout: Any, settings: AgentSettings, on_token: Any,
-                        on_content: Any = None) -> dict[str, Any]:
+                        on_content: Any = None, on_output_delta: Any = None) -> dict[str, Any]:
     response = requests.post(url, json=payload, headers=headers, timeout=timeout, stream=True)
     try:
         if not response.ok:
@@ -309,8 +326,10 @@ def _openai_chat_stream(url: str, payload: dict[str, Any], headers: dict[str, st
             if content:
                 content_parts.append(content)
                 emitted = True
+                _emit_output_delta(on_output_delta)
                 _emit_text(on_token, on_content, content, streamed=True)
             for call in delta.get("tool_calls") or []:
+                _emit_output_delta(on_output_delta)
                 index = call.get("index")
                 if not isinstance(index, int):
                     index = len(calls)
@@ -344,13 +363,15 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
                 settings: AgentSettings, *, compact: bool = True, num_predict: int | None = None,
                 on_tool_call: Any = None, on_token: Any = None,
                 _allow_stream: bool = True, on_content: Any = None,
+                on_output_delta: Any = None,
                 stream_for_measurement: bool = False) -> dict[str, Any]:
     """Call the configured query-agent provider and normalize its response to the Ollama chat shape."""
     content_stream = bool(on_content is not None and stream_for_measurement)
     if settings.provider == "ollama":
         return _ollama_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
                             on_tool_call=on_tool_call, on_token=on_token, _allow_stream=_allow_stream,
-                            on_content=on_content, stream_for_measurement=stream_for_measurement)
+                            on_content=on_content, on_output_delta=on_output_delta,
+                            stream_for_measurement=stream_for_measurement)
     if settings.provider != "openai":
         raise ValueError(f"unsupported query-agent provider {settings.provider!r}")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -410,12 +431,13 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
                     "https://api.openai.com/v1/responses", payload,
                     {"Authorization": f"Bearer {api_key}"},
                     (runtime_limits().http_connect_seconds, runtime_limits().openai_responses_read_seconds),
-                    settings, emit, on_content)
+                    settings, emit, on_content, on_output_delta)
             except _STREAM_FALLBACK_ERRORS:
                 if not emitted:
                     return _agent_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
                                        on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False,
-                                       on_content=on_content, stream_for_measurement=stream_for_measurement)
+                                       on_content=on_content, on_output_delta=on_output_delta,
+                                       stream_for_measurement=stream_for_measurement)
                 raise
         record_request(payload, messages, settings, "responses")
         response = requests.post("https://api.openai.com/v1/responses", json=payload,
@@ -476,12 +498,13 @@ def _agent_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | No
                 "https://api.openai.com/v1/chat/completions", payload,
                 {"Authorization": f"Bearer {api_key}"},
                 (runtime_limits().http_connect_seconds, runtime_limits().openai_chat_read_seconds),
-                settings, emit, on_content)
+                settings, emit, on_content, on_output_delta)
         except _STREAM_FALLBACK_ERRORS:
             if not emitted:
                 return _agent_chat(messages, tools, settings, compact=compact, num_predict=num_predict,
                                    on_tool_call=on_tool_call, on_token=on_token, _allow_stream=False,
-                                   on_content=on_content, stream_for_measurement=stream_for_measurement)
+                                   on_content=on_content, on_output_delta=on_output_delta,
+                                   stream_for_measurement=stream_for_measurement)
             raise
     record_request(payload, messages, settings, "chat_completions")
     response = requests.post("https://api.openai.com/v1/chat/completions", json=payload,
@@ -534,6 +557,9 @@ def _record_agent_usage(state: AgentState, reply: dict[str, Any], purpose: str) 
         detail["load_ms"] = round(int(reply.get("load_duration") or 0) / 1_000_000, 1)
         detail["prompt_eval_ms"] = round(int(reply.get("prompt_eval_duration") or 0) / 1_000_000, 1)
         detail["eval_ms"] = round(int(reply.get("eval_duration") or 0) / 1_000_000, 1)
+        eval_duration_ns = int(reply.get("eval_duration") or 0)
+        if completion > 0 and eval_duration_ns > 0:
+            detail["decode_tokens_per_second"] = round(completion * 1_000_000_000 / eval_duration_ns, 4)
     state.usage["call_details"].append(detail)
     if usage.get("provider") == "openai":
         logger.info("OpenAI query-agent usage purpose=%s model=%s input_tokens=%d output_tokens=%d cached_input_tokens=%d reasoning_tokens=%d estimated_cost_usd=%s",
@@ -574,6 +600,7 @@ def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                 chat_kwargs["on_token"] = stream_token
             if generation_measurement is not None:
                 chat_kwargs["on_content"] = generation_measurement.on_content
+                chat_kwargs["on_output_delta"] = generation_measurement.on_output_delta
                 chat_kwargs["stream_for_measurement"] = generation_measurement.request.measurement_streaming
             reply = _agent_chat(messages, tools, state.settings, compact=compact, num_predict=num_predict,
                                 **chat_kwargs)
@@ -587,6 +614,11 @@ def _tracked_agent_chat(state: AgentState, messages: list[dict[str, Any]],
                 # delta before the tool runs; the final result will replace it if needed.
                 stream.start_candidate()
         usage = _record_agent_usage(state, reply, purpose)
+        if generation_measurement is not None:
+            if "decode_tokens_per_second" not in usage and generation_measurement.decode_tokens_per_second is not None:
+                usage["decode_tokens_per_second"] = generation_measurement.decode_tokens_per_second
+            if generation_measurement.effective_output_tokens_per_second is not None:
+                usage["effective_output_tokens_per_second"] = generation_measurement.effective_output_tokens_per_second
         message = reply.get("message") or {}
         generation_metadata = {
             **context_measurements, "provider": state.settings.provider, "purpose": purpose,

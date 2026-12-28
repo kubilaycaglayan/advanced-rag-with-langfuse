@@ -30,9 +30,22 @@ def local_generate(messages: list[dict[str, str]], model: str, budgets: tuple[in
                 message = data.get("message", {})
                 text, thinking = message.get("content", "").strip(), message.get("thinking")
                 if text:
+                    eval_count = int(data.get("eval_count") or 0)
+                    eval_duration_ns = int(data.get("eval_duration") or 0)
+                    metadata: dict[str, object] = {}
+                    if thinking:
+                        metadata["thinking"] = thinking
+                    if eval_duration_ns > 0:
+                        metadata["eval_ms"] = round(eval_duration_ns / 1_000_000, 1)
+                        if eval_count > 0:
+                            metadata["generation_decode_tokens_per_second"] = round(
+                                eval_count * 1_000_000_000 / eval_duration_ns, 4
+                            )
+                            metadata["decode_tps_status"] = "measured"
+                            metadata["decode_tps_source"] = "provider_eval_duration"
                     _update(obs, output=text,
                             usage_details={"input": data.get("prompt_eval_count"), "output": data.get("eval_count")},
-                            **({"metadata": {"thinking": thinking}} if thinking else {}))
+                            **({"metadata": metadata} if metadata else {}))
                     return text
             except requests.RequestException as exc:
                 last_error = exc

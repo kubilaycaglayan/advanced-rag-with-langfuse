@@ -38,8 +38,10 @@ from app.pipelines.resolver import resolve
 from app.answering.execution import execute_question as run_resolved_pipeline
 from app.prompt_assets import ManagedJudgePrompt
 from app.prompt_assets import load_managed_evaluators
-from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
-                      finalize_experiment_result, mark_shortcut, summarize_ttft, ttft_request)
+from app.ttft import (experiment_throughput_evaluator, experiment_throughput_run_evaluator,
+                      experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, mark_shortcut, summarize_throughput,
+                      summarize_ttft, ttft_request)
 from functools import partial
 from langfuse import Langfuse
 from app.observability import trace_scope as propagate_attributes
@@ -284,8 +286,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                                     managed_prompt=ManagedJudgePrompt(managed_evaluators["citation_support_v1"]),
                                     evaluator_version=managed_evaluators["citation_support_v1"]["version"],
                                     managed_evaluator_id=managed_evaluators["citation_support_v1"]["id"]),
-                            experiment_ttft_evaluator],
-                run_evaluators=[experiment_ttft_run_evaluator],
+                            experiment_ttft_evaluator,
+                            experiment_throughput_evaluator],
+                run_evaluators=[experiment_ttft_run_evaluator, experiment_throughput_run_evaluator],
                 max_concurrency=1,
                 metadata=experiment_metadata, _dataset_version=version)
         finally:
@@ -422,6 +425,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                               if not row.get("failed") and row.get("correctness_score") is None),
                           "scores": summaries, "codex_usage": codex_usage, "agent_usage": agent_usage,
                           "ttft": summarize_ttft(item_results),
+                          "throughput": summarize_throughput(item_results),
                           "abstention_count": sum(1 for row in item_results
                               if isinstance(row["output"], dict) and is_explicit_abstention(str(row["output"].get("answer", "")))),
                           "telemetry_failure_count": len(telemetry_failures), "telemetry_errors": telemetry_failures,

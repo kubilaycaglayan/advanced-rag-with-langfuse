@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from typing import Any
 
-from app.ttft import summarize_ttft
+from app.ttft import summarize_throughput, summarize_ttft
 
 
 DEFAULT_WINDOW = timedelta(days=30)
@@ -80,13 +80,22 @@ def metrics_report(client: Any, *, trace_id: str | None = None,
         {"measure": "timeToFirstToken", "aggregation": "avg"},
         {"measure": "timeToFirstToken", "aggregation": "p50"},
         {"measure": "timeToFirstToken", "aggregation": "p95"},
+        {"measure": "outputTokensPerSecond", "aggregation": "avg"},
+        {"measure": "outputTokensPerSecond", "aggregation": "p50"},
+        {"measure": "outputTokensPerSecond", "aggregation": "p95"},
     ]
     generation = _metrics(client, _query(
         "observations", generation_measures, _filters(trace_id=trace_id, session_id=session_id, generation=True),
         start, end,
     ))
     score_rows: dict[str, list[dict[str, Any]]] = {}
-    for name in ("answer_ttft_seconds", "shortcut_ttft_seconds"):
+    for name in (
+        "answer_ttft_seconds",
+        "shortcut_ttft_seconds",
+        "decode_tokens_per_second",
+        "decode_tokens_per_second_avg",
+        "answer_decode_tokens_per_second",
+    ):
         measures = [
             {"measure": "count", "aggregation": "count"},
             {"measure": "value", "aggregation": "avg"},
@@ -101,6 +110,10 @@ def metrics_report(client: Any, *, trace_id: str | None = None,
         "scores-categorical", [{"measure": "count", "aggregation": "count"}],
         _filters(trace_id=trace_id, session_id=session_id, name="ttft_status"), start, end,
     ))
+    tps_status_rows = _metrics(client, _query(
+        "scores-categorical", [{"measure": "count", "aggregation": "count"}],
+        _filters(trace_id=trace_id, session_id=session_id, name="tps_status"), start, end,
+    ))
     return {
         "trace_id": trace_id,
         "session_id": session_id,
@@ -108,12 +121,17 @@ def metrics_report(client: Any, *, trace_id: str | None = None,
         "toTimestamp": end,
         "units": {
             "generation_timeToFirstToken": "milliseconds",
+            "generation_outputTokensPerSecond": "tokens/second",
             "answer_ttft_seconds": "seconds",
             "shortcut_ttft_seconds": "seconds",
+            "decode_tokens_per_second": "tokens/second",
+            "decode_tokens_per_second_avg": "tokens/second",
+            "answer_decode_tokens_per_second": "tokens/second",
         },
         "generation": generation,
         "scores": score_rows,
         "ttft_status": status_rows,
+        "tps_status": tps_status_rows,
     }
 
 
@@ -129,6 +147,7 @@ def experiment_report(client: Any, rows: list[dict[str, Any]], **kwargs: Any) ->
     """Return local experiment aggregates plus native rows for each item trace."""
     return {
         "local": summarize_ttft(rows),
+        "local_throughput": summarize_throughput(rows),
         "traces": [trace_report(client, row["trace_id"], **kwargs)
                    for row in rows if row.get("trace_id")],
     }

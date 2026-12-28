@@ -22,8 +22,10 @@ from app.observability import observation, trace_scope, update, use_client
 from app.pipelines.catalog import load_catalog
 from app.pipelines.resolver import resolve
 from app.prompt_assets import ManagedJudgePrompt, load_managed_evaluators
-from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
-                      finalize_experiment_result, measure_generation, summarize_ttft, ttft_request)
+from app.ttft import (experiment_throughput_evaluator, experiment_throughput_run_evaluator,
+                      experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, measure_generation, summarize_throughput,
+                      summarize_ttft, ttft_request)
 
 
 DEFAULT_PLAN = Path(__file__).resolve().parents[2] / "docs/experiments/direct-model-baseline.json"
@@ -44,10 +46,15 @@ def _usage(reply: dict[str, Any], provider: str, model: str) -> dict[str, Any]:
     usage = reply.get("provider_usage") or {}
     incoming = int(usage.get("prompt_tokens", reply.get("prompt_eval_count", 0)) or 0)
     outgoing = int(usage.get("completion_tokens", reply.get("eval_count", 0)) or 0)
-    return {"provider": provider, "model": model, "input_tokens": incoming,
-            "output_tokens": outgoing, "total_tokens": int(usage.get("total_tokens") or incoming + outgoing),
-            "cached_input_tokens": int(usage.get("cached_prompt_tokens") or 0),
-            "reasoning_tokens": int(usage.get("reasoning_tokens") or 0)}
+    result = {"provider": provider, "model": model, "input_tokens": incoming,
+              "output_tokens": outgoing, "total_tokens": int(usage.get("total_tokens") or incoming + outgoing),
+              "cached_input_tokens": int(usage.get("cached_prompt_tokens") or 0),
+              "reasoning_tokens": int(usage.get("reasoning_tokens") or 0)}
+    eval_duration_ns = int(reply.get("eval_duration") or 0)
+    if outgoing > 0 and eval_duration_ns > 0:
+        result["eval_ms"] = round(eval_duration_ns / 1_000_000, 1)
+        result["decode_tokens_per_second"] = round(outgoing * 1_000_000_000 / eval_duration_ns, 4)
+    return result
 
 
 def _answer(question: str, *, titles: list[str], author: str, settings: Any, client: Any) -> dict[str, Any]:
@@ -62,6 +69,7 @@ def _answer(question: str, *, titles: list[str], author: str, settings: Any, cli
             chat_kwargs: dict[str, Any] = {}
             if generation_measurement is not None:
                 chat_kwargs["on_content"] = generation_measurement.on_content
+                chat_kwargs["on_output_delta"] = generation_measurement.on_output_delta
                 chat_kwargs["stream_for_measurement"] = generation_measurement.request.measurement_streaming
             reply = _agent_chat(messages, None, settings, compact=False, **chat_kwargs)
             if generation_measurement is not None:
@@ -70,6 +78,9 @@ def _answer(question: str, *, titles: list[str], author: str, settings: Any, cli
             if not answer:
                 raise ValueError("model returned an empty answer")
             usage = _usage(reply, settings.provider, settings.model)
+            if generation_measurement is not None and "decode_tokens_per_second" not in usage:
+                if generation_measurement.decode_tokens_per_second is not None:
+                    usage["decode_tokens_per_second"] = generation_measurement.decode_tokens_per_second
             latency = round(time.perf_counter() - started, 4)
             metadata = {"latency_seconds": latency, **usage}
             if generation_measurement is not None:
@@ -186,8 +197,9 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
                     evaluators=[partial(correctness, evaluator_id=evaluator_id, langfuse_client=client,
                         spec=CORRECTNESS_SPECS[evaluator_name], managed_prompt=ManagedJudgePrompt(evaluator),
                         evaluator_version=evaluator["version"], managed_evaluator_id=evaluator["id"]),
-                        experiment_ttft_evaluator],
-                    run_evaluators=[experiment_ttft_run_evaluator],
+                        experiment_ttft_evaluator,
+                        experiment_throughput_evaluator],
+                    run_evaluators=[experiment_ttft_run_evaluator, experiment_throughput_run_evaluator],
                     max_concurrency=1, metadata={"execution_id": execution_id, "baseline_mode": "direct-model-no-rag",
                                                  "pipeline_version_for_model_selection": resolved.version,
                                                  "model": settings.model, "provider": settings.provider,
@@ -205,6 +217,7 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
                               "dataset_run_id": result.dataset_run_id, "dataset_run_url": result.dataset_run_url,
                               "mean_correctness": sum(values) / len(values) if values else None,
                               "ttft": summarize_ttft(rows),
+                              "throughput": summarize_throughput(rows),
                               "scored_count": len(values),
                               "failed_answer_count": sum(bool(row["output"].get("error")) for row in rows),
                               "evaluation_failure_count": sum(score.get("name") == f"{evaluator_name}_error"
@@ -215,6 +228,7 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
             summary["datasets"][dataset_name] = {"results": str(path), "run_url": result.dataset_run_url,
                                                  "mean_correctness": dataset_result["mean_correctness"],
                                                  "ttft": dataset_result["ttft"],
+                                                 "throughput": dataset_result["throughput"],
                                                  "item_count": len(items), "scored_count": len(values),
                                                  "failed_answer_count": dataset_result["failed_answer_count"],
                                                  "evaluation_failure_count": dataset_result["evaluation_failure_count"]}

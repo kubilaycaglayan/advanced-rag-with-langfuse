@@ -21,9 +21,10 @@ from app.models.agent_context import record_request
 from app.agent.state import AgentSettings
 from app.pipelines.config import ResolvedPipelineConfig
 from app.ttft import (
-    GenerationMeasurement, RequestTTFT, Timestamp, experiment_ttft_evaluator,
+    GenerationMeasurement, RequestTTFT, Timestamp, experiment_throughput_evaluator,
+    experiment_throughput_run_evaluator, experiment_ttft_evaluator,
     experiment_ttft_run_evaluator, finalize_experiment_result, mark_replay_result, mark_shortcut,
-    score_current_result,
+    score_current_result, summarize_throughput,
     summarize_ttft, ttft_request, current_ttft,
 )
 from app.ttft_report import session_report
@@ -51,9 +52,12 @@ class Observation:
 
 
 class Response:
-    def __init__(self, lines=(), payload=None):
+    def __init__(self, lines=(), payload=None, headers=None, ok=True, status_code=200):
         self.lines = list(lines)
         self.payload = payload or {}
+        self.headers = dict(headers or {})
+        self.ok = ok
+        self.status_code = status_code
         self.closed = False
 
     def raise_for_status(self):
@@ -376,9 +380,9 @@ class InteractiveTTFTTests(unittest.TestCase):
             client = self.finish(result)
         self.assertEqual(result["ttft_status"], "buffered")
         self.assertIsNone(result["answer_ttft_seconds"])
-        score = client.score_current_span.call_args.kwargs
-        self.assertEqual(score["name"], "ttft_status")
-        self.assertEqual(score["data_type"], "CATEGORICAL")
+        scores = {call.kwargs["name"]: call.kwargs for call in client.score_current_span.call_args_list}
+        self.assertIn("ttft_status", scores)
+        self.assertEqual(scores["ttft_status"]["data_type"], "CATEGORICAL")
 
     def test_live_streamed_ask_gets_one_numeric_score(self):
         obs = Observation()
@@ -397,10 +401,9 @@ class InteractiveTTFTTests(unittest.TestCase):
         self.assertEqual(result["answer_ttft_seconds"], 5.0)
         self.assertEqual(list(obs.updates[-1]["metadata"].keys()), ["ttft_json"])
         self.assertEqual(float(json.loads(obs.updates[-1]["metadata"]["ttft_json"])["answer_ttft_seconds"]), 5.0)
-        client.score_current_span.assert_called_once()
-        score = client.score_current_span.call_args.kwargs
-        self.assertEqual(score["name"], "answer_ttft_seconds")
-        self.assertEqual(score["data_type"], "NUMERIC")
+        scores = {call.kwargs["name"]: call.kwargs for call in client.score_current_span.call_args_list}
+        self.assertIn("answer_ttft_seconds", scores)
+        self.assertEqual(scores["answer_ttft_seconds"]["data_type"], "NUMERIC")
 
     def test_execute_question_citation_rewrite_keeps_live_ttft(self):
         resolved = SimpleNamespace(
@@ -441,7 +444,8 @@ class InteractiveTTFTTests(unittest.TestCase):
             client = self.finish(result)
         self.assertEqual(result["ttft_status"], "submit_answer_buffered")
         self.assertIsNone(result["answer_ttft_seconds"])
-        self.assertEqual(client.score_current_span.call_args.kwargs["name"], "ttft_status")
+        scores = {call.kwargs["name"]: call.kwargs for call in client.score_current_span.call_args_list}
+        self.assertIn("ttft_status", scores)
 
 
 class ProviderTTFTTests(unittest.TestCase):
@@ -674,17 +678,198 @@ class MetricsReportTests(unittest.TestCase):
         report = session_report(client, "session-1",
                                 from_timestamp="2026-01-01T00:00:00Z",
                                 to_timestamp="2026-01-02T00:00:00Z")
-        self.assertEqual(len(queries), 4)
+        self.assertEqual(len(queries), 8)
         self.assertEqual(queries[0]["view"], "observations")
+        self.assertIn({"measure": "outputTokensPerSecond", "aggregation": "avg"}, queries[0]["metrics"])
         self.assertIn({"column": "type", "operator": "=", "value": "GENERATION", "type": "string"},
                       queries[0]["filters"])
         self.assertIn({"column": "sessionId", "operator": "=", "value": "session-1", "type": "string"},
                       queries[0]["filters"])
-        self.assertEqual([query["filters"][-1]["value"] for query in queries[1:]],
-                         ["answer_ttft_seconds", "shortcut_ttft_seconds", "ttft_status"])
+        self.assertEqual([query["filters"][-1]["value"] for query in queries[1:]], [
+            "answer_ttft_seconds", "shortcut_ttft_seconds",
+            "decode_tokens_per_second", "decode_tokens_per_second_avg",
+            "answer_decode_tokens_per_second", "ttft_status", "tps_status",
+        ])
         self.assertEqual(queries[-1]["view"], "scores-categorical")
         self.assertEqual(report["generation"], [{"value": 123}])
         self.assertEqual(report["units"]["generation_timeToFirstToken"], "milliseconds")
+        self.assertEqual(report["units"]["generation_outputTokensPerSecond"], "tokens/second")
+        self.assertEqual(report["units"]["decode_tokens_per_second"], "tokens/second")
+
+
+class ThroughputTests(unittest.TestCase):
+    def test_ollama_uses_server_eval_duration_for_streamed_and_buffered_calls(self):
+        request = RequestTTFT(ts(100), "http_request", measurement_streaming=False)
+        obs = Observation("gen-ollama-buf")
+        gen = GenerationMeasurement(obs, "tool selection and answer", ts(100), request)
+        request.generations.append(gen)
+        with patch("app.ttft.timestamp", return_value=ts(105)):
+            gen.finish({
+                "message": {"content": "Hello world", "tool_calls": []},
+                "eval_count": 100,
+                "eval_duration": 2_000_000_000,  # 2.0s -> 50.0 tok/s
+            })
+        self.assertEqual(gen.decode_status, "measured")
+        self.assertEqual(gen.decode_source, "provider_eval_duration")
+        self.assertEqual(gen.decode_tokens_per_second, 50.0)
+        self.assertEqual(gen.effective_output_tokens_per_second, 20.0)
+        self.assertEqual(obs.metadata["generation_decode_tokens_per_second"], 50.0)
+        summary = request.finalize("Hello world")
+        self.assertEqual(summary["ttft_status"], "buffered")
+        self.assertEqual(summary["tps_status"], "measured")
+        self.assertEqual(summary["decode_tokens_per_second"], 50.0)
+        self.assertEqual(summary["decode_tokens_per_second_avg"], 50.0)
+        self.assertEqual(summary["answer_decode_tokens_per_second"], 50.0)
+
+    def test_openai_responses_subtracts_reasoning_tokens_for_visible_decode(self):
+        request = RequestTTFT(ts(100), "experiment_task", measurement_streaming=True)
+        obs = Observation("gen-oai-resp")
+        gen = GenerationMeasurement(obs, "tool selection and answer", ts(100), request)
+        request.generations.append(gen)
+        with patch("app.ttft.timestamp", return_value=ts(106)):
+            gen.on_content("Visible answer", streamed=True)
+        with patch("app.ttft.timestamp", return_value=ts(108)):
+            gen.finish({
+                "message": {"content": "Visible answer", "tool_calls": []},
+                "provider_usage": {
+                    "provider": "openai", "model": "gpt-test",
+                    "prompt_tokens": 200, "completion_tokens": 560, "total_tokens": 760,
+                    "cached_prompt_tokens": 0, "reasoning_tokens": 500,
+                },
+            })
+        # Visible tokens = 560 - 500 = 60 over 2.0s -> 30.0 tok/s (not 280.0 tok/s!)
+        self.assertEqual(gen.decode_status, "measured")
+        self.assertEqual(gen.decode_source, "client_stream_visible")
+        self.assertEqual(gen.decode_tokens_per_second, 30.0)
+        # End-to-end companion = 560 / 8.0s -> 70.0 tok/s
+        self.assertEqual(gen.effective_output_tokens_per_second, 70.0)
+
+    def test_openai_buffered_keeps_decode_tps_unavailable_with_companion_effective_rate(self):
+        request = RequestTTFT(ts(100), "http_request", measurement_streaming=False)
+        obs = Observation("gen-oai-buf")
+        gen = GenerationMeasurement(obs, "tool selection and answer", ts(100), request)
+        request.generations.append(gen)
+        with patch("app.ttft.timestamp", return_value=ts(104)):
+            gen.finish({
+                "message": {"content": "Buffered reply", "tool_calls": []},
+                "provider_usage": {
+                    "provider": "openai", "model": "gpt-6-luna",
+                    "prompt_tokens": 100, "completion_tokens": 80, "total_tokens": 180,
+                    "cached_prompt_tokens": 0, "reasoning_tokens": 0,
+                },
+            })
+        self.assertEqual(gen.decode_status, "buffered")
+        self.assertIsNone(gen.decode_tokens_per_second)
+        self.assertEqual(gen.effective_output_tokens_per_second, 20.0)
+        summary = request.finalize("Buffered reply")
+        self.assertEqual(summary["tps_status"], "buffered")
+        self.assertIsNone(summary["decode_tokens_per_second"])
+        self.assertEqual(summary["effective_output_tokens_per_second"], 20.0)
+        scores = experiment_throughput_evaluator(output=summary)
+        self.assertEqual(len(scores), 1)
+        self.assertEqual(scores[0]["name"], "tps_status")
+        self.assertEqual(scores[0]["value"], "buffered")
+
+    def test_openai_streamed_tool_turn_records_first_output_without_setting_ttft(self):
+        sse = [
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"semantic_search","arguments":"{\\"q\\":\\"x\\"}"}}]}}]}',
+            "",
+            'data: {"choices":[],"usage":{"prompt_tokens":50,"completion_tokens":40,"total_tokens":90}}',
+            "",
+            "data: [DONE]",
+            "",
+        ]
+        response = Response(sse, headers={"content-type": "text/event-stream"})
+        settings = AgentSettings(provider="openai", model="gpt-6-luna", reasoning_effort="none")
+        request = RequestTTFT(ts(100), "experiment_task", measurement_streaming=True)
+        obs = Observation("gen-tool")
+        gen = GenerationMeasurement(obs, "tool selection and answer", ts(100), request)
+        request.generations.append(gen)
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}), \
+             patch("app.models.agent.requests.post", return_value=response), \
+             patch("app.ttft.timestamp", side_effect=[ts(101), ts(102)]):
+            reply = _agent_chat(
+                [{"role": "user", "content": "Q"}], None, settings,
+                on_content=gen.on_content, on_output_delta=gen.on_output_delta,
+                stream_for_measurement=True,
+            )
+            gen.finish(reply)
+        self.assertIsNone(gen.first_content)
+        self.assertIsNone(gen.ttft_seconds)
+        self.assertEqual(gen.decode_status, "measured")
+        self.assertEqual(gen.decode_source, "client_stream")
+        self.assertEqual(gen.decode_tokens_per_second, 40.0)
+
+    def test_multi_turn_weighted_average_and_final_answer_tps_and_run_evaluator(self):
+        request = RequestTTFT(ts(100), "experiment_task", measurement_streaming=True)
+        # Turn 1 (tool call): 20 tokens in 1.0s -> 20 tok/s
+        g1 = GenerationMeasurement(Observation("g1"), "tool selection and answer", ts(100), request)
+        request.generations.append(g1)
+        with patch("app.ttft.timestamp", return_value=ts(101.5)):
+            g1.finish({"message": {"content": "", "tool_calls": [{"function": {"name": "s"}}]},
+                       "eval_count": 20, "eval_duration": 1_000_000_000})
+        # Turn 2 (final answer): 180 tokens in 3.0s -> 60 tok/s
+        g2 = GenerationMeasurement(Observation("g2"), "tool selection and answer", ts(102), request)
+        request.generations.append(g2)
+        with patch("app.ttft.timestamp", return_value=ts(102.5)):
+            g2.on_content("Final answer", streamed=True)
+        with patch("app.ttft.timestamp", return_value=ts(105.5)):
+            g2.finish({"message": {"content": "Final answer", "tool_calls": []},
+                       "eval_count": 180, "eval_duration": 3_000_000_000})
+
+        result = {"answer": "Final answer", "agent_stopped": "content"}
+        client = SimpleNamespace(update_current_span=Mock())
+        finalize_experiment_result(result, request, client)
+        # Token-weighted: (20 + 180) / (1 + 3) = 50.0 tok/s; simple avg: (20 + 60) / 2 = 40.0 tok/s; final answer: 60.0 tok/s
+        self.assertEqual(result["decode_tokens_per_second"], 50.0)
+        self.assertEqual(result["decode_tokens_per_second_avg"], 40.0)
+        self.assertEqual(result["answer_decode_tokens_per_second"], 60.0)
+        # Packed into the single ttft_json span attribute (0 extra OTel attributes)
+        span_meta = client.update_current_span.call_args.kwargs["metadata"]
+        self.assertEqual(list(span_meta.keys()), ["ttft_json"])
+        packed = json.loads(span_meta["ttft_json"])
+        self.assertEqual(float(packed["decode_tokens_per_second"]), 50.0)
+        self.assertEqual(float(packed["answer_decode_tokens_per_second"]), 60.0)
+
+        item_scores = {s["name"]: s for s in experiment_throughput_evaluator(output=result)}
+        self.assertEqual(item_scores["decode_tokens_per_second"]["value"], 50.0)
+        self.assertEqual(item_scores["decode_tokens_per_second_avg"]["value"], 40.0)
+        self.assertEqual(item_scores["answer_decode_tokens_per_second"]["value"], 60.0)
+
+        shortcut_row = mark_replay_result({"answer": "old", "decode_tokens_per_second": 99.0})
+        self.assertIsNone(shortcut_row["decode_tokens_per_second"])
+        self.assertEqual(shortcut_row["tps_status"], "not_applicable_replay")
+
+        run_summary = summarize_throughput([{"output": result}, {"output": shortcut_row}])
+        self.assertEqual(run_summary["all_turns"]["count"], 1)
+        self.assertEqual(run_summary["all_turns"]["weighted_tps"], 50.0)
+        self.assertEqual(run_summary["all_turns"]["avg_turn_mean_tps"], 40.0)
+        self.assertEqual(run_summary["answer"]["mean_tps"], 60.0)
+
+        run_scores = {s["name"]: s for s in experiment_throughput_run_evaluator(
+            item_results=[SimpleNamespace(output=result), SimpleNamespace(output=shortcut_row)]
+        )}
+        self.assertEqual(run_scores["tps_decode_weighted"]["value"], 50.0)
+        self.assertEqual(run_scores["tps_decode_avg_turn_mean"]["value"], 40.0)
+        self.assertEqual(run_scores["tps_answer_mean"]["value"], 60.0)
+        self.assertEqual(run_scores["tps_measured_count"]["value"], 1)
+
+    def test_local_generate_records_decode_tps_in_generation_metadata(self):
+        from app.models.local import local_generate
+        obs = Observation("local-gen")
+        fake_response = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "message": {"content": "rewritten query"},
+                "prompt_eval_count": 30, "eval_count": 15, "eval_duration": 300_000_000,
+            },
+        )
+        with patch("app.models.local.requests.post", return_value=fake_response), \
+             patch("app.models.local._observe", side_effect=lambda *a, **k: nullcontext(obs)):
+            out = local_generate([{"role": "user", "content": "q"}], "qwen3:8b", (64,))
+        self.assertEqual(out, "rewritten query")
+        self.assertEqual(obs.metadata["generation_decode_tokens_per_second"], 50.0)
+        self.assertEqual(obs.metadata["decode_tps_status"], "measured")
 
 
 if __name__ == "__main__":

@@ -27,8 +27,10 @@ from app.experiments.telemetry import _client, _flush_client, _verify_trace_uplo
 from app.identity import dataset_snapshot, source_manifest
 from app.observability import observation, trace_scope, update, use_client
 from app.prompt_assets import ManagedJudgePrompt, load_managed_evaluators
-from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
-                      finalize_experiment_result, measure_generation, summarize_ttft, ttft_request)
+from app.ttft import (experiment_throughput_evaluator, experiment_throughput_run_evaluator,
+                      experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, measure_generation, summarize_throughput,
+                      summarize_ttft, ttft_request)
 
 
 DEFAULT_PLAN = Path(__file__).resolve().parents[2] / "docs/experiments/full-corpus-qwen4-baseline.json"
@@ -238,6 +240,9 @@ def _usage(reply: dict[str, Any], model: str) -> dict[str, Any]:
     ):
         if reply.get(key) is not None:
             usage[out_key] = round(int(reply[key] or 0) / 1_000_000, 1)
+    eval_duration_ns = int(reply.get("eval_duration") or 0)
+    if outgoing > 0 and eval_duration_ns > 0:
+        usage["decode_tokens_per_second"] = round(outgoing * 1_000_000_000 / eval_duration_ns, 4)
     return usage
 
 
@@ -561,8 +566,9 @@ def run(
                             managed_evaluator_id=evaluator["id"],
                         ),
                         experiment_ttft_evaluator,
+                        experiment_throughput_evaluator,
                     ],
-                    run_evaluators=[experiment_ttft_run_evaluator],
+                    run_evaluators=[experiment_ttft_run_evaluator, experiment_throughput_run_evaluator],
                     max_concurrency=1,
                     metadata={
                         "execution_id": execution_id,
@@ -615,6 +621,7 @@ def run(
                 "mean_correctness": sum(values) / len(values) if values else None,
                 "mean_latency_seconds": round(sum(latencies) / len(latencies), 4) if latencies else None,
                 "ttft": summarize_ttft(rows),
+                "throughput": summarize_throughput(rows),
                 "scored_count": len(values),
                 "failed_answer_count": sum(bool((row["output"] or {}).get("error")) for row in rows),
                 "evaluation_failure_count": sum(
@@ -632,6 +639,7 @@ def run(
                 "mean_correctness": dataset_result["mean_correctness"],
                 "mean_latency_seconds": dataset_result["mean_latency_seconds"],
                 "ttft": dataset_result["ttft"],
+                "throughput": dataset_result["throughput"],
                 "item_count": len(items),
                 "scored_count": len(values),
                 "failed_answer_count": dataset_result["failed_answer_count"],
