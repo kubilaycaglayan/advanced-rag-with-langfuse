@@ -58,9 +58,12 @@ def _seconds(value: float | None) -> float | None:
 # answer preparation removes them.
 _CITATION_TOKEN = r"\[(?:[A-Za-z0-9]{8}|E\d+)\]"
 _CITATION_RE = re.compile(_CITATION_TOKEN, re.IGNORECASE)
+_OPAQUE_CITATION_RE = re.compile(r"\[(?!E\d+\])[A-Za-z0-9]{8}\]", re.IGNORECASE)
+_LABEL_CITATION_RE = re.compile(r"\[E\d+\]", re.IGNORECASE)
 _TRAILING_CITATIONS_RE = re.compile(
     r"\n+\s*(?:" + _CITATION_TOKEN + r"\s*)+$", re.IGNORECASE
 )
+_CITATION_FREE_PUNCTUATION_RE = re.compile(r"\s+([.,;:!?])")
 
 
 def answer_match_key(value: Any) -> str:
@@ -70,15 +73,38 @@ def answer_match_key(value: Any) -> str:
     return " ".join(text.split())
 
 
+def _citation_cleanup_key(value: Any) -> str:
+    """Remove citation metadata and normalize spacing left by finalization."""
+    text = _CITATION_RE.sub("", str(value or ""))
+    text = _CITATION_FREE_PUNCTUATION_RE.sub(r"\1", text)
+    return " ".join(text.split())
+
+
 def answers_match(left: Any, right: Any) -> bool:
-    """Return whether two answers differ only in citations or whitespace."""
+    """Return whether two answers differ only in citations or whitespace.
+
+    Final answer preparation can remove unsupported or duplicate opaque passage
+    IDs while retaining numeric evidence labels.  That cleanup is citation-only
+    when the remaining non-citation text is identical.  Keep the fallback narrow:
+    it requires an opaque-to-label rewrite, does not allow citation additions or
+    an uncited final answer, and never hides a substantive text revision.
+    """
     left_text = str(left or "")
     right_text = str(right or "")
     if left_text.strip() == right_text.strip():
         return True
     left_key = answer_match_key(left_text)
     right_key = answer_match_key(right_text)
-    return bool(left_key) and left_key == right_key
+    if left_key and left_key == right_key:
+        return True
+    left_opaque = _OPAQUE_CITATION_RE.findall(left_text)
+    right_labels = _LABEL_CITATION_RE.findall(right_text)
+    if (left_opaque and right_labels and len(right_labels) <= len(left_opaque)
+            and not _OPAQUE_CITATION_RE.search(right_text)):
+        left_clean = _citation_cleanup_key(left_text)
+        right_clean = _citation_cleanup_key(right_text)
+        return bool(left_clean) and left_clean == right_clean
+    return False
 
 
 def _safe_update(observation: Any, **fields: Any) -> None:
@@ -450,6 +476,15 @@ def observation_metadata(result: dict[str, Any]) -> dict[str, str]:
     return metadata
 
 
+def packed_observation_metadata(result: dict[str, Any]) -> dict[str, str]:
+    """Pack TTFT observation metadata into one JSON attribute to stay within OTel span limits."""
+    return {
+        "ttft_json": json.dumps(
+            observation_metadata(result), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+    }
+
+
 def finalize_experiment_result(result: dict[str, Any], request: RequestTTFT, client: Any) -> dict[str, Any]:
     """Finalize an experiment item and update, but never score, its SDK task span."""
     apply_result(result, request,
@@ -457,7 +492,7 @@ def finalize_experiment_result(result: dict[str, Any], request: RequestTTFT, cli
                  error=result.get("error"), shortcut_source=result_shortcut_source(result))
     if client is not None and hasattr(client, "update_current_span"):
         try:
-            client.update_current_span(metadata=observation_metadata(result))
+            client.update_current_span(metadata=packed_observation_metadata(result))
         except Exception:
             pass
     return result

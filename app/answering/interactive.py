@@ -15,7 +15,7 @@ from app.observability import record_cache_lookup
 from app.observability import trace_scope
 from app.observability import update as update_observation
 from app.answering.execution import execute_question as run_resolved_pipeline
-from app.ttft import (apply_result, current_ttft, mark_shortcut, observation_metadata,
+from app.ttft import (apply_result, current_ttft, mark_shortcut, packed_observation_metadata,
                       result_shortcut_source, score_current_result)
 from fastapi import HTTPException
 from langfuse import get_client
@@ -38,7 +38,7 @@ def _finish_ask(result: dict[str, Any], obs: Any, *, cache_source: str | None = 
     if request is not None:
         output["ttft"] = result["ttft"]
     update_observation(obs, output=output,
-                       metadata=observation_metadata(result) if request is not None else None)
+                       metadata=packed_observation_metadata(result) if request is not None else None)
     if request is not None and langfuse_enabled():
         try:
             score_current_result(get_client(), result)

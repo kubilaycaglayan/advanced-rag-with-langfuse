@@ -31,8 +31,8 @@ def pack_scope_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
             "experiment_run", "answer_cache_status", "agent_provider", "agent_model",
             "agent_reasoning_effort", "agent_think", "agent_context_length",
             "agent_compact_tool_schemas", "agent_system_prompt_mode", "execution_backend",
-            # Compact TTFT scalars are safe to propagate; detailed objects stay
-            # on observation output/metadata instead of trace baggage.
+            # Compact TTFT metadata stays safe within OTel attribute limits.
+            "ttft_json",
             "answer_ttft_seconds", "agent_ttft_seconds", "shortcut_ttft_seconds",
             "ttft_status", "ttft_source", "ttft_delivery", "ttft_generation_id",
             "ttft_clock_start", "ttft_measurement_version",

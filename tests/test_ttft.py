@@ -159,6 +159,46 @@ class RequestTTFTTests(unittest.TestCase):
         self.assertEqual(summary["answer_ttft_seconds"], 5.0)
         self.assertEqual(summary["ttft_generation_id"], "generation-1")
 
+    def test_citation_cleanup_preserves_stream_ttft(self):
+        raw = "Ada wrote it [aaaaaaaa] [bbbbbbbb]. Bea [aaaaaaaa]."
+        final = "Ada wrote it [E1] . Bea [E1]."
+        events = []
+        with ttft_request(clock_start="http_request", started=ts(100)) as request:
+            stream = AnswerStream(events.append)
+            stream.start_candidate()
+            with patch("app.answering.streaming.timestamp", return_value=ts(105)):
+                stream.token(raw)
+            stream.finish(final)
+            summary = request.finalize(final)
+        self.assertEqual(summary["ttft_status"], "measured")
+        self.assertEqual(summary["answer_ttft_seconds"], 5.0)
+        self.assertEqual(events[-1], {"type": "answer_replace", "text": final})
+
+    def test_citation_cleanup_preserves_measurement_fallback_ttft(self):
+        raw = "Ada wrote it [aaaaaaaa] [bbbbbbbb]. Bea [aaaaaaaa]."
+        final = "Ada wrote it [E1] . Bea [E1]."
+        request = RequestTTFT(ts(100), "experiment_task", measurement_streaming=True)
+        generation = GenerationMeasurement(Observation(), "forced answer", ts(101), request)
+        request.generations.append(generation)
+        with patch("app.ttft.timestamp", return_value=ts(105)):
+            generation.on_content(raw, streamed=True)
+        generation.finish({"message": {"content": raw, "tool_calls": []}})
+        summary = request.finalize(final)
+        self.assertEqual(summary["ttft_status"], "measured")
+        self.assertEqual(summary["answer_ttft_seconds"], 5.0)
+        self.assertEqual(summary["ttft_generation_id"], "generation-1")
+
+    def test_citation_addition_is_still_buffered(self):
+        with ttft_request(clock_start="http_request", started=ts(100)) as request:
+            stream = AnswerStream(lambda event: None)
+            stream.start_candidate()
+            with patch("app.answering.streaming.timestamp", return_value=ts(105)):
+                stream.token("Ada wrote it [aaaaaaaa]")
+            stream.finish("Ada wrote it [E1] [E2]")
+            summary = request.finalize("Ada wrote it [E1] [E2]")
+        self.assertEqual(summary["ttft_status"], "buffered")
+        self.assertIsNone(summary["answer_ttft_seconds"])
+
     def test_substantive_revision_is_still_buffered(self):
         with ttft_request(clock_start="http_request", started=ts(100)) as request:
             stream = AnswerStream(lambda event: None)
@@ -263,6 +303,9 @@ class RequestTTFTTests(unittest.TestCase):
         result = {"answer": "Hello", "agent_stopped": "content"}
         finalize_experiment_result(result, request, client)
         client.update_current_span.assert_called_once()
+        metadata = client.update_current_span.call_args.kwargs["metadata"]
+        self.assertEqual(list(metadata.keys()), ["ttft_json"])
+        self.assertEqual(json.loads(metadata["ttft_json"])["ttft_status"], "buffered")
         client.score_current_span.assert_not_called()
         self.assertEqual(experiment_ttft_evaluator(output=result)["name"], "ttft_status")
 
@@ -338,6 +381,7 @@ class InteractiveTTFTTests(unittest.TestCase):
         self.assertEqual(score["data_type"], "CATEGORICAL")
 
     def test_live_streamed_ask_gets_one_numeric_score(self):
+        obs = Observation()
         with ttft_request(clock_start="http_request", started=ts(100)):
             stream = AnswerStream(lambda event: None)
             stream.start_candidate()
@@ -345,9 +389,14 @@ class InteractiveTTFTTests(unittest.TestCase):
                 stream.token("Hello")
             stream.finish("Hello")
             result = {"answer": "Hello", "citations": [], "agent_usage": {"calls": 1}}
-            client = self.finish(result)
+            client = SimpleNamespace(score_current_span=Mock())
+            with patch("app.answering.interactive.langfuse_enabled", return_value=True), \
+                 patch("app.answering.interactive.get_client", return_value=client):
+                _finish_ask(result, obs)
         self.assertEqual(result["ttft_status"], "measured")
         self.assertEqual(result["answer_ttft_seconds"], 5.0)
+        self.assertEqual(list(obs.updates[-1]["metadata"].keys()), ["ttft_json"])
+        self.assertEqual(float(json.loads(obs.updates[-1]["metadata"]["ttft_json"])["answer_ttft_seconds"]), 5.0)
         client.score_current_span.assert_called_once()
         score = client.score_current_span.call_args.kwargs
         self.assertEqual(score["name"], "answer_ttft_seconds")

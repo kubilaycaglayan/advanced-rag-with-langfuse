@@ -180,18 +180,13 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                         trace_metadata["agent_provider"] = resolved.agent_settings.provider
                         trace_metadata["agent_model"] = resolved.agent_settings.model
                         trace_metadata["agent_reasoning_effort"] = resolved.agent_settings.reasoning_effort
-                        trace_metadata["agent_disable_provider_prompt_cache"] = resolved.agent_settings.disable_provider_prompt_cache
                         trace_metadata["agent_think"] = resolved.agent_settings.think
                         trace_metadata["agent_context_length"] = resolved.agent_settings.context_length
-                        trace_metadata["agent_automatic_scene_search"] = resolved.agent_settings.initial_scene_probe
-                        trace_metadata["agent_scene_candidate_count"] = resolved.agent_settings.scene_candidate_count
                         compact_schemas = bool(getattr(resolved.agent_settings, "compact_tool_schemas", False))
                         trace_metadata["agent_compact_tool_schemas"] = compact_schemas
                         trace_metadata["agent_system_prompt_mode"] = ("compact" if (compact_schemas and getattr(resolved, "corpus_id", "millennium") == "millennium") else "full")
                     trace_metadata["execution_backend"] = getattr(resolved, "execution_backend", "langgraph")
                     trace_metadata.update({k: v for k, v in resolved.version_fields.items() if k.startswith("entity_")})
-                    trace_metadata.update({f"managed_eval_{name}": f"{asset['id']}@{asset['version']}"
-                                           for name, asset in managed_evaluators.items()})
                     scope_attributes = pack_scope_attributes({
                         "session_id": session,
                         "metadata": trace_metadata,
