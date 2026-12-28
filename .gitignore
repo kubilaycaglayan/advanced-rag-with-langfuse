@@ -10,6 +10,7 @@
 /outputs/
 /corpora/*/books/
 /docs/plans/LANGFUSE_INTEGRATION_PLAN.md
+/docs/plans/2026-12-28-ui-keep-alive-proposal.md
 **/__pycache__/
 *.py[cod]
 Notes.md

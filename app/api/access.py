@@ -41,3 +41,22 @@ def _reserve_ask_slot() -> BinaryIO:
             raise HTTPException(status_code=429, detail="A question is already in progress. Please try again later.") from exc
         raise
     return slot
+
+
+def is_ask_slot_busy() -> bool:
+    """Return True if an interactive question currently holds the ask lock."""
+    path = corpus_data_dir() / "interactive-ask.lock"
+    if not path.exists():
+        return False
+    slot = path.open("a+b")
+    try:
+        fcntl.flock(slot.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN):
+            return True
+        return False
+    else:
+        fcntl.flock(slot.fileno(), fcntl.LOCK_UN)
+        return False
+    finally:
+        slot.close()

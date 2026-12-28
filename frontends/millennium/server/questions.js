@@ -4,6 +4,28 @@ import { jsonResponse, answerPayload, ndjsonEvents, quotaMessage } from './respo
 
 export function registerQuestions(app, { fetcher, production, clientIpForRequest }) {
   const activeAskIps = new Set()
+  let pendingWarm = null
+  const pipeline = 'v2.51'
+
+  app.post('/api/warm', async (_req, res) => {
+    try {
+      if (!pendingWarm) {
+        pendingWarm = fetcher(`${ragUrl}/warm`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pipeline, source: 'frontend' }),
+          signal: AbortSignal.timeout(5_000),
+        })
+          .then(async upstream => (upstream.ok ? await jsonResponse(upstream) : { status: 'unavailable' }))
+          .catch(() => ({ status: 'unavailable' }))
+          .finally(() => { pendingWarm = null })
+      }
+      return res.status(202).json(await pendingWarm)
+    } catch {
+      return res.status(202).json({ status: 'unavailable' })
+    }
+  })
+
   app.post('/api/ask', async (req, res) => {
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : ''
     if (!question || question.length > 2000) return res.status(400).json({ error: 'Enter a question of up to 2,000 characters.' })
@@ -20,7 +42,7 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
       const streaming = (req.headers.accept || '').includes('application/x-ndjson')
       const upstream = await fetcher(`${ragUrl}/ask${streaming ? '/stream' : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, pipeline: 'v2.51',
+        body: JSON.stringify({ question, pipeline,
           session_id: ip === 'unknown' ? browserId : ipSession(ip), user_id: browserId,
           source: 'frontend', client_ip: ip === 'unknown' ? null : ip,
           production }),

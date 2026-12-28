@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.models.agent_context import measure_request, record_request
+from app.models.keep_alive import agent_keep_alive_value
 from app.answering.streaming import current_answer_stream
 from app.ttft import measure_generation
 from app.settings_definitions import runtime_limits
@@ -57,6 +58,9 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
                                "think": settings.think,
                                "options": {"temperature": 0, "num_ctx": settings.context_length,
                                            "num_predict": settings.num_predict if num_predict is None else num_predict}}
+    keep_alive = agent_keep_alive_value()
+    if keep_alive is not None:
+        payload["keep_alive"] = keep_alive
     if tools:
         payload["tools"] = tools
         if compact:

@@ -18,6 +18,13 @@ _jobs: queue.Queue[str] = queue.Queue()
 
 
 _worker: threading.Thread | None = None
+_active_lock = threading.Lock()
+_active_executions = 0
+
+
+def has_active_execution() -> bool:
+    with _active_lock:
+        return _active_executions > 0
 
 
 def submit(payload: dict[str, Any], *, idempotency_key: str | None = None) -> tuple[dict[str, Any], bool]:
@@ -43,11 +50,16 @@ def submit_retry(execution_id: str, *, idempotency_key: str | None = None) -> tu
 
 
 def _worker_loop() -> None:
+    global _active_executions
     while True:
         execution_id = _jobs.get()
+        with _active_lock:
+            _active_executions += 1
         try:
             execute_execution(execution_id)
         finally:
+            with _active_lock:
+                _active_executions = max(0, _active_executions - 1)
             _jobs.task_done()
 
 

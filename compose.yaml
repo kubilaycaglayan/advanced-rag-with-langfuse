@@ -47,6 +47,9 @@ services:
       EXPERIMENT_DATA_DIR: /data
       ANSWER_CACHE_REDIS_URL: redis://127.0.0.1:6379/0
       FRONTEND_RATE_LIMIT_ENABLED: "true"
+      UI_KEEP_ALIVE_ENABLED: ${UI_KEEP_ALIVE_ENABLED:-true}
+      UI_OLLAMA_KEEP_ALIVE: ${UI_OLLAMA_KEEP_ALIVE:-3m}
+      UI_WARM_MIN_INTERVAL_SECONDS: ${UI_WARM_MIN_INTERVAL_SECONDS:-30}
       CORPUS_ID: ${CORPUS_ID:-millennium}
       CORPUS_ROOT: /corpora/${CORPUS_ID:-millennium}
       HF_HOME: /model-cache

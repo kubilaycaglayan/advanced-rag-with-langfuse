@@ -6,7 +6,8 @@ from app.answering.streaming import answer_stream
 from app.api.access import _require_langfuse_project_access
 from app.api.access import _reserve_ask_slot
 from fastapi import APIRouter
-from app.api.schemas import AskRequest
+from app.api.schemas import AskRequest, WarmRequest
+from app.models.keep_alive import trigger_warm
 from app.cache import answers as answer_cache
 from app.frontend_rate_limit import reserve_request
 from app.indexing.passages import validate_index
@@ -126,3 +127,13 @@ def ask_stream(request: AskRequest) -> StreamingResponse:
             yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/warm", status_code=202)
+def warm(request: WarmRequest | None = None) -> dict[str, Any]:
+    """Start or refresh Ollama keep-alive for active interactive UI visitors."""
+    pipeline = request.pipeline if request is not None else None
+    try:
+        return trigger_warm(pipeline)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

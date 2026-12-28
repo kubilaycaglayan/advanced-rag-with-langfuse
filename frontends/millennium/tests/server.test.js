@@ -339,3 +339,43 @@ test('serves the built UI, falls back to it for app paths, and keeps API and ass
     rmSync(uiDir, { recursive: true, force: true })
   }
 })
+
+test('forwards /api/warm to the backend, coalesces concurrent pings, and fails open', async () => {
+  let releaseFirst
+  let signalStarted
+  const firstStarted = new Promise(resolve => { signalStarted = resolve })
+  const warmCalls = []
+  const app = createApp({ fetcher: async (url, options) => {
+    warmCalls.push({ url, body: JSON.parse(options.body) })
+    if (warmCalls.length === 1) {
+      signalStarted()
+      return new Promise(resolve => { releaseFirst = resolve })
+    }
+    throw new Error('backend unreachable')
+  } })
+  const warmServer = app.listen(0)
+  await new Promise(resolve => warmServer.once('listening', resolve))
+  const url = `http://127.0.0.1:${warmServer.address().port}/api/warm`
+  try {
+    const first = fetch(url, { method: 'POST' })
+    await firstStarted
+    const second = fetch(url, { method: 'POST' })
+    await new Promise(resolve => setTimeout(resolve, 25))
+    releaseFirst(new Response(JSON.stringify({ status: 'warming', model: 'qwen4:35b-a3b' }), { status: 202 }))
+    const [r1, r2] = await Promise.all([first, second])
+    assert.equal(r1.status, 202)
+    assert.equal(r2.status, 202)
+    assert.deepEqual(await r1.json(), { status: 'warming', model: 'qwen4:35b-a3b' })
+    assert.deepEqual(await r2.json(), { status: 'warming', model: 'qwen4:35b-a3b' })
+    assert.equal(warmCalls.length, 1)
+    assert.ok(warmCalls[0].url.endsWith('/warm'))
+    assert.deepEqual(warmCalls[0].body, { pipeline: 'v2.51', source: 'frontend' })
+
+    const fallback = await fetch(url, { method: 'POST' })
+    assert.equal(fallback.status, 202)
+    assert.deepEqual(await fallback.json(), { status: 'unavailable' })
+  } finally {
+    releaseFirst?.(new Response('{}', { status: 202 }))
+    warmServer.close()
+  }
+})

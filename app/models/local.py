@@ -1,6 +1,7 @@
 """models / local responsibilities."""
 from __future__ import annotations
 
+from app.models.keep_alive import parse_keep_alive
 from app.observability import observation as _observe
 from app.observability import update as _update
 import os
@@ -12,9 +13,9 @@ def local_generate(messages: list[dict[str, str]], model: str, budgets: tuple[in
             name: str = "answer generation") -> str:
     """Non-streaming local generation for query transformations and scene selection."""
     base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    keep_alive: str | int = os.getenv("OLLAMA_KEEP_ALIVE", "-1")
-    if keep_alive.lstrip("-").isdigit():
-        keep_alive = int(keep_alive)
+    keep_alive = parse_keep_alive(os.getenv("OLLAMA_KEEP_ALIVE", "-1"))
+    if keep_alive is None:
+        keep_alive = -1
     last_error: Exception | None = None
     with _observe(name, as_type="generation", input=messages, model=model) as obs:
         for budget in budgets:

@@ -15,6 +15,7 @@ from app.observability import record_cache_lookup
 from app.observability import trace_scope
 from app.observability import update as update_observation
 from app.answering.execution import execute_question as run_resolved_pipeline
+from app.models.keep_alive import ollama_keep_alive, ui_keep_alive_value
 from app.ttft import (apply_result, current_ttft, mark_shortcut, packed_observation_metadata,
                       result_shortcut_source, score_current_result)
 from fastapi import HTTPException
@@ -133,7 +134,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                 on_token(result.get("answer", ""))
             return _finish_ask(result, obs, cache_source=cache_source_trace_id)
         layer_scope = intermediate_cache_scope(prepared["resolved"], prepared["collection"], langfuse_project())
-        with use_intermediate_cache(request.cache_mode, cache_layers, layer_scope):
+        keep_alive = ui_keep_alive_value() if request.source == "frontend" else None
+        with use_intermediate_cache(request.cache_mode, cache_layers, layer_scope), ollama_keep_alive(keep_alive):
             result = run_resolved_pipeline(request.question, prepared["resolved"], prepared["collection"], on_token=on_token, on_status=on_status)
         result["prompts"] = {}
         result["session_id"] = session_id

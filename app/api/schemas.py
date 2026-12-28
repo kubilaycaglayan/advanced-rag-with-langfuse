@@ -37,3 +37,9 @@ class CacheFeedbackRequest(BaseModel):
     trace_id: str = Field(pattern="^[0-9a-f]{32}$")
     owner_id: str = Field(min_length=1, max_length=200)
     helpful: bool
+
+
+class WarmRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    pipeline: str | None = None
+    source: str = Field(default="frontend", pattern="^(api|frontend)$")
