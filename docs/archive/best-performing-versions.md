@@ -527,14 +527,14 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
       <th>1</th>
       <td>v2.51-qwen4:35b-a3b</td>
       <td>0.86(14)</td>
+      <td>0.10(11)</td>
       <td>—</td>
       <td>—</td>
       <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
-      <td>—</td>
+      <td>0.08(14)</td>
+      <td>0.55(14)</td>
+      <td>1.00(13)</td>
+      <td>1.00(14)</td>
       <td>12.46</td>
       <td>0.000</td>
       <td><a href="73137409e30f9501">7313</a></td>
@@ -594,7 +594,7 @@ Quality-metric counts vary because qrels or trace paths do not support every mea
   </tbody>
 </table>
 
-The v2.51-qwen4:35b-a3b row is the 2026-12-26 local Ollama set-1 run on Alienist teacher indexes. Correctness is `answer_correctness_v2` over all 14 items. Latency is mean answer time. Local inference has no recorded provider charge (`$0.000/question`). Retrieval, Faith, and Rel were not run on this execution, so those cells are blank. Alienist qrels currently target collection `thealienist_books_b579fad4de89e8892f26`; this run used `thealienist_books_036190559990bc1ffe47`.
+The v2.51-qwen4:35b-a3b row is the 2026-12-26 local Ollama set-1 run on Alienist teacher indexes. Correctness is `answer_correctness_v2` over all 14 items. Latency is mean answer time. Local inference has no recorded provider charge (`$0.000/question`). Retrieval metrics were scored from the recorded traces against sidecar `corpora/thealienist/retrieval-qrels.v2-036190559990bc1ffe47.json` for collection `thealienist_books_036190559990bc1ffe47`. The original qrels v2 file still names `thealienist_books_b579fad4de89e8892f26`; unique quote remap kept all 70 gold passage IDs unchanged on the run collection. Faith and Rel were judged with local `qwen3:8b`. Headline retrieval metrics are direct-only. 2026-12-27 evaluator coverage: P@5 11/14, P@10 0/14, SetP 14/14, CtxR 14/14, Faith 13/14, Rel 14/14. P@10 is blank because recorded search lists stayed under 10 hits. Hit@K was unavailable because no items had single-evidence qrels. Faith was skipped on 1 trace whose recorded agent context could not be verified.
 
 
 ### Metric abbreviations
