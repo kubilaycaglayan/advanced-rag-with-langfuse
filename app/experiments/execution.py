@@ -38,6 +38,8 @@ from app.pipelines.resolver import resolve
 from app.answering.execution import execute_question as run_resolved_pipeline
 from app.prompt_assets import ManagedJudgePrompt
 from app.prompt_assets import load_managed_evaluators
+from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, mark_shortcut, summarize_ttft, ttft_request)
 from functools import partial
 from langfuse import Langfuse
 from app.observability import trace_scope as propagate_attributes
@@ -60,6 +62,11 @@ def _cached_output_with_timing(payload: dict[str, Any], source_trace_id: str | N
                    "cache_latency_seconds": elapsed, "latency_seconds": elapsed,
                    "timings": {"answer_cache_lookup_seconds": elapsed}})
     return output
+
+
+def _finalize_experiment_task(result: dict[str, Any], timing: Any, client: Any) -> dict[str, Any]:
+    """Finalize one item without scoring the SDK-owned task span directly."""
+    return finalize_experiment_result(result, timing, client)
 
 
 def _get(obj: Any, key: str, default: Any = None) -> Any:
@@ -139,7 +146,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
         cache_statuses: dict[str, str] = {}
         index_metrics_by_item: dict[str, dict[str, Any]] = {}
 
-        def task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
+        def _task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
             question = _item_question(item)
             session = _item_session(dataset.name, item)
             cache_scope = answer_cache_identity(str(question), resolved, collection) if cache_enabled else None
@@ -156,6 +163,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
             else:
                 cache_lookup_seconds = 0.0
             cache_statuses[item.id] = "hit" if cached_output is not None else cache_status
+            if cached_output is not None and str(cached_output.get("answer") or "").strip():
+                # The cached answer is available now, before trace/cache telemetry.
+                mark_shortcut("cache")
             try:
                 with use_client(client):
                     trace_metadata = {"execution_id": execution_id, "dataset_id": dataset.id,
@@ -219,6 +229,19 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                 return {"error": f"{type(exc).__name__}: {exc}", "answer": "", "citations": [],
                         "candidates": [], "reranked": [], "evidence": ""}
 
+        def task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
+            # The SDK has already created its spans and dataset-run item here.
+            # Start the application clock at task entry, before cache lookup.
+            with ttft_request(clock_start="experiment_task", measurement_streaming=True) as timing:
+                try:
+                    result = _task(item=item, **kwargs)
+                except Exception as exc:
+                    result = {"error": f"{type(exc).__name__}: {exc}", "answer": "", "citations": [],
+                              "candidates": [], "reranked": [], "evidence": ""}
+                    _finalize_experiment_task(result, timing, client)
+                    raise
+                return _finalize_experiment_task(result, timing, client)
+
         experiment_metadata = {"execution_id": execution_id, "pipeline_id": pipeline_manifest["pipeline_id"],
                       "pipeline_version": resolved.version, "pipeline_derived": resolved.derived,
                       "evaluator_id": evaluator_manifest["evaluator_id"], "dataset_version": version.isoformat(),
@@ -265,7 +288,9 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                             partial(citation_support, evaluator_id=evaluator_manifest["evaluator_id"], langfuse_client=client,
                                     managed_prompt=ManagedJudgePrompt(managed_evaluators["citation_support_v1"]),
                                     evaluator_version=managed_evaluators["citation_support_v1"]["version"],
-                                    managed_evaluator_id=managed_evaluators["citation_support_v1"]["id"])],
+                                    managed_evaluator_id=managed_evaluators["citation_support_v1"]["id"]),
+                            experiment_ttft_evaluator],
+                run_evaluators=[experiment_ttft_run_evaluator],
                 max_concurrency=1,
                 metadata=experiment_metadata, _dataset_version=version)
         finally:
@@ -401,6 +426,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                           "missing_correctness_score_count": sum(1 for row in item_results
                               if not row.get("failed") and row.get("correctness_score") is None),
                           "scores": summaries, "codex_usage": codex_usage, "agent_usage": agent_usage,
+                          "ttft": summarize_ttft(item_results),
                           "abstention_count": sum(1 for row in item_results
                               if isinstance(row["output"], dict) and is_explicit_abstention(str(row["output"].get("answer", "")))),
                           "telemetry_failure_count": len(telemetry_failures), "telemetry_errors": telemetry_failures,

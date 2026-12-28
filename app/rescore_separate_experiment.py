@@ -13,6 +13,7 @@ from app.corpus_config import corpus_data_dir
 from app.evaluation.judges import correctness
 from app.evaluation.specs import ANSWER_CORRECTNESS_CODEX_V1
 from app.prompt_assets import ManagedJudgePrompt, load_managed_evaluators
+from app.ttft import mark_replay_result
 
 
 def run(source_execution_id: str) -> dict:
@@ -44,7 +45,7 @@ def run(source_execution_id: str) -> dict:
         def task(*, item, **kwargs):
             row = source_by_id[item.id]
             print(f"Rescoring {item.id}", flush=True)
-            return row["output"]
+            return mark_replay_result(row["output"], source_trace_id=row.get("trace_id"))
 
         result = client.run_experiment(
             name="Millennium saved-answer Codex rescore", run_name=run_name,

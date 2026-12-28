@@ -27,6 +27,8 @@ from app.experiments.telemetry import _client, _flush_client, _verify_trace_uplo
 from app.identity import dataset_snapshot, source_manifest
 from app.observability import observation, trace_scope, update, use_client
 from app.prompt_assets import ManagedJudgePrompt, load_managed_evaluators
+from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, measure_generation, summarize_ttft, ttft_request)
 
 
 DEFAULT_PLAN = Path(__file__).resolve().parents[2] / "docs/experiments/full-corpus-qwen4-baseline.json"
@@ -178,7 +180,8 @@ def build_ollama_payload(
     }
 
 
-def _ollama_stream_chat(ollama_url: str, payload: dict[str, Any], *, read_timeout: int = 1800) -> dict[str, Any]:
+def _ollama_stream_chat(ollama_url: str, payload: dict[str, Any], *, read_timeout: int = 1800,
+                        on_content: Any = None) -> dict[str, Any]:
     response = requests.post(
         f"{ollama_url.rstrip('/')}/api/chat",
         json=payload,
@@ -199,7 +202,13 @@ def _ollama_stream_chat(ollama_url: str, payload: dict[str, Any], *, read_timeou
         if msg.get("thinking"):
             thinking_parts.append(str(msg["thinking"]))
         if msg.get("content"):
-            answer_parts.append(str(msg["content"]))
+            content = str(msg["content"])
+            answer_parts.append(content)
+            if on_content is not None:
+                try:
+                    on_content(content, streamed=True)
+                except Exception:
+                    pass
         if chunk.get("done"):
             final_chunk = chunk
     result = dict(final_chunk)
@@ -286,29 +295,35 @@ def _answer(
         user_prompt_prefix=user_prompt_prefix,
     )
     started = time.perf_counter()
+    initial_metadata = {
+        "provider": "ollama",
+        "ollama_url": ollama_url,
+        "num_ctx": model_config["num_ctx"],
+        "kv_cache_type": model_config.get("kv_cache_type", "q8_0"),
+        "think": model_config.get("think", "low"),
+        "temperature": model_config.get("temperature", "model_default"),
+        "retrieval": False,
+        "tool_count": 0,
+        "full_corpus_context": True,
+    }
     with use_client(client), observation(
         "full corpus model answer",
         as_type="generation",
         model=model_config["model"],
         input=trace_input,
-        metadata={
-            "provider": "ollama",
-            "ollama_url": ollama_url,
-            "num_ctx": model_config["num_ctx"],
-            "kv_cache_type": model_config.get("kv_cache_type", "q8_0"),
-            "think": model_config.get("think", "low"),
-            "temperature": model_config.get("temperature", "model_default"),
-            "retrieval": False,
-            "tool_count": 0,
-            "full_corpus_context": True,
-        },
-    ) as generation:
+        metadata=initial_metadata,
+    ) as generation, measure_generation(
+        generation, "full corpus model answer", metadata=initial_metadata
+    ) as generation_measurement:
         try:
             reply = _ollama_stream_chat(
                 ollama_url,
                 payload,
                 read_timeout=int(model_config.get("read_timeout_seconds", 1800)),
+                on_content=generation_measurement.on_content if generation_measurement is not None else None,
             )
+            if generation_measurement is not None:
+                generation_measurement.finish(reply)
             msg = reply.get("message") or {}
             answer = str(msg.get("content") or "").strip()
             thinking = str(msg.get("thinking") or "").strip()
@@ -316,6 +331,13 @@ def _answer(
                 raise ValueError("model returned an empty answer")
             usage = _usage(reply, model_config["model"])
             latency = round(time.perf_counter() - started, 4)
+            metadata = {
+                "latency_seconds": latency,
+                "thinking_chars": len(thinking),
+                **usage,
+            }
+            if generation_measurement is not None:
+                metadata = generation_measurement.metadata(metadata)
             update(
                 generation,
                 output=answer,
@@ -324,11 +346,7 @@ def _answer(
                     "output": usage["output_tokens"],
                     "total": usage["total_tokens"],
                 },
-                metadata={
-                    "latency_seconds": latency,
-                    "thinking_chars": len(thinking),
-                    **usage,
-                },
+                metadata=metadata,
             )
             return {
                 "answer": answer,
@@ -338,11 +356,17 @@ def _answer(
             }
         except Exception as exc:
             latency = round(time.perf_counter() - started, 4)
+            if generation_measurement is not None:
+                generation_measurement.fail(exc)
+                generation_measurement.close()
+            metadata = {"latency_seconds": latency}
+            if generation_measurement is not None:
+                metadata = generation_measurement.metadata(metadata)
             update(
                 generation,
                 level="ERROR",
                 status_message=f"{type(exc).__name__}: {exc}",
-                metadata={"latency_seconds": latency},
+                metadata=metadata,
             )
             return {
                 "answer": "",
@@ -476,7 +500,7 @@ def run(
             )
             run_name = f"{variant_slug}--long-context-without-rag-{execution_id[:8]}-{dataset_name.replace(' ', '-')}"
 
-            def task(*, item: Any, **_kwargs: Any) -> dict[str, Any]:
+            def _task(*, item: Any, **_kwargs: Any) -> dict[str, Any]:
                 question = str(_item_question(item) or "")
                 with trace_scope(
                     metadata={
@@ -503,6 +527,16 @@ def run(
                         user_prompt_prefix=user_prompt_prefix,
                     )
 
+            def task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
+                with ttft_request(clock_start="experiment_task", measurement_streaming=True) as timing:
+                    try:
+                        result = _task(item=item, **kwargs)
+                    except Exception as exc:
+                        result = {"error": f"{type(exc).__name__}: {exc}", "answer": "", "citations": []}
+                        finalize_experiment_result(result, timing, client)
+                        raise
+                    return finalize_experiment_result(result, timing, client)
+
             sdk_flush = client.flush
             client.flush = lambda: None  # type: ignore[method-assign]
             try:
@@ -525,8 +559,10 @@ def run(
                             managed_prompt=ManagedJudgePrompt(evaluator),
                             evaluator_version=evaluator["version"],
                             managed_evaluator_id=evaluator["id"],
-                        )
+                        ),
+                        experiment_ttft_evaluator,
                     ],
+                    run_evaluators=[experiment_ttft_run_evaluator],
                     max_concurrency=1,
                     metadata={
                         "execution_id": execution_id,
@@ -578,6 +614,7 @@ def run(
                 "dataset_run_url": result.dataset_run_url,
                 "mean_correctness": sum(values) / len(values) if values else None,
                 "mean_latency_seconds": round(sum(latencies) / len(latencies), 4) if latencies else None,
+                "ttft": summarize_ttft(rows),
                 "scored_count": len(values),
                 "failed_answer_count": sum(bool((row["output"] or {}).get("error")) for row in rows),
                 "evaluation_failure_count": sum(
@@ -594,6 +631,7 @@ def run(
                 "run_url": result.dataset_run_url,
                 "mean_correctness": dataset_result["mean_correctness"],
                 "mean_latency_seconds": dataset_result["mean_latency_seconds"],
+                "ttft": dataset_result["ttft"],
                 "item_count": len(items),
                 "scored_count": len(values),
                 "failed_answer_count": dataset_result["failed_answer_count"],

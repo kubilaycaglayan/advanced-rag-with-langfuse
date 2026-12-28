@@ -46,7 +46,23 @@ def record_request(payload, messages, settings, endpoint):
         })
         # Preserve the message-list input contract used by faithfulness evaluators,
         # but record the actual compacted conversation, not the pre-call snapshot.
-        update(observation, input=message_input, metadata=dict(measurements))
+        # Observation metadata updates replace the supplied mapping.  Merge the
+        # active generation's accumulated fields so this request update cannot
+        # erase TTFT metadata (or the TTFT update erase request metadata).
+        generation = None
+        try:
+            from app.ttft import current_generation_ttft
+            candidate = current_generation_ttft()
+            if candidate is not None and candidate.observation is observation:
+                generation = candidate
+        except Exception:
+            generation = None
+        if generation is not None:
+            generation.merge_metadata(measurements)
+            metadata = generation.metadata(measurements)
+        else:
+            metadata = dict(measurements)
+        update(observation, input=message_input, metadata=metadata)
     except Exception:
         # A measurement failure cannot alter requests, retries or provider errors.
         return

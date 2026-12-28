@@ -31,6 +31,11 @@ def pack_scope_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
             "experiment_run", "answer_cache_status", "agent_provider", "agent_model",
             "agent_reasoning_effort", "agent_think", "agent_context_length",
             "agent_compact_tool_schemas", "agent_system_prompt_mode", "execution_backend",
+            # Compact TTFT scalars are safe to propagate; detailed objects stay
+            # on observation output/metadata instead of trace baggage.
+            "answer_ttft_seconds", "agent_ttft_seconds", "shortcut_ttft_seconds",
+            "ttft_status", "ttft_source", "ttft_delivery", "ttft_generation_id",
+            "ttft_clock_start", "ttft_measurement_version",
         }
         packed["metadata"] = {key: value for key, value in metadata.items() if key in trace_keys}
     return packed

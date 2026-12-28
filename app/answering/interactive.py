@@ -15,11 +15,36 @@ from app.observability import record_cache_lookup
 from app.observability import trace_scope
 from app.observability import update as update_observation
 from app.answering.execution import execute_question as run_resolved_pipeline
+from app.ttft import (apply_result, current_ttft, mark_shortcut, observation_metadata,
+                      result_shortcut_source, score_current_result)
 from fastapi import HTTPException
 from langfuse import get_client
 from typing import Any
 import hashlib
 import time
+
+
+def _finish_ask(result: dict[str, Any], obs: Any, *, cache_source: str | None = None) -> dict[str, Any]:
+    """Finalize TTFT and attach it to the existing root observation."""
+    request = current_ttft()
+    if request is not None:
+        apply_result(result, request,
+                     stopped=result.get("agent_stopped") or result.get("stopped"),
+                     error=result.get("error"), shortcut_source=result_shortcut_source(result))
+    output = {"answer": result.get("answer"), "citations": result.get("citations"),
+              "answer_cache_status": result.get("answer_cache_status")}
+    if cache_source:
+        output["answer_cache_source_trace_id"] = cache_source
+    if request is not None:
+        output["ttft"] = result["ttft"]
+    update_observation(obs, output=output,
+                       metadata=observation_metadata(result) if request is not None else None)
+    if request is not None and langfuse_enabled():
+        try:
+            score_current_result(get_client(), result)
+        except Exception:
+            pass
+    return result
 
 
 def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on_token=None, on_status=None) -> dict[str, Any]:
@@ -96,16 +121,17 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                            "cache_latency_seconds": round(cache_lookup_seconds, 4),
                            "latency_seconds": round(cache_lookup_seconds, 4),
                            "timings": {"answer_cache_lookup_seconds": round(cache_lookup_seconds, 4)}})
+            # The cached answer is already available here.  Record its shortcut
+            # clock before cache bookkeeping so it does not include that work.
+            if result.get("answer", "").strip():
+                mark_shortcut("cache", delivery="stream" if on_token else "buffered")
             answer_cache.mark_served(trace_id=trace_id, scope=cache_scope,
                                      owner_id=request.user_id, source_trace_id=cache_source_trace_id)
             if on_status:
                 on_status("answering")
             if on_token:
                 on_token(result.get("answer", ""))
-            update_observation(obs, output={"answer": result.get("answer"), "citations": result.get("citations"),
-                                            "answer_cache_status": "hit",
-                                            "answer_cache_source_trace_id": cache_source_trace_id})
-            return result
+            return _finish_ask(result, obs, cache_source=cache_source_trace_id)
         layer_scope = intermediate_cache_scope(prepared["resolved"], prepared["collection"], langfuse_project())
         with use_intermediate_cache(request.cache_mode, cache_layers, layer_scope):
             result = run_resolved_pipeline(request.question, prepared["resolved"], prepared["collection"], on_token=on_token, on_status=on_status)
@@ -119,6 +145,4 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
             result["cache_candidate_held"] = held
             if trace_id and request.user_id and not held:
                 result["answer_cache_status"] = "unavailable"
-        update_observation(obs, output={"answer": result.get("answer"), "citations": result.get("citations"),
-                                        "answer_cache_status": result.get("answer_cache_status")})
-        return result
+        return _finish_ask(result, obs)

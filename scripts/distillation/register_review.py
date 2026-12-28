@@ -12,6 +12,7 @@ from dotenv import dotenv_values
 from langfuse import Langfuse
 
 from scripts.distillation.runtime import digest, exclusive, save_json, verify_file
+from app.ttft import mark_replay_result
 
 
 def registered_items_match(items, rows):
@@ -123,9 +124,10 @@ def register(root, client):
         else:
             def task(*, item, saved_rows=rows, **kwargs):
                 row = saved_rows[item.metadata["case"]]
-                return {**deepcopy(row["output"]), "saved_review": {
+                output = {**deepcopy(row["output"]), "saved_review": {
                     "trace": row["trace"], "case": row["case"], "evaluations": row["evaluations"],
                     "pretool_prose_turns": row["pretool_prose_turns"], "batches": row["batches"]}}
+                return mark_replay_result(output, source_trace_id=row["trace"])
 
             result = dataset.run_experiment(
                 name="Track 3 saved validation review", run_name=run_name, task=task,

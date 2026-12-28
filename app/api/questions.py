@@ -11,9 +11,11 @@ from app.cache import answers as answer_cache
 from app.frontend_rate_limit import reserve_request
 from app.indexing.passages import validate_index
 from app.pipelines.resolver import resolve
+from app.ttft import ttft_request
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 from typing import Any
+from functools import wraps
 import contextvars
 import json
 import os
@@ -21,6 +23,14 @@ import queue
 import threading
 
 router = APIRouter()
+
+
+def _with_ttft_clock(func):
+    @wraps(func)
+    def wrapped(*args, **kwargs):
+        with ttft_request(clock_start="http_request"):
+            return func(*args, **kwargs)
+    return wrapped
 
 
 def _prepare_ask(request: AskRequest) -> dict[str, Any]:
@@ -60,6 +70,7 @@ def _prepare_ask(request: AskRequest) -> dict[str, Any]:
 
 
 @router.post("/ask")
+@_with_ttft_clock
 def ask(request: AskRequest) -> dict[str, Any]:
     slot = _reserve_ask_slot()
     try:
@@ -76,6 +87,7 @@ def ask(request: AskRequest) -> dict[str, Any]:
 
 
 @router.post("/ask/stream")
+@_with_ttft_clock
 def ask_stream(request: AskRequest) -> StreamingResponse:
     """/ask as NDJSON events: trace, status, token/answer_replace, then done or error.
 

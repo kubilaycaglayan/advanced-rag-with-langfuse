@@ -9,6 +9,7 @@ from app.answering.streaming import current_answer_stream
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.execution import run_agent as run_graph_agent
 from app.pipelines.resolver import ResolvedRun
+from app.ttft import mark_shortcut, result_shortcut_source
 
 
 def execute_question(question: str, resolved: ResolvedRun, collection: str,
@@ -63,4 +64,8 @@ def execute_question(question: str, resolved: ResolvedRun, collection: str,
               "metrics_collection_ms": agent.get("metrics_collection_ms", 0.0),
               "index_metrics_parent_observation_id": agent.get("index_metrics_parent_observation_id")}
     result.update(resolved.version_fields)
+    if result_shortcut_source(result) == "deterministic":
+        # The answer is ready now; do not charge later serialization or
+        # finalization work to the no-LLM shortcut latency.
+        mark_shortcut("deterministic")
     return result

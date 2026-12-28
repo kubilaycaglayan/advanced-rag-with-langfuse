@@ -22,6 +22,8 @@ from app.observability import observation, trace_scope, update, use_client
 from app.pipelines.catalog import load_catalog
 from app.pipelines.resolver import resolve
 from app.prompt_assets import ManagedJudgePrompt, load_managed_evaluators
+from app.ttft import (experiment_ttft_evaluator, experiment_ttft_run_evaluator,
+                      finalize_experiment_result, measure_generation, summarize_ttft, ttft_request)
 
 
 DEFAULT_PLAN = Path(__file__).resolve().parents[2] / "docs/experiments/direct-model-baseline.json"
@@ -51,25 +53,42 @@ def _usage(reply: dict[str, Any], provider: str, model: str) -> dict[str, Any]:
 def _answer(question: str, *, titles: list[str], author: str, settings: Any, client: Any) -> dict[str, Any]:
     messages = prompt_messages(question, titles=titles, author=author)
     started = time.perf_counter()
+    initial_metadata = {"provider": settings.provider, "reasoning_effort": settings.reasoning_effort,
+                        "retrieval": False, "tool_count": 0}
     with use_client(client), observation("direct model answer", as_type="generation", model=settings.model,
-            input=messages, metadata={"provider": settings.provider, "reasoning_effort": settings.reasoning_effort,
-                                      "retrieval": False, "tool_count": 0}) as generation:
+            input=messages, metadata=initial_metadata) as generation, \
+            measure_generation(generation, "direct model answer", metadata=initial_metadata) as generation_measurement:
         try:
-            reply = _agent_chat(messages, None, settings, compact=False)
+            chat_kwargs: dict[str, Any] = {}
+            if generation_measurement is not None:
+                chat_kwargs["on_content"] = generation_measurement.on_content
+                chat_kwargs["stream_for_measurement"] = generation_measurement.request.measurement_streaming
+            reply = _agent_chat(messages, None, settings, compact=False, **chat_kwargs)
+            if generation_measurement is not None:
+                generation_measurement.finish(reply)
             answer = str((reply.get("message") or {}).get("content") or "").strip()
             if not answer:
                 raise ValueError("model returned an empty answer")
             usage = _usage(reply, settings.provider, settings.model)
             latency = round(time.perf_counter() - started, 4)
+            metadata = {"latency_seconds": latency, **usage}
+            if generation_measurement is not None:
+                metadata = generation_measurement.metadata(metadata)
             update(generation, output=answer,
                    usage_details={"input": usage["input_tokens"], "output": usage["output_tokens"],
                                   "total": usage["total_tokens"], "input_cached_tokens": usage["cached_input_tokens"]},
-                   metadata={"latency_seconds": latency, **usage})
+                   metadata=metadata)
             return {"answer": answer, "latency_seconds": latency, "usage": usage}
         except Exception as exc:
             latency = round(time.perf_counter() - started, 4)
+            if generation_measurement is not None:
+                generation_measurement.fail(exc)
+                generation_measurement.close()
+            metadata = {"latency_seconds": latency}
+            if generation_measurement is not None:
+                metadata = generation_measurement.metadata(metadata)
             update(generation, level="ERROR", status_message=f"{type(exc).__name__}: {exc}",
-                   metadata={"latency_seconds": latency})
+                   metadata=metadata)
             return {"answer": "", "error": f"{type(exc).__name__}: {exc}", "latency_seconds": latency}
 
 
@@ -139,13 +158,23 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
                                          for item in items], dataset_id=dataset.id, dataset_name=dataset.name, version=version)
             run_name = f"direct-{execution_id}-{dataset_name.replace(' ', '-')}"
 
-            def task(*, item: Any, **_kwargs: Any) -> dict[str, Any]:
+            def _task(*, item: Any, **_kwargs: Any) -> dict[str, Any]:
                 question = str(_item_question(item) or "")
                 with trace_scope(metadata={"execution_id": execution_id, "dataset_item_id": item.id,
                                            "dataset_version": version.isoformat(), "experiment_run": run_name,
                                            "baseline_mode": "direct-model-no-rag", "agent_model": settings.model},
                                  tags=["direct-model", f"pipeline-model:{resolved.version}"]):
                     return _answer(question, titles=titles, author=author, settings=settings, client=client)
+
+            def task(*, item: Any, **kwargs: Any) -> dict[str, Any]:
+                with ttft_request(clock_start="experiment_task", measurement_streaming=True) as timing:
+                    try:
+                        result = _task(item=item, **kwargs)
+                    except Exception as exc:
+                        result = {"error": f"{type(exc).__name__}: {exc}", "answer": "", "citations": []}
+                        finalize_experiment_result(result, timing, client)
+                        raise
+                    return finalize_experiment_result(result, timing, client)
 
             sdk_flush = client.flush
             client.flush = lambda: None  # type: ignore[method-assign]
@@ -156,7 +185,9 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
                     data=items, task=task,
                     evaluators=[partial(correctness, evaluator_id=evaluator_id, langfuse_client=client,
                         spec=CORRECTNESS_SPECS[evaluator_name], managed_prompt=ManagedJudgePrompt(evaluator),
-                        evaluator_version=evaluator["version"], managed_evaluator_id=evaluator["id"])],
+                        evaluator_version=evaluator["version"], managed_evaluator_id=evaluator["id"]),
+                        experiment_ttft_evaluator],
+                    run_evaluators=[experiment_ttft_run_evaluator],
                     max_concurrency=1, metadata={"execution_id": execution_id, "baseline_mode": "direct-model-no-rag",
                                                  "pipeline_version_for_model_selection": resolved.version,
                                                  "model": settings.model, "provider": settings.provider,
@@ -173,6 +204,7 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
                               "snapshot_sha256": snapshot["sha256"], "item_count": len(items),
                               "dataset_run_id": result.dataset_run_id, "dataset_run_url": result.dataset_run_url,
                               "mean_correctness": sum(values) / len(values) if values else None,
+                              "ttft": summarize_ttft(rows),
                               "scored_count": len(values),
                               "failed_answer_count": sum(bool(row["output"].get("error")) for row in rows),
                               "evaluation_failure_count": sum(score.get("name") == f"{evaluator_name}_error"
@@ -182,6 +214,7 @@ def run(plan_path: Path, output_dir: Path | None = None) -> dict[str, Any]:
             path.write_text(json.dumps(dataset_result, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
             summary["datasets"][dataset_name] = {"results": str(path), "run_url": result.dataset_run_url,
                                                  "mean_correctness": dataset_result["mean_correctness"],
+                                                 "ttft": dataset_result["ttft"],
                                                  "item_count": len(items), "scored_count": len(values),
                                                  "failed_answer_count": dataset_result["failed_answer_count"],
                                                  "evaluation_failure_count": dataset_result["evaluation_failure_count"]}

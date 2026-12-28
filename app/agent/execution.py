@@ -41,6 +41,7 @@ from app.models.agent import _tracked_agent_chat
 from app.models.retrieval import initial_reranking, prepare_onnx, retrieval_runtime
 from app.observability import observation
 from app.observability import update as _update_observation
+from app.ttft import mark_agent_started
 from app.pipelines.config import ResolvedPipelineConfig
 from typing import Any
 from typing import Callable
@@ -420,6 +421,7 @@ def _run_agent_scoped(question: str, collection: str, config: ResolvedPipelineCo
                            config=config or ResolvedPipelineConfig(), settings=settings,
                            system_prompt=system_prompt_for(settings, system_prompt),
                            pipeline_version=pipeline_version, started=time.perf_counter())
+    mark_agent_started(state.started)
     index_context.started = state.started
     runtime = AgentRuntime(on_event=on_event)
     from app.agent.graph import invoke_graph
