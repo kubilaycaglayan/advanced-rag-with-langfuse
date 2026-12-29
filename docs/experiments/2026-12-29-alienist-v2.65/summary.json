@@ -1,0 +1,133 @@
+{
+  "status": "completed",
+  "corpus_id": "thealienist",
+  "pipeline": "v2.65",
+  "pipeline_id": "pipeline-v2.65-6c50a891",
+  "pipeline_derived": false,
+  "agent_provider": "ollama",
+  "agent_model": "qwen4:35b-a3b",
+  "dataset_name": "set-1",
+  "dataset_version": "2026-10-22T08:23:48.493000+00:00",
+  "variant_label": "qwen4--v2.65--frozen-baseline--set-1",
+  "cache_mode": "bypass",
+  "correctness_evaluator": "answer_correctness_v2",
+  "collection": "thealienist_books_036190559990bc1ffe47",
+  "warmup": {
+    "warmup_question": "Who is Laszlo Kreizler?",
+    "agent_model_seconds": 9.707,
+    "evaluator_model_seconds": 1.931,
+    "retrieval_and_semantic_seconds": 0.174,
+    "end_to_end_pass_seconds": 17.406,
+    "ollama_ps": [
+      {
+        "name": "qwen4:35b-a3b",
+        "context_length": 16384,
+        "size_vram": 22335748831
+      },
+      {
+        "name": "qwen3:8b",
+        "context_length": 8192,
+        "size_vram": 6295440588
+      }
+    ]
+  },
+  "execution": {
+    "execution_id": "5d96c75c-990f-4f63-b748-e821f2deae26",
+    "status": "completed",
+    "dataset_item_count": 14,
+    "completed_item_count": 14,
+    "failed_item_count": 0,
+    "evaluation_failure_count": 0,
+    "telemetry_failure_count": 0,
+    "scores": {
+      "answer_correctness_v2": {
+        "mean": 0.9642857142857143,
+        "valid_count": 14
+      },
+      "citation_support_v1": {
+        "mean": 0.8928571428571429,
+        "valid_count": 14
+      }
+    },
+    "ttft": {
+      "question_count": 14,
+      "answer": {
+        "count": 14,
+        "missing_count": 0,
+        "mean_seconds": 8.34225,
+        "p50_seconds": 8.996554,
+        "p95_seconds": 11.673219
+      },
+      "shortcut": {
+        "count": 0,
+        "missing_count": 14,
+        "mean_seconds": null,
+        "p50_seconds": null,
+        "p95_seconds": null
+      },
+      "status_counts": {
+        "measured": 14
+      },
+      "source_counts": {
+        "provider_stream_measurement": 14
+      }
+    },
+    "throughput": {
+      "question_count": 14,
+      "all_turns": {
+        "count": 14,
+        "missing_count": 0,
+        "mean_tps": 50.8433,
+        "p50_tps": 50.6453,
+        "p95_tps": 55.4666,
+        "weighted_tps": 50.6362,
+        "avg_turn_mean_tps": 51.8888,
+        "total_decode_tokens": 5359,
+        "total_decode_seconds": 105.833438
+      },
+      "answer": {
+        "count": 14,
+        "missing_count": 0,
+        "mean_tps": 50.0253,
+        "p50_tps": 49.4761,
+        "p95_tps": 58.5667
+      },
+      "effective_output": {
+        "count": 14,
+        "missing_count": 0,
+        "mean_tps": 30.4495,
+        "p50_tps": 30.5853,
+        "p95_tps": 34.295
+      },
+      "status_counts": {
+        "measured": 14
+      },
+      "source_counts": {
+        "provider_eval_duration": 14
+      }
+    },
+    "agent_usage": {
+      "provider": "ollama",
+      "model": "qwen4:35b-a3b",
+      "reasoning_effort": "none",
+      "endpoint": "ollama",
+      "question_count": 14,
+      "calls": 39,
+      "prompt_tokens": 163400,
+      "completion_tokens": 5359,
+      "total_tokens": 168759,
+      "cached_prompt_tokens": 0,
+      "reasoning_tokens": 0,
+      "estimated_cost_usd": 0.0
+    },
+    "dataset_run_url": "http://127.0.0.1:28420/project/cmvj9vofj001jmj7t7ng23o63/datasets/cmvj9y4060029mj7t4s82us89/runs/8fd02309b189d602"
+  },
+  "post_run_cache_refresh_result": {
+    "refreshed": true,
+    "gate_min_correctness": 0.9,
+    "pipeline_id": "pipeline-v2.65-6c50a891",
+    "approved_written": 13,
+    "skipped_below_gate": 1,
+    "write_failures": 0
+  }
+}

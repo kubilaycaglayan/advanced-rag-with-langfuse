@@ -1,0 +1,478 @@
+{
+  "status": "completed_with_gate_warnings",
+  "pipeline": "v2.65",
+  "pipeline_id": "pipeline-v2.65-4e6d1d21",
+  "pipeline_derived": false,
+  "agent_provider": "ollama",
+  "agent_model": "qwen4:35b-a3b",
+  "agent_context_length": 16384,
+  "agent_think": false,
+  "cache_mode": "bypass",
+  "post_run_cache_refresh": {
+    "enabled": true,
+    "run_health_gate": "all 4 executions completed with 0 item/eval/telemetry failures",
+    "item_gate": "answer_correctness_v2 >= 0.90",
+    "target_pipeline_id": "pipeline-v2.65-4e6d1d21"
+  },
+  "correctness_evaluator": "answer_correctness_v2",
+  "datasets": [
+    {
+      "dataset_name": "QA.csv",
+      "dataset_version": "2026-12-09T20:35:17.048000+00:00",
+      "variant_label": "qwen4--v2.65--frozen-baseline--qa",
+      "expected_items": 36
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "dataset_version": "2026-11-30T11:07:56.984000+00:00",
+      "variant_label": "qwen4--v2.65--frozen-baseline--additional",
+      "expected_items": 11
+    },
+    {
+      "dataset_name": "set3",
+      "dataset_version": "2026-11-30T14:14:59.843000+00:00",
+      "variant_label": "qwen4--v2.65--frozen-baseline--set3",
+      "expected_items": 15
+    },
+    {
+      "dataset_name": "right-set-3",
+      "dataset_version": "2026-11-30T14:23:35.216000+00:00",
+      "variant_label": "qwen4--v2.65--frozen-baseline--right-set-3",
+      "expected_items": 28
+    }
+  ],
+  "total_expected_items": 90,
+  "warmup": {
+    "agent_model_seconds": 0.195,
+    "evaluator_model_seconds": 0.1,
+    "retrieval_and_semantic_seconds": 0.608,
+    "end_to_end_pass_seconds": 10.082,
+    "ollama_ps": [
+      {
+        "name": "qwen4:35b-a3b",
+        "context_length": 16384,
+        "size_vram": 22335748831
+      },
+      {
+        "name": "qwen3:8b",
+        "context_length": 8192,
+        "size_vram": 6295440588
+      }
+    ]
+  },
+  "executions": [
+    {
+      "dataset_name": "QA.csv",
+      "dataset_version": "2026-12-09T20:35:17.048000+00:00",
+      "execution_id": "680975f4-5b1f-4f50-8441-26df0099a596",
+      "status": "partial",
+      "dataset_item_count": 36,
+      "completed_item_count": 36,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 1,
+      "telemetry_failure_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.9407416666666667,
+          "valid_count": 36
+        },
+        "citation_support_v1": {
+          "mean": 0.7142857142857143,
+          "valid_count": 35
+        }
+      },
+      "ttft": {
+        "question_count": 36,
+        "answer": {
+          "count": 35,
+          "missing_count": 1,
+          "mean_seconds": 5.845258,
+          "p50_seconds": 5.759839,
+          "p95_seconds": 12.473943
+        },
+        "shortcut": {
+          "count": 1,
+          "missing_count": 35,
+          "mean_seconds": 0.743107,
+          "p50_seconds": 0.743107,
+          "p95_seconds": 0.743107
+        },
+        "status_counts": {
+          "measured": 35,
+          "no_llm_shortcut": 1
+        },
+        "source_counts": {
+          "provider_stream_measurement": 35,
+          "deterministic": 1
+        }
+      },
+      "throughput": {
+        "question_count": 36,
+        "all_turns": {
+          "count": 35,
+          "missing_count": 1,
+          "mean_tps": 52.8698,
+          "p50_tps": 52.6766,
+          "p95_tps": 57.4543,
+          "weighted_tps": 52.3278,
+          "avg_turn_mean_tps": 53.3579,
+          "total_decode_tokens": 8243,
+          "total_decode_seconds": 157.52607
+        },
+        "answer": {
+          "count": 35,
+          "missing_count": 1,
+          "mean_tps": 52.6494,
+          "p50_tps": 52.3401,
+          "p95_tps": 61.6904
+        },
+        "effective_output": {
+          "count": 35,
+          "missing_count": 1,
+          "mean_tps": 27.771,
+          "p50_tps": 29.0615,
+          "p95_tps": 46.2984
+        },
+        "status_counts": {
+          "measured": 35,
+          "no_llm_shortcut": 1
+        },
+        "source_counts": {
+          "provider_eval_duration": 35,
+          "deterministic": 1
+        }
+      },
+      "agent_usage": {
+        "provider": "ollama",
+        "model": "qwen4:35b-a3b",
+        "reasoning_effort": "none",
+        "endpoint": "ollama",
+        "question_count": 36,
+        "calls": 70,
+        "prompt_tokens": 282098,
+        "completion_tokens": 8243,
+        "total_tokens": 290341,
+        "cached_prompt_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv7zo6nw0007pa7t55mno068/runs/aa3fb343f039fbbe"
+    },
+    {
+      "dataset_name": "Additional Questions",
+      "dataset_version": "2026-11-30T11:07:56.984000+00:00",
+      "execution_id": "7974d6ca-ab11-4709-afc0-305af498702d",
+      "status": "completed",
+      "dataset_item_count": 11,
+      "completed_item_count": 11,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.7863636363636364,
+          "valid_count": 11
+        },
+        "citation_support_v1": {
+          "mean": 0.7272727272727273,
+          "valid_count": 11
+        }
+      },
+      "ttft": {
+        "question_count": 11,
+        "answer": {
+          "count": 10,
+          "missing_count": 1,
+          "mean_seconds": 8.29929,
+          "p50_seconds": 7.93806,
+          "p95_seconds": 13.122971
+        },
+        "shortcut": {
+          "count": 0,
+          "missing_count": 11,
+          "mean_seconds": null,
+          "p50_seconds": null,
+          "p95_seconds": null
+        },
+        "status_counts": {
+          "measured": 10,
+          "buffered": 1
+        },
+        "source_counts": {
+          "provider_stream_measurement": 10,
+          "buffered": 1
+        }
+      },
+      "throughput": {
+        "question_count": 11,
+        "all_turns": {
+          "count": 11,
+          "missing_count": 0,
+          "mean_tps": 51.5178,
+          "p50_tps": 51.4984,
+          "p95_tps": 55.6074,
+          "weighted_tps": 51.3521,
+          "avg_turn_mean_tps": 52.4181,
+          "total_decode_tokens": 4212,
+          "total_decode_seconds": 82.021979
+        },
+        "answer": {
+          "count": 10,
+          "missing_count": 1,
+          "mean_tps": 49.7691,
+          "p50_tps": 48.9302,
+          "p95_tps": 55.6074
+        },
+        "effective_output": {
+          "count": 11,
+          "missing_count": 0,
+          "mean_tps": 31.4527,
+          "p50_tps": 32.3498,
+          "p95_tps": 37.0738
+        },
+        "status_counts": {
+          "measured": 11
+        },
+        "source_counts": {
+          "provider_eval_duration": 11
+        }
+      },
+      "agent_usage": {
+        "provider": "ollama",
+        "model": "qwen4:35b-a3b",
+        "reasoning_effort": "none",
+        "endpoint": "ollama",
+        "question_count": 11,
+        "calls": 30,
+        "prompt_tokens": 142281,
+        "completion_tokens": 4212,
+        "total_tokens": 146493,
+        "cached_prompt_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmv892lbn0005mj7u0q074bua/runs/2a12e62f66478fe6"
+    },
+    {
+      "dataset_name": "set3",
+      "dataset_version": "2026-11-30T14:14:59.843000+00:00",
+      "execution_id": "8b7e645b-73f6-4660-a206-677f6a8301f4",
+      "status": "completed",
+      "dataset_item_count": 15,
+      "completed_item_count": 15,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.8638866666666666,
+          "valid_count": 15
+        },
+        "citation_support_v1": {
+          "mean": 0.6666666666666666,
+          "valid_count": 15
+        }
+      },
+      "ttft": {
+        "question_count": 15,
+        "answer": {
+          "count": 15,
+          "missing_count": 0,
+          "mean_seconds": 9.046611,
+          "p50_seconds": 8.09276,
+          "p95_seconds": 17.302651
+        },
+        "shortcut": {
+          "count": 0,
+          "missing_count": 15,
+          "mean_seconds": null,
+          "p50_seconds": null,
+          "p95_seconds": null
+        },
+        "status_counts": {
+          "measured": 15
+        },
+        "source_counts": {
+          "provider_stream_measurement": 15
+        }
+      },
+      "throughput": {
+        "question_count": 15,
+        "all_turns": {
+          "count": 15,
+          "missing_count": 0,
+          "mean_tps": 52.0333,
+          "p50_tps": 51.5553,
+          "p95_tps": 56.6261,
+          "weighted_tps": 51.8314,
+          "avg_turn_mean_tps": 52.8118,
+          "total_decode_tokens": 6639,
+          "total_decode_seconds": 128.088299
+        },
+        "answer": {
+          "count": 15,
+          "missing_count": 0,
+          "mean_tps": 50.7136,
+          "p50_tps": 50.0333,
+          "p95_tps": 57.8058
+        },
+        "effective_output": {
+          "count": 15,
+          "missing_count": 0,
+          "mean_tps": 32.3744,
+          "p50_tps": 32.3089,
+          "p95_tps": 42.1686
+        },
+        "status_counts": {
+          "measured": 15
+        },
+        "source_counts": {
+          "provider_eval_duration": 15
+        }
+      },
+      "agent_usage": {
+        "provider": "ollama",
+        "model": "qwen4:35b-a3b",
+        "reasoning_effort": "none",
+        "endpoint": "ollama",
+        "question_count": 15,
+        "calls": 42,
+        "prompt_tokens": 194885,
+        "completion_tokens": 6639,
+        "total_tokens": 201524,
+        "cached_prompt_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgm11i0003mj7tbjygxtlr/runs/c62b1455f16ca220"
+    },
+    {
+      "dataset_name": "right-set-3",
+      "dataset_version": "2026-11-30T14:23:35.216000+00:00",
+      "execution_id": "41d9028b-409b-4098-baeb-da76e865b8c0",
+      "status": "completed",
+      "dataset_item_count": 28,
+      "completed_item_count": 28,
+      "failed_item_count": 0,
+      "evaluation_failure_count": 0,
+      "telemetry_failure_count": 0,
+      "scores": {
+        "answer_correctness_v2": {
+          "mean": 0.98765,
+          "valid_count": 28
+        },
+        "citation_support_v1": {
+          "mean": 0.7678571428571429,
+          "valid_count": 28
+        }
+      },
+      "ttft": {
+        "question_count": 28,
+        "answer": {
+          "count": 28,
+          "missing_count": 0,
+          "mean_seconds": 6.6211,
+          "p50_seconds": 6.121195,
+          "p95_seconds": 10.912704
+        },
+        "shortcut": {
+          "count": 0,
+          "missing_count": 28,
+          "mean_seconds": null,
+          "p50_seconds": null,
+          "p95_seconds": null
+        },
+        "status_counts": {
+          "measured": 28
+        },
+        "source_counts": {
+          "provider_stream_measurement": 28
+        }
+      },
+      "throughput": {
+        "question_count": 28,
+        "all_turns": {
+          "count": 28,
+          "missing_count": 0,
+          "mean_tps": 51.1808,
+          "p50_tps": 50.7603,
+          "p95_tps": 54.0393,
+          "weighted_tps": 51.3864,
+          "avg_turn_mean_tps": 51.5096,
+          "total_decode_tokens": 10393,
+          "total_decode_seconds": 202.2518
+        },
+        "answer": {
+          "count": 28,
+          "missing_count": 0,
+          "mean_tps": 50.7203,
+          "p50_tps": 49.9564,
+          "p95_tps": 54.9094
+        },
+        "effective_output": {
+          "count": 28,
+          "missing_count": 0,
+          "mean_tps": 33.3961,
+          "p50_tps": 33.2568,
+          "p95_tps": 40.8664
+        },
+        "status_counts": {
+          "measured": 28
+        },
+        "source_counts": {
+          "provider_eval_duration": 28
+        }
+      },
+      "agent_usage": {
+        "provider": "ollama",
+        "model": "qwen4:35b-a3b",
+        "reasoning_effort": "none",
+        "endpoint": "ollama",
+        "question_count": 28,
+        "calls": 67,
+        "prompt_tokens": 290244,
+        "completion_tokens": 10393,
+        "total_tokens": 300637,
+        "cached_prompt_tokens": 0,
+        "reasoning_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "dataset_run_url": "http://127.0.0.1:28420/project/millenium/datasets/cmvcgsorw0005mj7tu0turtdo/runs/d9332ea162e71dd4"
+    }
+  ],
+  "post_run_cache_refresh_result": {
+    "refreshed": true,
+    "mode": "user_approved_post_run_promotion",
+    "gate_min_correctness": 0.9,
+    "pipeline_id": "pipeline-v2.65-4e6d1d21",
+    "approved_written": 82,
+    "skipped_below_gate": 8,
+    "write_failures": 0,
+    "by_dataset": [
+      {
+        "dataset_name": "QA.csv",
+        "approved_written": 34,
+        "skipped_below_gate": 2,
+        "write_failures": 0
+      },
+      {
+        "dataset_name": "Additional Questions",
+        "approved_written": 7,
+        "skipped_below_gate": 4,
+        "write_failures": 0
+      },
+      {
+        "dataset_name": "set3",
+        "approved_written": 13,
+        "skipped_below_gate": 2,
+        "write_failures": 0
+      },
+      {
+        "dataset_name": "right-set-3",
+        "approved_written": 28,
+        "skipped_below_gate": 0,
+        "write_failures": 0
+      }
+    ]
+  }
+}
