@@ -14,12 +14,19 @@ from app.corpus_config import corpus_data_dir
 WINDOWS = ((60, 3), (30 * 60, 10), (60 * 60, 15), (24 * 60 * 60, 25))
 
 
+def _rate_limit_path() -> Path:
+    configured = os.getenv("FRONTEND_RATE_LIMIT_PATH", "").strip()
+    if configured:
+        return Path(configured)
+    return corpus_data_dir() / "frontend-rate-limits.sqlite3"
+
+
 def reserve_request(ip: str, *, path: Path | None = None, now_ms: int | None = None) -> int | None:
     """Record an accepted request; return retry-after seconds when any quota is full."""
     if now_ms is None:
         now_ms = time.time_ns() // 1_000_000
     if path is None:
-        path = corpus_data_dir() / "frontend-rate-limits.sqlite3"
+        path = _rate_limit_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
         db.execute("PRAGMA busy_timeout=30000")

@@ -16,6 +16,11 @@ class CurrentContract(TestCase):
         self.assertEqual(current.agent_settings.provider, "openai")
         self.assertEqual(current.agent_settings.model, "gpt-6-luna")
         self.assertEqual(current.agent_settings.reasoning_effort, "high")
+        fast_openai = resolve("v2.51", {"agent_provider": "openai", "agent_model": "gpt-6.2-sol",
+                                        "agent_reasoning_effort": "low"})
+        self.assertEqual(fast_openai.agent_settings.provider, "openai")
+        self.assertEqual(fast_openai.agent_settings.model, "gpt-6.2-sol")
+        self.assertEqual(fast_openai.agent_settings.reasoning_effort, "low")
         local = resolve(overrides={"agent_provider": "ollama", "agent_model": "local-model", "agent_think": True,
                                    "agent_context_length": 32768, "automatic_scene_search": False,
                                    "scene_candidate_count": 42})

@@ -142,3 +142,25 @@ class TriggerWarmTests(TestCase):
         self.assertEqual(resp.status_code, 202)
         self.assertEqual(resp.json(), {"status": "warming", "model": "m"})
         mocked.assert_called_once_with("v2.51")
+
+    def test_shared_ask_lock_path_coordinates_busy_check_and_slot_across_corpora(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from fastapi import HTTPException
+        from app.api import access
+
+        with TemporaryDirectory() as directory:
+            shared_lock = Path(directory) / "interactive-ask.lock"
+            with patch.dict("os.environ", {"INTERACTIVE_ASK_LOCK_PATH": str(shared_lock)}, clear=False):
+                with patch("app.api.access.corpus_data_dir", return_value=Path(directory) / "millennium"):
+                    self.assertFalse(access.is_ask_slot_busy())
+                    slot = access._reserve_ask_slot()
+                try:
+                    with patch("app.api.access.corpus_data_dir", return_value=Path(directory) / "thealienist"):
+                        self.assertTrue(access.is_ask_slot_busy())
+                        with self.assertRaises(HTTPException) as ctx:
+                            access._reserve_ask_slot()
+                        self.assertEqual(ctx.exception.status_code, 429)
+                finally:
+                    slot.close()
+                self.assertFalse(access.is_ask_slot_busy())

@@ -7,9 +7,18 @@ from app.corpus_profiles import langfuse_enabled
 from app.corpus_profiles import langfuse_tracing_required
 from fastapi import HTTPException
 from langfuse import get_client
+from pathlib import Path
 from typing import BinaryIO
 import errno
 import fcntl
+import os
+
+
+def _ask_lock_path() -> Path:
+    configured = os.getenv("INTERACTIVE_ASK_LOCK_PATH", "").strip()
+    if configured:
+        return Path(configured)
+    return corpus_data_dir() / "interactive-ask.lock"
 
 
 def _require_langfuse_project_access() -> None:
@@ -29,8 +38,8 @@ def _require_langfuse_project_access() -> None:
 
 
 def _reserve_ask_slot() -> BinaryIO:
-    """Allow one interactive question across workers sharing the data directory."""
-    path = corpus_data_dir() / "interactive-ask.lock"
+    """Allow one interactive question across workers sharing the lock path."""
+    path = _ask_lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     slot = path.open("a+b")
     try:
@@ -45,7 +54,7 @@ def _reserve_ask_slot() -> BinaryIO:
 
 def is_ask_slot_busy() -> bool:
     """Return True if an interactive question currently holds the ask lock."""
-    path = corpus_data_dir() / "interactive-ask.lock"
+    path = _ask_lock_path()
     if not path.exists():
         return False
     slot = path.open("a+b")

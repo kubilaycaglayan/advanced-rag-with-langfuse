@@ -52,3 +52,13 @@ class FrontendRateLimitTests(TestCase):
                 outcomes = list(pool.map(lambda _: reserve_request("198.51.100.9", path=path, now_ms=0), range(4)))
             self.assertEqual(outcomes.count(None), 3)
             self.assertEqual(outcomes.count(60), 1)
+
+    def test_env_override_shares_quota_across_corpora(self):
+        with TemporaryDirectory() as directory, patch("app.frontend_rate_limit.WINDOWS", ((60, 1),)):
+            shared = Path(directory) / "shared-rate-limits.sqlite3"
+            with patch.dict("os.environ", {"FRONTEND_RATE_LIMIT_PATH": str(shared)}, clear=False):
+                with patch("app.frontend_rate_limit.corpus_data_dir", return_value=Path(directory) / "millennium"):
+                    self.assertIsNone(reserve_request("198.51.100.9", now_ms=0))
+                with patch("app.frontend_rate_limit.corpus_data_dir", return_value=Path(directory) / "thealienist"):
+                    self.assertEqual(reserve_request("198.51.100.9", now_ms=1000), 59)
+            self.assertTrue(shared.exists())
