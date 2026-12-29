@@ -45,6 +45,8 @@ services:
       CODEX_JUDGE_URL: http://127.0.0.1:4097
       LANGFUSE_BASE_URL: http://127.0.0.1:28420
       EXPERIMENT_DATA_DIR: /data
+      INTERACTIVE_ASK_LOCK_PATH: /data/interactive-ask.lock
+      FRONTEND_RATE_LIMIT_PATH: /data/frontend-rate-limits.sqlite3
       ANSWER_CACHE_REDIS_URL: redis://127.0.0.1:6379/0
       ANSWER_CACHE_SEMANTIC_MODE: ${ANSWER_CACHE_SEMANTIC_MODE:-phase2a}
       OMP_NUM_THREADS: ${OMP_NUM_THREADS:-8}
@@ -62,11 +64,52 @@ services:
       - ./data:/data
       - model_cache:/model-cache
 
+  app-thealienist:
+    build:
+      context: .
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    depends_on:
+      qdrant:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+      - .env.thealienist
+    environment:
+      QDRANT_URL: http://127.0.0.1:6334
+      OLLAMA_URL: http://127.0.0.1:11434
+      CODEX_JUDGE_URL: http://127.0.0.1:4097
+      LANGFUSE_BASE_URL: http://127.0.0.1:28420
+      EXPERIMENT_DATA_DIR: /data
+      INTERACTIVE_ASK_LOCK_PATH: /data/interactive-ask.lock
+      FRONTEND_RATE_LIMIT_PATH: /data/frontend-rate-limits.sqlite3
+      ANSWER_CACHE_REDIS_URL: redis://127.0.0.1:6379/0
+      ANSWER_CACHE_SEMANTIC_MODE: ${ANSWER_CACHE_SEMANTIC_MODE:-phase2a}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-8}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-8}
+      FRONTEND_RATE_LIMIT_ENABLED: "true"
+      UI_KEEP_ALIVE_ENABLED: ${UI_KEEP_ALIVE_ENABLED:-true}
+      UI_OLLAMA_KEEP_ALIVE: ${UI_OLLAMA_KEEP_ALIVE:-3m}
+      UI_WARM_MIN_INTERVAL_SECONDS: ${UI_WARM_MIN_INTERVAL_SECONDS:-30}
+      CORPUS_ID: thealienist
+      CORPUS_ROOT: /corpora/thealienist
+      HF_HOME: /model-cache
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8002"]
+    volumes:
+      - ./corpora/thealienist:/corpora/thealienist:ro
+      - ./data:/data
+      - model_cache:/model-cache
+
   frontend:
     build:
       context: ./frontends/millennium
     depends_on:
       - app
+      - app-thealienist
     restart: unless-stopped
     network_mode: host
     env_file:
@@ -77,9 +120,17 @@ services:
       TRUST_CLOUDFLARE_PROXY: "true"
       COOKIE_SECURE: "true"
       RAG_API_URL: http://127.0.0.1:8001
+      THEALIENIST_RAG_API_URL: http://127.0.0.1:8002
       LANGFUSE_BASE_URL: http://127.0.0.1:28420
       LANGFUSE_UI_URL: http://127.0.0.1:28420
       LANGFUSE_PROJECT_ID: millenium
+      THEALIENIST_LANGFUSE_PROJECT_ID: thealienist
+      THEALIENIST_LANGFUSE_ENV_FILE: /run/secrets/thealienist.env
+      FAST_AGENT_PROVIDER: ${FAST_AGENT_PROVIDER:-openai}
+      FAST_AGENT_MODEL: ${FAST_AGENT_MODEL:-gpt-6.2-sol}
+      FAST_AGENT_REASONING_EFFORT: ${FAST_AGENT_REASONING_EFFORT:-low}
+    volumes:
+      - ./.env.thealienist:/run/secrets/thealienist.env:ro
 
   index-visualization:
     build:
