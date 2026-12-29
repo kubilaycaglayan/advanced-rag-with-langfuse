@@ -67,6 +67,25 @@ _LOWER_WORD_RE = re.compile(
     r"(?<=[a-z\u00DF-\u00F6\u00F8-\u00FF,;:\s])\b([a-z\u00DF-\u00F6\u00F8-\u00FF]{4,})\b"
 )
 _ALPHA_TOKEN_RE = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+_ENTITY_SLOT_RE = re.compile(r"\bperson\d+\b")
+_PASSIVE_WHO_AUX_RE = re.compile(
+    r"^who\s+(?:is|was|are|were|got|gets|(?:has|have|had)\s+been)\b"
+)
+_ORDINAL_TOKEN_RE = re.compile(
+    r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final|\d+(?:st|nd|rd|th))\b"
+)
+_ORDINAL_NORM_MAP = {
+    "1st": "first",
+    "2nd": "second",
+    "3rd": "third",
+    "4th": "fourth",
+    "5th": "fifth",
+    "6th": "sixth",
+    "7th": "seventh",
+    "8th": "eighth",
+    "9th": "ninth",
+    "10th": "tenth",
+}
 
 _LEXICON_LOCK = threading.Lock()
 _LEXICON_CACHE: dict[tuple[str, str, str, str], CorpusLexicon] = {}
@@ -385,11 +404,26 @@ def _extract_intent(surface: str) -> str:
 
 
 def _extract_voice_pattern(surface: str) -> str | None:
+    if _PASSIVE_WHO_AUX_RE.match(surface) and re.search(r"\bby\b", surface):
+        if re.search(r"\bby\s*$", surface):
+            return "WHO_SUBJ_VERB"
+        return "WHO_AUX_OBJ"
     if re.match(r"^who\s+(?:did|does|do|will|would|could|has|have|had)\b", surface):
         return "WHO_AUX_OBJ"
     if re.match(r"^who\s+(?!(?:is|was|are|were|did|does|do|will|would|could|has|have|had|the|a|an)\b)[a-z]+\b", surface):
         return "WHO_SUBJ_VERB"
     return None
+
+
+def _extract_numbers_and_ordinals(surface: str) -> frozenset[str]:
+    nums = set(re.findall(r"\b\d+\b", surface))
+    for tok in _ORDINAL_TOKEN_RE.findall(surface):
+        nums.add(_ORDINAL_NORM_MAP.get(tok, tok))
+    return frozenset(nums)
+
+
+def _entity_slot_order(slotted_text: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(_ENTITY_SLOT_RE.findall(slotted_text or "")))
 
 
 def parse_query(raw: str, lexicon: CorpusLexicon | None = None) -> QuerySignature:
@@ -474,12 +508,7 @@ def parse_query(raw: str, lexicon: CorpusLexicon | None = None) -> QuerySignatur
     if any(w in _NEGATION_WORDS for w in plain_words):
         has_neg = True
 
-    numbers = frozenset(re.findall(r"\b\d+\b", surface))
-    for ord_match in re.findall(
-        r"\b(first|second|third|fourth|last)\s+(book|novel|part|murder|clue|meeting)\b",
-        surface,
-    ):
-        numbers = numbers | {"_".join(ord_match)}
+    numbers = _extract_numbers_and_ordinals(surface)
 
     roles = frozenset(_ROLE_SYNONYM_MAP.get(w, w) for w in plain_words if w in _RELATION_ROLES)
     intent = _extract_intent(surface)
@@ -503,18 +532,25 @@ def passes_hard_guards(a: QuerySignature, b: QuerySignature) -> tuple[bool, str]
     """Enforce zero-false-positive structural invariants between two candidate questions."""
     if a.entities != b.entities:
         return False, "entity_mismatch"
+    a_order = _entity_slot_order(a.slotted_text)
+    b_order = _entity_slot_order(b.slotted_text)
+    if len(a_order) >= 2 and a_order != b_order:
+        return False, "entity_order_mismatch"
     if a.intent != b.intent:
         return False, f"intent_mismatch:{a.intent}!={b.intent}"
     if a.has_negation != b.has_negation:
         return False, "polarity_mismatch"
-    if a.numbers != b.numbers:
+    a_numbers = _extract_numbers_and_ordinals(a.surface) if a.surface else a.numbers
+    b_numbers = _extract_numbers_and_ordinals(b.surface) if b.surface else b.numbers
+    if a_numbers != b_numbers:
         return False, "number_or_ordinal_mismatch"
-    if a.voice_pattern and b.voice_pattern and a.voice_pattern != b.voice_pattern:
+    a_voice = a.voice_pattern or _extract_voice_pattern(a.surface)
+    b_voice = b.voice_pattern or _extract_voice_pattern(b.surface)
+    if a_voice != b_voice:
         return False, "voice_reversal"
-    if a.intent == "WHO_OR_NAME" and a.relation_roles != b.relation_roles:
-        return False, f"who_role_mismatch:{sorted(a.relation_roles)}!={sorted(b.relation_roles)}"
-    if a.relation_roles and b.relation_roles and a.relation_roles != b.relation_roles:
-        return False, f"role_mismatch:{sorted(a.relation_roles)}!={sorted(b.relation_roles)}"
+    if a.relation_roles != b.relation_roles:
+        prefix = "who_role_mismatch" if a.intent == "WHO_OR_NAME" else "role_mismatch"
+        return False, f"{prefix}:{sorted(a.relation_roles)}!={sorted(b.relation_roles)}"
     return True, "ok"
 
 

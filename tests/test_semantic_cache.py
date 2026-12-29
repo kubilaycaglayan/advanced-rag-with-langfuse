@@ -221,8 +221,63 @@ class HardGuardTests(TestCase):
         b = similarity.parse_query("What happens in the second chapter?", self.lex)
         c = similarity.parse_query("What happened during the 1st visit?", self.lex)
         d = similarity.parse_query("What happened during the 2nd visit?", self.lex)
+        e = similarity.parse_query("What happened during the first visit?", self.lex)
         self.assertFalse(similarity.passes_hard_guards(a, b)[0])
         self.assertFalse(similarity.passes_hard_guards(c, d)[0])
+        self.assertTrue(similarity.passes_hard_guards(c, e)[0])
+
+    def test_equivalent_passive_and_active_object_who_still_allowed(self):
+        passive_obj = similarity.parse_query("Who was arrested by Tomas Lindholm?", self.lex)
+        aux_obj = similarity.parse_query("Who did Tomas Lindholm arrest?", self.lex)
+        self.assertTrue(similarity.passes_hard_guards(passive_obj, aux_obj)[0])
+
+    def test_pre_fix_serialized_signatures_remain_protected_and_compatible(self):
+        # Pre-fix Redis entry had voice_pattern=None for passive who and empty numbers for "first chapter".
+        legacy_passive = similarity.QuerySignature.from_dict({
+            "v": 1,
+            "surface": "who was arrested by tomas lindholm",
+            "canonical_text": "who was arrested by tomas lindholm",
+            "slotted_text": "who was arrested by person1",
+            "entities": ["tomas lindholm"],
+            "intent": "WHO_OR_NAME",
+            "has_negation": False,
+            "numbers": [],
+            "voice_pattern": None,
+            "relation_roles": [],
+        })
+        active = similarity.parse_query("Who arrested Tomas Lindholm?", self.lex)
+        self.assertFalse(similarity.passes_hard_guards(legacy_passive, active)[0])
+
+        legacy_chapter = similarity.QuerySignature.from_dict({
+            "v": 1,
+            "surface": "what happens in the first chapter",
+            "canonical_text": "what happens in the first chapter",
+            "slotted_text": "what happens in the first chapter",
+            "entities": [],
+            "intent": "WHAT",
+            "has_negation": False,
+            "numbers": [],
+            "voice_pattern": None,
+            "relation_roles": [],
+        })
+        second_chapter = similarity.parse_query("What happens in the second chapter?", self.lex)
+        self.assertFalse(similarity.passes_hard_guards(legacy_chapter, second_chapter)[0])
+
+        # Pre-fix Redis entry with legacy "first_book" token stays compatible with newly parsed "first book".
+        legacy_book = similarity.QuerySignature.from_dict({
+            "v": 1,
+            "surface": "what happened in the first book",
+            "canonical_text": "what happened in the first book",
+            "slotted_text": "what happened in the first book",
+            "entities": [],
+            "intent": "WHAT",
+            "has_negation": False,
+            "numbers": ["first_book"],
+            "voice_pattern": None,
+            "relation_roles": [],
+        })
+        new_book = similarity.parse_query("What happened in the first book?", self.lex)
+        self.assertTrue(similarity.passes_hard_guards(legacy_book, new_book)[0])
 
 
 class FakeRedis:
