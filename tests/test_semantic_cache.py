@@ -195,6 +195,35 @@ class HardGuardTests(TestCase):
         self.assertTrue(ok)
         self.assertEqual(reason, "ok")
 
+    def test_two_entity_subject_object_swap_rejected(self):
+        a = similarity.parse_query("Did Elena Vance betray Tomas Lindholm?", self.lex)
+        b = similarity.parse_query("Did Tomas Lindholm betray Elena Vance?", self.lex)
+        ok, _reason = similarity.passes_hard_guards(a, b)
+        self.assertFalse(ok)
+
+    def test_passive_who_voice_reversal_rejected(self):
+        passive_by_agent = similarity.parse_query("Who was arrested by Tomas Lindholm?", self.lex)
+        active = similarity.parse_query("Who arrested Tomas Lindholm?", self.lex)
+        stranded_by = similarity.parse_query("Who was Tomas Lindholm arrested by?", self.lex)
+        self.assertFalse(similarity.passes_hard_guards(passive_by_agent, active)[0])
+        self.assertFalse(similarity.passes_hard_guards(passive_by_agent, stranded_by)[0])
+
+    def test_one_sided_relation_role_rejected_for_non_who_intents(self):
+        a = similarity.parse_query("How did Elena Vance escape the house?", self.lex)
+        b = similarity.parse_query("How did Elena Vance's father escape the house?", self.lex)
+        c = similarity.parse_query("Did Martin Soren visit the archive?", self.lex)
+        d = similarity.parse_query("Did Martin Soren's mother visit the archive?", self.lex)
+        self.assertFalse(similarity.passes_hard_guards(a, b)[0])
+        self.assertFalse(similarity.passes_hard_guards(c, d)[0])
+
+    def test_standalone_ordinal_mismatch_rejected(self):
+        a = similarity.parse_query("What happens in the first chapter?", self.lex)
+        b = similarity.parse_query("What happens in the second chapter?", self.lex)
+        c = similarity.parse_query("What happened during the 1st visit?", self.lex)
+        d = similarity.parse_query("What happened during the 2nd visit?", self.lex)
+        self.assertFalse(similarity.passes_hard_guards(a, b)[0])
+        self.assertFalse(similarity.passes_hard_guards(c, d)[0])
+
 
 class FakeRedis:
     """In-memory Redis fake supporting string and hash commands used by answers.py."""
@@ -374,6 +403,28 @@ class SemanticAnswerCacheTests(TestCase):
         self.assertEqual((status, src, hit_match["match_type"]), ("hit", "b" * 32, "semantic_slot"))
         self.assertGreaterEqual(hit_match["slot_cos"], 0.90)
         self.assertEqual(hit_payload["answer"], payload["answer"])
+
+    def test_guard_false_positive_pairs_miss_end_to_end_even_with_high_cosine(self):
+        pairs = [
+            ("Did Elena Vance betray Tomas Lindholm?", "Did Tomas Lindholm betray Elena Vance?"),
+            ("Who was arrested by Tomas Lindholm?", "Who arrested Tomas Lindholm?"),
+            ("How did Elena Vance escape the house?", "How did Elena Vance's father escape the house?"),
+            ("What happens in the first chapter?", "What happens in the second chapter?"),
+        ]
+        # Return identical unit vectors for all slotted texts so only hard guards prevent a hit.
+        ctx = self._ctx("phase2a")
+        for idx, (cached_q, asked_q) in enumerate(pairs):
+            with self.subTest(cached_q=cached_q, asked_q=asked_q):
+                self.redis.values.clear()
+                self.redis.hashes.clear()
+                answer_cache.clear_local_semantic_cache()
+                orig_scope = self._scope(cached_q)
+                payload = {"question": cached_q, "answer": f"Answer {idx} [E1]", "citations": ["[E1]"]}
+                answer_cache.store_approved(
+                    orig_scope, payload, trace_id=f"{idx:032x}", approval_source="correctness",
+                    correctness_score=0.98, semantic_context=ctx)
+                res = answer_cache.lookup(self._scope(asked_q), semantic_context=ctx, match_out={})
+                self.assertEqual(res[:2], (None, "miss"))
 
     def test_tier3_phase2b_shadow_vs_active(self):
         vectors = {
