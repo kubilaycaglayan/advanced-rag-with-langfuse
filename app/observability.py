@@ -28,7 +28,7 @@ def pack_scope_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
         trace_keys = {
             "execution_id", "dataset_id", "dataset_version", "dataset_item_id",
             "pipeline_id", "pipeline_version", "pipeline_derived", "evaluator_id",
-            "experiment_run", "answer_cache_status", "agent_provider", "agent_model",
+            "experiment_run", "answer_cache_status", "answer_cache_match_type", "agent_provider", "agent_model",
             "agent_reasoning_effort", "agent_think", "agent_context_length",
             "agent_compact_tool_schemas", "agent_system_prompt_mode", "execution_backend",
             # Compact TTFT metadata stays safe within OTel attribute limits.
@@ -141,7 +141,8 @@ def record_cache_lookup(layer: str, status: str, duration_seconds: float,
                         source_trace_id: str | None = None, *, input: Any = None,
                         output: Any = None, compute_seconds: float | None = None,
                         saved_seconds: float | None = None, operation: str | None = None,
-                        write_status: str | None = None) -> None:
+                        write_status: str | None = None,
+                        extra_metadata: dict[str, Any] | None = None) -> None:
     """Record a cache layer result as a named, searchable Langfuse span."""
     details: dict[str, Any] = {
         "cache_layer": layer,
@@ -158,6 +159,10 @@ def record_cache_lookup(layer: str, status: str, duration_seconds: float,
         details["cache_operation"] = operation
     if write_status is not None:
         details["cache_write_status"] = write_status
+    if extra_metadata:
+        for key, value in extra_metadata.items():
+            if value is not None and key not in details:
+                details[key] = value
     with observation(f"cache {status}: {layer}", as_type="span",
                      input=input if input is not None else {"cache_layer": layer},
                      metadata=details) as obs:

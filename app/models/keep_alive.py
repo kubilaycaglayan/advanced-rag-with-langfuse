@@ -132,6 +132,17 @@ def _warm_retrieval_models(resolved: Any) -> None:
         with retrieval_runtime(onnx=config.onnx_retrieval_runtime):
             embedder(config.embedding_model.name, config.embedding_model.revision)
             reranker(config.reranker_model.name, config.reranker_model.revision, quantized=quantized)
+        try:
+            from app.cache.similarity import build_semantic_context, nli_model
+
+            collection = (getattr(resolved, "index", None) or {}).get("collection")
+            sem_ctx = build_semantic_context(resolved, collection)
+            if sem_ctx is not None:
+                sem_ctx.resolve_lexicon()
+                if sem_ctx.uses_nli:
+                    nli_model()
+        except Exception as exc:
+            logger.warning("UI semantic cache warm-up failed: %s", exc)
     except Exception as exc:
         logger.warning("UI retrieval model warm-up failed: %s", exc)
 

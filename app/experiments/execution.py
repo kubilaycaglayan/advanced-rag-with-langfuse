@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.answering.cache_identity import answer_cache_identity
 from app.cache import answers as answer_cache
+from app.cache.similarity import build_semantic_context
 from app.cache.intermediate import scope_for as intermediate_cache_scope
 from app.cache.intermediate import use_cache as use_intermediate_cache
 from app.corpus_config import corpus_config
@@ -293,6 +294,7 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                 metadata=experiment_metadata, _dataset_version=version)
         finally:
             client.flush = sdk_flush  # type: ignore[method-assign]
+        store_semantic_context = build_semantic_context(resolved, collection) if cache_enabled else None
         item_results = []
         errors = 0
         score_values: dict[str, list[float]] = {correctness_name: [], "citation_support_v1": []}
@@ -323,7 +325,8 @@ def execute_execution(execution_id: str) -> dict[str, Any]:
                     scope, {key: value for key, value in out.items()
                             if key not in {"index_access_events", "qdrant_requests", "metrics_completeness_errors"}},
                     trace_id=item_result.trace_id, approval_source="correctness",
-                    correctness_score=correctness_score)
+                    correctness_score=correctness_score,
+                    semantic_context=store_semantic_context)
             if isinstance(out, dict):
                 out["answer_cache_status"] = cache_statuses.get(item_result.item.id, "bypassed")
                 out["answer_cache_approved"] = cache_write

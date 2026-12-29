@@ -5,6 +5,7 @@ from app.answering.cache_identity import answer_cache_identity
 
 from app.api.schemas import AskRequest
 from app.cache import answers as answer_cache
+from app.cache.similarity import build_semantic_context
 from app.cache.intermediate import scope_for as intermediate_cache_scope
 from app.cache.intermediate import use_cache as use_intermediate_cache
 from app.corpus_config import langfuse_project
@@ -59,10 +60,16 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
     cache_enabled = ("answer" in cache_layers and request.cache_mode != "bypass"
                      and langfuse_enabled())
     cache_scope = answer_cache_identity(request.question, prepared["resolved"], prepared["collection"]) if cache_enabled else None
+    semantic_context = build_semantic_context(prepared["resolved"], prepared["collection"]) if cache_enabled else None
+    cache_match_info: dict[str, Any] = {}
     cache_started = time.perf_counter()
     cached_result, cache_status, cache_source_trace_id = None, "bypassed", None
     if cache_enabled and request.cache_mode == "use":
-        cached_result, cache_status, cache_source_trace_id = answer_cache.lookup(cache_scope)
+        cached_result, cache_status, cache_source_trace_id = answer_cache.lookup(
+            cache_scope,
+            semantic_context=semantic_context,
+            match_out=cache_match_info,
+        )
     elif cache_enabled:
         cache_status = "refreshed"
     cache_lookup_seconds = time.perf_counter() - cache_started
@@ -70,6 +77,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
                       "pipeline_derived": prepared["resolved"].derived,
                       "collection": prepared["collection"], "source": request.source,
                       "answer_cache_status": "hit" if cached_result is not None else cache_status}
+    if cache_match_info.get("match_type"):
+        trace_metadata["answer_cache_match_type"] = cache_match_info["match_type"]
     if request.comparison_id:
         trace_metadata["comparison_id"] = request.comparison_id
     if cache_source_trace_id:
@@ -106,18 +115,30 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
         if cached_result is not None and trace_id is None:
             cached_result = None
             cache_status = "unavailable"
+        cache_span_metadata = {
+            f"cache_{key}": cache_match_info[key]
+            for key in (
+                "match_type", "semantic_mode", "matched_question", "canonical_question",
+                "slot_cos", "nli_score", "best_guarded_slot_cos",
+                "shadow_hit", "shadow_matched_question", "shadow_slot_cos", "shadow_nli_score",
+                "semantic_error",
+            )
+            if key in cache_match_info and cache_match_info[key] is not None
+        }
         record_cache_lookup("answer", "hit" if cached_result is not None else cache_status,
                             cache_lookup_seconds, cache_source_trace_id,
                             input={"question": request.question},
                             output=({"answer": cached_result.get("answer"),
                                      "citations": cached_result.get("citations")}
-                                    if cached_result is not None else None))
+                                    if cached_result is not None else None),
+                            extra_metadata=cache_span_metadata or None)
         if on_trace:
             on_trace(trace_id)
         if cached_result is not None:
             result = dict(cached_result)
             result.update({"question": request.question, "trace_id": trace_id, "session_id": session_id,
                            "pipeline_id": pipeline_id, "answer_cache_status": "hit", "cache_hit": True,
+                           "cache_match_type": cache_match_info.get("match_type") or "exact",
                            "cache_source_trace_id": cache_source_trace_id,
                            "cache_latency_seconds": round(cache_lookup_seconds, 4),
                            "latency_seconds": round(cache_lookup_seconds, 4),
@@ -127,7 +148,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
             if result.get("answer", "").strip():
                 mark_shortcut("cache", delivery="stream" if on_token else "buffered")
             answer_cache.mark_served(trace_id=trace_id, scope=cache_scope,
-                                     owner_id=request.user_id, source_trace_id=cache_source_trace_id)
+                                     owner_id=request.user_id, source_trace_id=cache_source_trace_id,
+                                     match_info=cache_match_info or None)
             if on_status:
                 on_status("answering")
             if on_token:
@@ -143,7 +165,8 @@ def _run_ask(request: AskRequest, prepared: dict[str, Any], *, on_trace=None, on
         result["pipeline_id"] = pipeline_id
         result["answer_cache_status"] = cache_status
         if cache_enabled and cache_status in {"miss", "refreshed"}:
-            held = answer_cache.stage_candidate(cache_scope, result, trace_id=trace_id, owner_id=request.user_id)
+            held = answer_cache.stage_candidate(cache_scope, result, trace_id=trace_id, owner_id=request.user_id,
+                                                semantic_context=semantic_context)
             result["cache_candidate_held"] = held
             if trace_id and request.user_id and not held:
                 result["answer_cache_status"] = "unavailable"

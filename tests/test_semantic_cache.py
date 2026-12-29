@@ -560,3 +560,84 @@ class SemanticAnswerCacheTests(TestCase):
         res = answer_cache.lookup(self._scope("Who is Elena Vance known as?"), semantic_context=broken_ctx, match_out=miss_match)
         self.assertEqual(res[:2], (None, "miss"))
         self.assertEqual(miss_match.get("semantic_error"), "RuntimeError")
+
+
+class InteractiveSemanticCacheWiringTests(TestCase):
+    def setUp(self):
+        self.redis = FakeRedis()
+        self.lex = _corpus_a_lexicon()
+        answer_cache.clear_local_semantic_cache()
+        self.redis_patch = patch.object(answer_cache, "_redis_client", return_value=self.redis)
+        self.redis_patch.start()
+        self.addCleanup(self.redis_patch.stop)
+        self.addCleanup(answer_cache.clear_local_semantic_cache)
+
+    def test_interactive_run_ask_semantic_hit_records_telemetry_and_pair_blocklist(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from app.answering.cache_identity import answer_cache_identity
+        from app.answering.interactive import _run_ask
+        from app.api.schemas import AskRequest
+        from app.pipelines.config import ResolvedPipelineConfig
+
+        vectors = {
+            "what was the nickname of person1": _unit_vec(1.0, 0.0, 0.0),
+            "what is person1 s nickname": _unit_vec(0.95, 0.31225, 0.0),
+        }
+        ctx = similarity.SemanticContext(
+            mode="phase2a",
+            collection="col-a",
+            corpus_id="corpus-a",
+            embedding_model="test-embed",
+            embedding_revision="rev1",
+            lexicon=self.lex,
+            encoder=lambda t: vectors.get(t, _unit_vec(0.0, 1.0, 0.0)),
+        )
+        resolved = SimpleNamespace(
+            version="v2.59", derived=False, fingerprint="fp-1", pipeline_id="pipe-1",
+            corpus_id="corpus-a", corpus_checksum="chk-1", profile_id="prof-a",
+            profile_identity="prof-id-1", prompt_identity="prompt-id-1",
+            version_fields={}, agent_settings=None, config=ResolvedPipelineConfig(),
+            execution_backend="langgraph",
+        )
+        prepared = {"config": resolved.config, "collection": "col-a", "bundle": {},
+                    "prompts": {}, "pipeline_id": resolved.pipeline_id, "resolved": resolved}
+        orig_scope = answer_cache_identity("What was the nickname of Tomas?", resolved, "col-a")
+        answer_cache.store_approved(
+            orig_scope,
+            {"question": "What was the nickname of Tomas?", "answer": "The Investigator [E1]", "citations": ["[E1]"]},
+            trace_id="a" * 32, approval_source="correctness", correctness_score=0.98,
+            semantic_context=ctx,
+        )
+
+        recorded_spans: list[dict] = []
+        client = SimpleNamespace(get_current_trace_id=lambda: "b" * 32)
+        with patch("app.answering.interactive.trace_scope", return_value=nullcontext()), \
+             patch("app.answering.interactive.observation", return_value=nullcontext(None)), \
+             patch("app.answering.interactive.update_observation"), \
+             patch("app.answering.interactive.langfuse_enabled", return_value=True), \
+             patch("app.answering.interactive.get_client", return_value=client), \
+             patch("app.answering.interactive.build_semantic_context", return_value=ctx), \
+             patch("app.answering.interactive.record_cache_lookup",
+                   side_effect=lambda *a, **kw: recorded_spans.append(kw)), \
+             patch("app.answering.interactive.run_resolved_pipeline") as run_pipeline:
+            result = _run_ask(AskRequest(question="What is Lindholm's nickname?", user_id="browser-1"), prepared)
+
+        run_pipeline.assert_not_called()
+        self.assertEqual(result["answer_cache_status"], "hit")
+        self.assertEqual(result["cache_match_type"], "semantic_slot")
+        self.assertEqual(result["answer"], "The Investigator [E1]")
+        extra = recorded_spans[0]["extra_metadata"]
+        self.assertEqual(extra["cache_match_type"], "semantic_slot")
+        self.assertEqual(extra["cache_matched_question"], "What was the nickname of Tomas?")
+        self.assertGreaterEqual(extra["cache_slot_cos"], 0.90)
+
+        # Thumbs-down on this semantic hit blocklists the pair without erasing the original cached answer.
+        fb_status = answer_cache.record_feedback(trace_id="b" * 32, owner_id="browser-1", helpful=False)
+        self.assertEqual(fb_status, "blocklisted")
+        self.assertEqual(
+            answer_cache.lookup(answer_cache_identity("What is Lindholm's nickname?", resolved, "col-a"),
+                                semantic_context=ctx)[:2],
+            (None, "miss"),
+        )
+        self.assertEqual(answer_cache.lookup(orig_scope, semantic_context=ctx)[1], "hit")
