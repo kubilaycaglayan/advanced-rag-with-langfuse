@@ -360,10 +360,69 @@ def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
     return _clip(payload, limit=limit)
 
 
+_CLARIFICATION_OR_META_RE = re.compile(
+    r"(?:"
+    r"\b(?:could|can|would)\s+you\s+(?:please\s+)?(?:clarify|specify|elaborate|tell\s+me\s+what)\b"
+    r"|\b(?:without\s+specifying|doesn['’]t\s+specify|does\s+not\s+specify)\b"
+    r"|\bplease\s+(?:clarify|specify|let\s+me\s+know\s+what)\b"
+    r"|\bwhat\s+(?:would\s+you\s+like|are\s+you\s+asking|do\s+you\s+mean)\b"
+    r"|\bneed\s+(?:a\s+bit\s+)?more\s+(?:information|context|detail)\b"
+    r"|\bi\s+can\s+(?:help\s+you|answer\s+questions|assist\s+you)\b[\s\S]{0,400}\b(?:ask|question)\b"
+    r")",
+    re.I,
+)
+
+# Reject uncited replies that leak internal scratchpad narration at the start.
+_LEAKED_THOUGHT_RE = re.compile(
+    r"^\s*(?:the user['’]s question|let me (?:check|think|ask|search)|i should (?:ask|check))",
+    re.I,
+)
+
+_EXTENDED_ABSTAIN_RE = re.compile(
+    r"\b(?:"
+    r"(?:can['’]?t|cannot)\s+(?:answer|help\s+with|provide)"
+    r"|(?:don['’]?t|do\s+not|doesn['’]?t|does\s+not)\s+have\s+(?:any\s+)?(?:information|access|data|details|knowledge)"
+    r"|(?:doesn['’]?t|does\s+not|don['’]?t|do\s+not)\s+(?:address|cover|contain|include|mention)"
+    r"|not\s+(?:related|relevant)\s+to\s+(?:the\s+)?(?:content|text|texts|source|sources|books?|passages?|corpus|documents?)"
+    r"|outside\s+(?:the\s+)?(?:scope|content|texts?|sources?|books?|passages?|corpus|documents?)"
+    r")\b",
+    re.I,
+)
+
+_EVIDENCE_TERM_STOPWORDS = frozenset(
+    "your yours mine ours yourself ourselves have been being will would could should must might "
+    "about into over under after before between through during without again further then once "
+    "here there both each more most other some such only same than very just also even still "
+    "ever never really actually tell give know help please does doing done make made want need "
+    "think mean used using".split()
+)
+
+
+def looks_like_meta_or_clarification(text: str) -> bool:
+    """Return True for corpus-agnostic meta/help or clarification replies without leaked thoughts."""
+    if not text or _LEAKED_THOUGHT_RE.search(text):
+        return False
+    return bool(_CLARIFICATION_OR_META_RE.search(text))
+
+
+def looks_like_uncited_abstention(state: AgentState, answer: str) -> bool:
+    """Detect uncited abstentions, including natural contractions when clean_uncited_review is enabled."""
+    from app.agent.submission import _looks_like_abstention
+    if _looks_like_abstention(answer):
+        return True
+    if getattr(state.settings, "clean_uncited_review", False):
+        return bool(_EXTENDED_ABSTAIN_RE.search(answer or ""))
+    return False
+
+
 def _evidence_matches_question_terms(state: AgentState) -> bool:
     """True when a collected passage literally contains the question's core content words."""
     from app.retrieval.search import keywords
-    terms = [w for w in keywords(state.question) if len(w) >= 4]
+    filter_stopwords = bool(getattr(state.settings, "clean_uncited_review", False))
+    terms = [
+        w for w in keywords(state.question)
+        if len(w) >= 4 and (not filter_stopwords or w not in _EVIDENCE_TERM_STOPWORDS)
+    ]
     if not terms:
         return False
     needed = len(terms) if len(terms) <= 2 else max(2, int(len(terms) * 0.6 + 0.5))
@@ -382,13 +441,17 @@ def should_skip_abstention_synthesis(
     """Skip redundant abstention synthesis for clean out-of-corpus abstentions and well-cited answers."""
     if not getattr(state.settings, "skip_redundant_synthesis", False):
         return False
-    from app.agent.submission import _looks_like_abstention
     from app.evaluation.judges import is_explicit_abstention
 
     native = getattr(state.settings, "native_plain_text_answers", False)
     valid_stops = {"submit", "content"} if native else {"submit"}
+    if (getattr(state.settings, "clean_uncited_review", False)
+            and stopped in valid_stops and state.tool_calls == 0 and not ids
+            and looks_like_meta_or_clarification(answer)):
+        return True
+    is_abstain = looks_like_uncited_abstention(state, answer)
     if (getattr(state.settings, "skip_prefilled_abstention_synthesis", False)
-            and stopped in valid_stops and state.tool_calls < 2 and not ids and _looks_like_abstention(answer)
+            and stopped in valid_stops and state.tool_calls < 2 and not ids and is_abstain
             and (
                 {"initial scene probe", "index prefill"}.issubset({
                     row.get("tool") for row in state.trace
@@ -400,7 +463,7 @@ def should_skip_abstention_synthesis(
         state.trace.append({"tool": "prefilled abstention synthesis skipped", "arguments": {},
                             "seconds": 0.0, "error": None, "result_ids": []})
         return True
-    if stopped in valid_stops and not ids and state.tool_calls >= 2 and _looks_like_abstention(answer):
+    if stopped in valid_stops and not ids and state.tool_calls >= 2 and is_abstain:
         # Do not skip if a collected passage literally contains the question's distinctive terms
         # (e.g., "Armageddon" appearing past snippet_chars in a matched passage).
         if _evidence_matches_question_terms(state):
@@ -540,7 +603,15 @@ def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime)
                 "error": "the answer is not supported by the cited passages", "reason": reason,
                 "note": "search again: find a passage that names the person and states the answer, then reply with citations"})})
             return True
-    if not ids and state.evidence and _looks_like_abstention(content):
+    if not ids and state.evidence and looks_like_uncited_abstention(state, content):
+        state.candidate_answer = content
+        state.candidate_passage_ids = []
+        state.candidate_stopped = "content"
+        state.candidate_raw_answer = None
+        state.route = "final"
+        return True
+    if (not ids and getattr(state.settings, "clean_uncited_review", False)
+            and state.tool_calls == 0 and looks_like_meta_or_clarification(content)):
         state.candidate_answer = content
         state.candidate_passage_ids = []
         state.candidate_stopped = "content"

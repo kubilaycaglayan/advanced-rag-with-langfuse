@@ -43,6 +43,7 @@ AGENT_OPTIONAL_KEYS = {
     "teacher_compact_grounding",
     "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations",
     "concise_grounded_answers",
+    "clean_uncited_review",
 }
 
 

@@ -61,7 +61,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.59")
+        self.assertEqual(default_run.version, "v2.64")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -582,6 +582,118 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertEqual(st.route, "review")
         self.assertIn("alive", st.pending_content.lower())
         self.assertIn("[cccccccc]", st.pending_content)
+
+
+    def test_clean_uncited_review_accepts_meta_clarification_and_contraction_abstentions(self):
+        from app.agent.latency import (
+            _evidence_matches_question_terms,
+            looks_like_meta_or_clarification,
+            maybe_review_native_plain_text,
+            should_skip_abstention_synthesis,
+        )
+        from app.agent.state import AgentRuntime, ExecutionState
+        from app.pipelines.config import ResolvedPipelineConfig
+        from app.pipelines.resolver import resolve
+
+        base = resolve("v2.59")
+        released = resolve("v2.64")
+        self.assertEqual(released.status, "released")
+        self.assertFalse(base.agent_settings.clean_uncited_review)
+        self.assertTrue(released.agent_settings.clean_uncited_review)
+
+        # Leaked scratchpad lines must never bypass review.
+        self.assertFalse(looks_like_meta_or_clarification(
+            "The user's question is simply 'summary?' — Let me ask for clarification. Could you clarify?"
+        ))
+        self.assertTrue(looks_like_meta_or_clarification(
+            "I can help you with questions about the texts. Just ask something specific."
+        ))
+        self.assertTrue(looks_like_meta_or_clarification(
+            "Could you clarify what you'd like to know about?"
+        ))
+        # Uncited factual answers must still be nudged.
+        self.assertFalse(looks_like_meta_or_clarification(
+            "The story follows two investigators uncovering a decades-old crime."
+        ))
+
+        evidence = {"aaaaaaaa": {"id": "aaaaaaaa-0000-0000-0000-000000000000", "text": "Here is your date book."}}
+        trace = [
+            {"tool": "initial scene probe", "error": None, "result_ids": ["aaaaaaaa"]},
+            {"tool": "index prefill", "error": None, "result_ids": ["aaaaaaaa"]},
+        ]
+
+        # Meta help reply accepted on Turn 1 and skips synthesis when flag is enabled.
+        st_meta = ExecutionState(
+            question="how can you help me?",
+            asked="how can you help me?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(
+                native_plain_text_answers=True,
+                prefill_turn1_fastpath=True,
+                skip_redundant_synthesis=True,
+                skip_prefilled_abstention_synthesis=True,
+                clean_uncited_review=True,
+            ),
+            started=0.0,
+            turns=1,
+            evidence=evidence,
+            trace=list(trace),
+            pending_content="I can help you with questions about these books. Just ask a specific question.",
+        )
+        self.assertTrue(maybe_review_native_plain_text(st_meta, AgentRuntime()))
+        self.assertEqual(st_meta.route, "final")
+        self.assertEqual(st_meta.nudges, 0)
+        self.assertTrue(should_skip_abstention_synthesis(st_meta, st_meta.candidate_answer, [], "content", False))
+
+        # Contraction abstention + stopword-clean term match skips synthesis when flag is enabled,
+        # while legacy behavior (flag off) stays untouched.
+        st_abstain = ExecutionState(
+            question="What is your cutoff date?",
+            asked="What is your cutoff date?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(
+                native_plain_text_answers=True,
+                prefill_turn1_fastpath=True,
+                skip_redundant_synthesis=True,
+                skip_prefilled_abstention_synthesis=True,
+                clean_uncited_review=True,
+            ),
+            started=0.0,
+            turns=1,
+            evidence=evidence,
+            trace=list(trace),
+            pending_content="I'm sorry, but I can't answer that question; I don't have information about cutoff dates.",
+        )
+        self.assertFalse(_evidence_matches_question_terms(st_abstain))
+        self.assertTrue(maybe_review_native_plain_text(st_abstain, AgentRuntime()))
+        self.assertEqual(st_abstain.route, "final")
+        self.assertEqual(st_abstain.nudges, 0)
+        self.assertTrue(should_skip_abstention_synthesis(st_abstain, st_abstain.candidate_answer, [], "content", False))
+
+        st_legacy = ExecutionState(
+            question="What is your cutoff date?",
+            asked="What is your cutoff date?",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(
+                native_plain_text_answers=True,
+                prefill_turn1_fastpath=True,
+                skip_redundant_synthesis=True,
+                skip_prefilled_abstention_synthesis=True,
+                clean_uncited_review=False,
+            ),
+            started=0.0,
+            turns=1,
+            evidence=evidence,
+            trace=list(trace),
+            pending_content="I'm sorry, but I can't answer that question; I don't have information about cutoff dates.",
+        )
+        self.assertTrue(_evidence_matches_question_terms(st_legacy))
+        self.assertTrue(maybe_review_native_plain_text(st_legacy, AgentRuntime()))
+        self.assertEqual(st_legacy.route, "decide")
+        self.assertEqual(st_legacy.nudges, 1)
 
 
 if __name__ == "__main__":
