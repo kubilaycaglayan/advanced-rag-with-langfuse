@@ -247,6 +247,43 @@ class ProviderStreamingTests(unittest.TestCase):
         self.assertEqual("".join(tokens), text)
         self.assertEqual(result["message"]["content"], text)
 
+    def test_openai_chat_stream_decodes_utf8_sse_without_charset_header(self):
+        text = "Lisbeth Salander’s sister is Camilla — “Götgatan”."
+        response = real_stream_response(
+            sse_lines(
+                {"choices": [{"delta": {"content": "Lisbeth Salander’s "}}]},
+                {"choices": [{"delta": {"content": "sister is Camilla — “Götgatan”."}}]},
+                {"choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 9, "total_tokens": 14}},
+                "[DONE]",
+                ensure_ascii=False,
+            ),
+            content_type="text/event-stream",
+        )
+        settings = AgentSettings(provider="openai", model="gpt-6-luna", reasoning_effort="none")
+        tokens = []
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-only"}), \
+             patch("app.models.agent.requests.post", return_value=response):
+            result = _agent_chat([{"role": "user", "content": "Q"}], None, settings, on_token=tokens.append)
+        self.assertEqual("".join(tokens), text)
+        self.assertEqual(result["message"]["content"], text)
+
+    def test_ollama_stream_decodes_utf8_even_without_charset_header(self):
+        text = "Blomkvist’s office on Götgatan."
+        response = real_stream_response(
+            [
+                json.dumps({"message": {"content": "Blomkvist’s "}}, ensure_ascii=False),
+                json.dumps({"message": {"content": "office on Götgatan."}}, ensure_ascii=False),
+                json.dumps({"done": True, "prompt_eval_count": 4, "eval_count": 5}),
+            ],
+            content_type="text/plain",
+        )
+        settings = AgentSettings(provider="ollama", model="test", streaming_tool_pipeline=False)
+        tokens = []
+        with patch("app.models.agent.requests.post", return_value=response):
+            result = _agent_chat([{"role": "user", "content": "Q"}], None, settings, on_token=tokens.append)
+        self.assertEqual("".join(tokens), text)
+        self.assertEqual(result["message"]["content"], text)
+
 
 class AgentStreamingIntegrationTests(unittest.TestCase):
     def test_tracked_chat_forwards_only_answer_producing_calls(self):

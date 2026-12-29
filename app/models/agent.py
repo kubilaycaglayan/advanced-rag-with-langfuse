@@ -102,7 +102,7 @@ def _ollama_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | N
         tool_calls: list[dict[str, Any]] = []
         final_chunk: dict[str, Any] = {}
         last_chunk: dict[str, Any] = {}
-        for line in response.iter_lines(decode_unicode=True):
+        for line in response.iter_lines(decode_unicode=False):
             if not line:
                 continue
             if isinstance(line, bytes):
@@ -164,7 +164,7 @@ def _iter_sse_data(response: Any) -> Iterator[str]:
     if not hasattr(response, "iter_lines") or _is_json_response(response):
         raise _StreamUnavailable()
     data: list[str] = []
-    for raw in response.iter_lines(decode_unicode=True):
+    for raw in response.iter_lines(decode_unicode=False):
         if not raw:
             if data:
                 yield "\n".join(data)
