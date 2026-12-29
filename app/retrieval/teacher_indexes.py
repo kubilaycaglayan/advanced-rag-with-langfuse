@@ -700,6 +700,8 @@ def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False
 
     selected: list[dict[str, Any]] = []
 
+    is_explicit_overview = False
+
     # Case 1: Explicit ordinal document summary ("summary of the first book", "what is book 2 about?").
     if wants_summary and _BOOK_WORD_RE.search(question):
         target_doc_idx = None
@@ -713,6 +715,7 @@ def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False
                     selected.append(node)
             # Also collect representative grounded passages from that document's chapters/reversals so citations work!
             if selected:
+                is_explicit_overview = True
                 docs = hierarchy.get("documents") or []
                 if 0 <= target_doc_idx < len(docs):
                     extra_pids = _collect_doc_support_pids(docs[target_doc_idx], limit=6)
@@ -771,11 +774,10 @@ def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False
                 if len(selected) >= 2:
                     break
 
-    # Case 3 (broad_mode): Corpus/document overview fallback for ambiguous or stopword-only overview queries.
+    # Case 3 (broad_mode): Corpus/document overview fallback for genuinely underspecified or corpus-wide overview queries.
     if not selected and broad_mode and (
         not q_words
-        or (wants_summary and not _BOOK_WORD_RE.search(question))
-        or (weak_retrieval and wants_summary)
+        or (wants_summary and not _BOOK_WORD_RE.search(question) and len(q_words) <= 2 and weak_retrieval)
     ):
         docs = hierarchy.get("documents") or []
         for node in nodes:
@@ -807,7 +809,7 @@ def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False
     lines: list[str] = []
     pids: list[str] = []
     prov: dict[str, list[str]] = {}
-    summary_char_cap = 1100 if (broad_mode and len(selected) <= 2) else 550
+    summary_char_cap = 1100 if (broad_mode and is_explicit_overview and len(selected) <= 2) else 550
     for node in selected:
         members = [str(m) for m in (node.get("members") or []) if m]
         pids.extend(members)

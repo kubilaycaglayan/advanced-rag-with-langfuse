@@ -578,6 +578,14 @@ class TeacherRagWiringTests(unittest.TestCase):
             self.assertIn("Volume Two", joined)
             self.assertEqual(len(out_on["passages"]), 3)
 
+            # Specific multi-word event question mentioning "plot" with no hierarchy hit must NOT trigger corpus-wide fallback.
+            st_spec = _DummyState("How did the watchmaker repair the brass timepiece and sum up the plot of this specific event?", cfg)
+            st_spec.settings = SimpleNamespace(teacher_hierarchy_broad_prefill=True)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages), \
+                 patch("app.retrieval.teacher_indexes._semantic_scores_for_texts", return_value=[]):
+                out_spec = teacher_hierarchy_prefill_bundle(st_spec, weak_retrieval=False)
+            self.assertEqual(out_spec["lines"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
