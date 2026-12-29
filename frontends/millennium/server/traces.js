@@ -1,4 +1,4 @@
-import { langfuseUrl, ragUrl, environment } from './config.js'
+import { langfuseUrl, environment, resolveCorpus } from './config.js'
 import { sessionFromCookie, authHeader, scoreId } from './security.js'
 import { jsonResponse } from './responses.js'
 
@@ -6,11 +6,12 @@ export function registerTraces(app, { fetcher }) {
   app.post('/api/feedback', async (req, res) => {
     const sessionId = sessionFromCookie(req.headers.cookie)
     const traceId = req.body?.traceId
-    if (!sessionId || typeof traceId !== 'string' || !/^[0-9a-f]{32}$/i.test(traceId) || typeof req.body?.helpful !== 'boolean') {
+    const corpusConfig = resolveCorpus(req.body?.corpus)
+    if (!sessionId || !corpusConfig || typeof traceId !== 'string' || !/^[0-9a-f]{32}$/i.test(traceId) || typeof req.body?.helpful !== 'boolean') {
       return res.status(400).json({ error: 'Invalid feedback request.' })
     }
     try {
-      const headers = { Authorization: authHeader() }
+      const headers = { Authorization: authHeader(corpusConfig) }
       let root
       for (let attempt = 0; attempt < 6; attempt++) {
         let cursor
@@ -39,7 +40,7 @@ export function registerTraces(app, { fetcher }) {
         signal: AbortSignal.timeout(15_000),
       })
       if (!scoreResponse.ok) throw new Error(`Score submission failed: ${scoreResponse.status}`)
-      const cacheResponse = await fetcher(`${ragUrl}/cache/feedback`, {
+      const cacheResponse = await fetcher(`${corpusConfig.ragUrl}/cache/feedback`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ trace_id: traceId, owner_id: sessionId, helpful: req.body.helpful }),
         signal: AbortSignal.timeout(15_000),
@@ -54,7 +55,8 @@ export function registerTraces(app, { fetcher }) {
   app.get('/api/trace/:traceId', async (req, res) => {
     const sessionId = sessionFromCookie(req.headers.cookie)
     const { traceId } = req.params
-    if (!sessionId || !/^[0-9a-f]{32}$/i.test(traceId)) return res.status(400).json({ error: 'Invalid trace request.' })
+    const corpusConfig = resolveCorpus(req.query?.corpus)
+    if (!sessionId || !corpusConfig || !/^[0-9a-f]{32}$/i.test(traceId)) return res.status(400).json({ error: 'Invalid trace request.' })
     try {
       const observations = []
       let cursor
@@ -64,7 +66,7 @@ export function registerTraces(app, { fetcher }) {
         url.searchParams.set('limit', '100')
         if (cursor) url.searchParams.set('cursor', cursor)
         const response = await fetcher(url.href, {
-          headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(15_000),
+          headers: { Authorization: authHeader(corpusConfig) }, signal: AbortSignal.timeout(15_000),
         })
         if (!response.ok) throw new Error(`Trace lookup failed: ${response.status}`)
         const result = await jsonResponse(response)

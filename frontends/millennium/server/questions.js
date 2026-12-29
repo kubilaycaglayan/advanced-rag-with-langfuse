@@ -1,16 +1,18 @@
-import { ragUrl } from './config.js'
+import { fastAgentSettings, resolveCorpus } from './config.js'
 import { sessionFor, ipSession, isLoopbackIp } from './security.js'
 import { jsonResponse, answerPayload, ndjsonEvents, quotaMessage } from './responses.js'
 
 export function registerQuestions(app, { fetcher, production, clientIpForRequest }) {
   const activeAskIps = new Set()
-  let pendingWarm = null
+  const pendingWarm = new Map()
   const pipeline = 'v2.59'
 
-  app.post('/api/warm', async (_req, res) => {
+  app.post('/api/warm', async (req, res) => {
+    const corpusConfig = resolveCorpus(req.body?.corpus)
+    if (!corpusConfig) return res.status(400).json({ error: 'Unknown corpus.' })
     try {
-      if (!pendingWarm) {
-        pendingWarm = fetcher(`${ragUrl}/warm`, {
+      if (!pendingWarm.has(corpusConfig.id)) {
+        const request = fetcher(`${corpusConfig.ragUrl}/warm`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pipeline, source: 'frontend' }),
@@ -18,9 +20,10 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
         })
           .then(async upstream => (upstream.ok ? await jsonResponse(upstream) : { status: 'unavailable' }))
           .catch(() => ({ status: 'unavailable' }))
-          .finally(() => { pendingWarm = null })
+          .finally(() => { pendingWarm.delete(corpusConfig.id) })
+        pendingWarm.set(corpusConfig.id, request)
       }
-      return res.status(202).json(await pendingWarm)
+      return res.status(202).json(await pendingWarm.get(corpusConfig.id))
     } catch {
       return res.status(202).json({ status: 'unavailable' })
     }
@@ -29,6 +32,12 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
   app.post('/api/ask', async (req, res) => {
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : ''
     if (!question || question.length > 2000) return res.status(400).json({ error: 'Enter a question of up to 2,000 characters.' })
+    const corpusConfig = resolveCorpus(req.body?.corpus)
+    if (!corpusConfig) return res.status(400).json({ error: 'Unknown corpus.' })
+    if (req.body?.fast !== undefined && typeof req.body.fast !== 'boolean') {
+      return res.status(400).json({ error: 'Invalid fast mode option.' })
+    }
+    const fast = req.body?.fast === true
     const ip = clientIpForRequest(req) || 'unknown'
     const limited = production && !isLoopbackIp(ip)
     if (limited && activeAskIps.has(ip)) {
@@ -40,12 +49,16 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
       // A browser that accepts NDJSON gets the answer as it is written: status and token events, then one done event
       // carrying the same payload a plain request gets. Errors before the stream starts keep their HTTP status.
       const streaming = (req.headers.accept || '').includes('application/x-ndjson')
-      const upstream = await fetcher(`${ragUrl}/ask${streaming ? '/stream' : ''}`, {
+      const upstreamPayload = {
+        question, pipeline,
+        session_id: ip === 'unknown' ? browserId : ipSession(ip), user_id: browserId,
+        source: 'frontend', client_ip: ip === 'unknown' ? null : ip,
+        production,
+      }
+      if (fast) upstreamPayload.settings = fastAgentSettings()
+      const upstream = await fetcher(`${corpusConfig.ragUrl}/ask${streaming ? '/stream' : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, pipeline,
-          session_id: ip === 'unknown' ? browserId : ipSession(ip), user_id: browserId,
-          source: 'frontend', client_ip: ip === 'unknown' ? null : ip,
-          production }),
+        body: JSON.stringify(upstreamPayload),
         signal: AbortSignal.timeout(960_000),
       })
       if (!upstream.ok) {
@@ -57,12 +70,12 @@ export function registerQuestions(app, { fetcher, production, clientIpForRequest
         }
         return res.status(upstream.status >= 500 ? 502 : upstream.status).json({ error: typeof result.detail === 'string' ? result.detail : 'The pipeline could not answer this question.' })
       }
-      if (!streaming) return res.json(answerPayload(await jsonResponse(upstream)))
+      if (!streaming) return res.json(answerPayload(await jsonResponse(upstream), corpusConfig))
       res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' })
       res.flushHeaders()
       for await (const event of ndjsonEvents(upstream.body)) {
         if (event.type === 'token' || event.type === 'status' || event.type === 'answer_replace') res.write(JSON.stringify(event) + '\n')
-        else if (event.type === 'done') res.write(JSON.stringify({ type: 'done', ...answerPayload(event.result || {}) }) + '\n')
+        else if (event.type === 'done') res.write(JSON.stringify({ type: 'done', ...answerPayload(event.result || {}, corpusConfig) }) + '\n')
         else if (event.type === 'error') res.write(JSON.stringify({ type: 'error', error: 'The pipeline could not answer this question.' }) + '\n')
       }
       res.end()

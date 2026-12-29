@@ -1,4 +1,4 @@
-import { langfuseUiUrl, projectId } from './config.js'
+import { defaultCorpus, langfuseUiUrl, resolveCorpus } from './config.js'
 
 export async function jsonResponse(response) {
   const raw = await response.text()
@@ -17,11 +17,11 @@ export function citedSources(result) {
 }
 
 
-export function answerPayload(result) {
+export function answerPayload(result, corpusConfig = resolveCorpus(defaultCorpus)) {
   const traceId = typeof result.trace_id === 'string' ? result.trace_id : null
   return { answer: result.answer, sources: citedSources(result), traceId,
-    traceUrl: traceId ? `${langfuseUiUrl}/project/${encodeURIComponent(projectId)}/traces/${encodeURIComponent(traceId)}` : null,
-    pipelineId: result.pipeline_id || null, pipelineSeconds: result.latency_seconds ?? null }
+    traceUrl: traceId ? `${langfuseUiUrl}/project/${encodeURIComponent(corpusConfig.langfuseProjectId)}/traces/${encodeURIComponent(traceId)}` : null,
+    pipelineId: result.pipeline_id || null, pipelineSeconds: result.latency_seconds ?? null, corpus: corpusConfig.id }
 }
 
 

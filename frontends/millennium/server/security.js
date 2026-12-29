@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
-import { cookieName } from './config.js'
+import { cookieName, defaultCorpus, resolveCorpus } from './config.js'
 
 export function sessionFromCookie(header = '') {
   const value = header.split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1)
@@ -27,9 +27,9 @@ export function ipSession(ip) {
 }
 
 
-export function authHeader() {
-  const publicKey = process.env.LANGFUSE_PUBLIC_KEY
-  const secretKey = process.env.LANGFUSE_SECRET_KEY
+export function authHeader(corpusConfig = resolveCorpus(defaultCorpus)) {
+  const publicKey = corpusConfig?.langfusePublicKey
+  const secretKey = corpusConfig?.langfuseSecretKey
   if (!publicKey || !secretKey) throw new Error('Langfuse credentials are not configured on the frontend server.')
   return `Basic ${Buffer.from(`${publicKey}:${secretKey}`).toString('base64')}`
 }

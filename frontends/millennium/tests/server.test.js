@@ -379,3 +379,137 @@ test('forwards /api/warm to the backend, coalesces concurrent pings, and fails o
     warmServer.close()
   }
 })
+
+test('routes corpus queries, rejects invalid options, and injects server-side fast settings only when enabled', async () => {
+  const priorUrl = process.env.THEALIENIST_RAG_API_URL
+  const priorProject = process.env.THEALIENIST_LANGFUSE_PROJECT_ID
+  process.env.THEALIENIST_RAG_API_URL = 'http://127.0.0.1:8002'
+  process.env.THEALIENIST_LANGFUSE_PROJECT_ID = 'thealienist'
+  const seen = []
+  const app = createApp({ fetcher: async (url, options) => {
+    seen.push({ url, body: JSON.parse(options.body) })
+    return new Response(JSON.stringify({ answer: 'Answer', citations: [], reranked: [], trace_id: traceId, pipeline_id: 'pipeline-1' }), { status: 200 })
+  } })
+  const testServer = app.listen(0)
+  await new Promise(resolve => testServer.once('listening', resolve))
+  const url = `http://127.0.0.1:${testServer.address().port}/api/ask`
+  try {
+    const badCorpus = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: 'Who?', corpus: 'unknown' }) })
+    assert.equal(badCorpus.status, 400)
+    const badFast = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: 'Who?', fast: 'yes' }) })
+    assert.equal(badFast.status, 400)
+    assert.equal(seen.length, 0)
+
+    const alienist = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Who is Kreizler?', corpus: 'thealienist', settings: { agent_model: 'tampered' } }),
+    })
+    assert.equal(alienist.status, 200)
+    const alienistBody = await alienist.json()
+    assert.equal(alienistBody.corpus, 'thealienist')
+    assert.match(alienistBody.traceUrl, /\/project\/thealienist\/traces\//)
+    assert.equal(seen[0].url, 'http://127.0.0.1:8002/ask')
+    assert.equal(seen[0].body.settings, undefined)
+
+    const fast = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Who is Kreizler?', corpus: 'thealienist', fast: true }),
+    })
+    assert.equal(fast.status, 200)
+    assert.equal(seen[1].url, 'http://127.0.0.1:8002/ask')
+    assert.deepEqual(seen[1].body.settings, {
+      agent_provider: 'openai',
+      agent_model: 'gpt-6.2-sol',
+      agent_reasoning_effort: 'low',
+    })
+  } finally {
+    testServer.close()
+    if (priorUrl === undefined) delete process.env.THEALIENIST_RAG_API_URL
+    else process.env.THEALIENIST_RAG_API_URL = priorUrl
+    if (priorProject === undefined) delete process.env.THEALIENIST_LANGFUSE_PROJECT_ID
+    else process.env.THEALIENIST_LANGFUSE_PROJECT_ID = priorProject
+  }
+})
+
+test('shares per-IP concurrency limit across corpora and routes per-corpus warm, trace, and feedback', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'alienist-env-'))
+  const envFile = join(dir, '.env.thealienist')
+  writeFileSync(envFile, 'LANGFUSE_PUBLIC_KEY=alienist-pk\nLANGFUSE_SECRET_KEY=alienist-sk\n')
+  const priorFile = process.env.THEALIENIST_LANGFUSE_ENV_FILE
+  const priorPk = process.env.THEALIENIST_LANGFUSE_PUBLIC_KEY
+  const priorSk = process.env.THEALIENIST_LANGFUSE_SECRET_KEY
+  const priorUrl = process.env.THEALIENIST_RAG_API_URL
+  delete process.env.THEALIENIST_LANGFUSE_PUBLIC_KEY
+  delete process.env.THEALIENIST_LANGFUSE_SECRET_KEY
+  process.env.THEALIENIST_LANGFUSE_ENV_FILE = envFile
+  process.env.THEALIENIST_RAG_API_URL = 'http://127.0.0.1:8002'
+
+  let releaseFirst
+  let signalStarted
+  const firstStarted = new Promise(resolve => { signalStarted = resolve })
+  const seen = []
+  const app = createApp({ production: true, clientIpForRequest: () => '198.51.100.9', fetcher: async (url, options) => {
+    seen.push({ url, headers: options?.headers, body: options?.body ? JSON.parse(options.body) : null })
+    if (url.endsWith('/ask')) {
+      signalStarted()
+      return new Promise(resolve => { releaseFirst = resolve })
+    }
+    if (url.endsWith('/warm')) return new Response(JSON.stringify({ status: 'warming' }), { status: 202 })
+    if (url.includes('/v2/observations?')) {
+      return new Response(JSON.stringify({ data: [{ isRootObservation: true, name: 'rag ask', userId: sessionId, environment: 'interactive-ui' }] }), { status: 200 })
+    }
+    if (url.endsWith('/scores') || url.endsWith('/cache/feedback')) return new Response('{}', { status: 200 })
+    return new Response('{}', { status: 404 })
+  } })
+  const testServer = app.listen(0)
+  await new Promise(resolve => testServer.once('listening', resolve))
+  const baseUrl = `http://127.0.0.1:${testServer.address().port}`
+  const expectedAlienistAuth = `Basic ${Buffer.from('alienist-pk:alienist-sk').toString('base64')}`
+  try {
+    const first = fetch(`${baseUrl}/api/ask`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Millennium Q', corpus: 'millennium' }),
+    })
+    await firstStarted
+    const blocked = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Alienist Q', corpus: 'thealienist' }),
+    })
+    assert.equal(blocked.status, 429)
+    releaseFirst(new Response(JSON.stringify({ answer: 'Done' }), { status: 200 }))
+    assert.equal((await first).status, 200)
+
+    const warmAlienist = await fetch(`${baseUrl}/api/warm`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ corpus: 'thealienist' }),
+    })
+    assert.equal(warmAlienist.status, 202)
+    assert.equal(seen.findLast(call => call.url.endsWith('/warm')).url, 'http://127.0.0.1:8002/warm')
+
+    const traceResp = await fetch(`${baseUrl}/api/trace/${traceId}?corpus=thealienist`, {
+      headers: { Cookie: `millennium_session=${sessionId}` },
+    })
+    assert.equal(traceResp.status, 200)
+    assert.equal(seen.findLast(call => call.url.includes('/v2/observations?')).headers.Authorization, expectedAlienistAuth)
+
+    const fbResp = await fetch(`${baseUrl}/api/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `millennium_session=${sessionId}` },
+      body: JSON.stringify({ traceId, helpful: true, corpus: 'thealienist' }),
+    })
+    assert.equal(fbResp.status, 200)
+    assert.equal(seen.findLast(call => call.url.endsWith('/scores')).headers.Authorization, expectedAlienistAuth)
+    assert.equal(seen.findLast(call => call.url.endsWith('/cache/feedback')).url, 'http://127.0.0.1:8002/cache/feedback')
+  } finally {
+    releaseFirst?.(new Response('{}', { status: 200 }))
+    testServer.close()
+    rmSync(dir, { recursive: true, force: true })
+    if (priorFile === undefined) delete process.env.THEALIENIST_LANGFUSE_ENV_FILE
+    else process.env.THEALIENIST_LANGFUSE_ENV_FILE = priorFile
+    if (priorPk === undefined) delete process.env.THEALIENIST_LANGFUSE_PUBLIC_KEY
+    else process.env.THEALIENIST_LANGFUSE_PUBLIC_KEY = priorPk
+    if (priorSk === undefined) delete process.env.THEALIENIST_LANGFUSE_SECRET_KEY
+    else process.env.THEALIENIST_LANGFUSE_SECRET_KEY = priorSk
+    if (priorUrl === undefined) delete process.env.THEALIENIST_RAG_API_URL
+    else process.env.THEALIENIST_RAG_API_URL = priorUrl
+  }
+})
