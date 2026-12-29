@@ -524,6 +524,56 @@ def _load_teacher_hierarchy_cached(path: str) -> dict[str, Any]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=8)
+def _cached_text_vectors(cache_key: str, texts: tuple[str, ...], model_name: str, revision: str | None) -> tuple[tuple[float, ...], ...]:
+    """Embed a small in-memory index catalog once per (artifact, embedding model) and unit-normalize."""
+    if not texts:
+        return ()
+    from app.models.retrieval import embedder
+    import math
+
+    raw = embedder(model_name, revision).encode(list(texts), show_progress_bar=False)
+    vectors: list[tuple[float, ...]] = []
+    for vec in raw:
+        vals = [float(x) for x in vec]
+        norm = math.sqrt(sum(x * x for x in vals)) or 1.0
+        vectors.append(tuple(x / norm for x in vals))
+    return tuple(vectors)
+
+
+def _semantic_scores_for_texts(cache_key: str, texts: list[str], state: Any, query: str) -> list[float]:
+    """Compute cosine similarities between the question embedding and cached artifact texts."""
+    if not texts or not (query or "").strip():
+        return []
+    try:
+        import math
+        from app.agent.tools.search import _encode_query_for_state
+
+        model_name = state.config.embedding_model.name
+        revision = state.config.embedding_model.revision
+        q_raw = _encode_query_for_state(state, query)
+        q_vals = [float(x) for x in q_raw]
+        q_norm = math.sqrt(sum(x * x for x in q_vals)) or 1.0
+        q_unit = [x / q_norm for x in q_vals]
+        item_vecs = _cached_text_vectors(cache_key, tuple(texts), model_name, revision)
+        return [sum(a * b for a, b in zip(q_unit, v)) for v in item_vecs]
+    except Exception:
+        return []
+
+
+def _collect_doc_support_pids(doc: dict[str, Any], *, limit: int = 4) -> list[str]:
+    pids: list[str] = list(doc.get("members") or [])
+    for rv in doc.get("reversals") or []:
+        pids.extend((rv.get("resolution_members") or [])[:1])
+    for sp in doc.get("subplots") or []:
+        pids.extend((sp.get("members") or [])[:1])
+    chapters = doc.get("chapters") or []
+    step = max(1, len(chapters) // 4) if chapters else 1
+    for ch in chapters[::step]:
+        pids.extend((ch.get("members") or [])[:1])
+    return list(dict.fromkeys(str(pid) for pid in pids if pid))[:limit]
+
+
 def _flatten_hierarchy_nodes(hierarchy: dict[str, Any]) -> list[dict[str, Any]]:
     nodes: list[dict[str, Any]] = []
     main = hierarchy.get("corpus_main_plotline")
@@ -632,19 +682,21 @@ def _flatten_hierarchy_nodes(hierarchy: dict[str, Any]) -> list[dict[str, Any]]:
     return nodes
 
 
-def teacher_hierarchy_prefill_bundle(state: Any) -> dict[str, Any]:
+def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False) -> dict[str, Any]:
     """Retrieve matching macro summaries, reversals, or ordinal book summaries from Teacher hierarchy.json."""
     path = getattr(state.config, "teacher_hierarchy_path", None)
     if not path or not Path(path).exists():
         return {"lines": [], "passages": []}
 
     started = time.perf_counter()
-    hierarchy = _load_teacher_hierarchy_cached(str(Path(path).resolve()))
+    resolved_path = str(Path(path).resolve())
+    hierarchy = _load_teacher_hierarchy_cached(resolved_path)
     nodes = _flatten_hierarchy_nodes(hierarchy)
     question = state.question
     q_words = _content_words(question)
     wants_summary = bool(_SUMMARY_CUE_RE.search(question))
     wants_truth = bool(_TRUTH_CUE_RE.search(question))
+    broad_mode = bool(getattr(getattr(state, "settings", None), "teacher_hierarchy_broad_prefill", False))
 
     selected: list[dict[str, Any]] = []
 
@@ -663,13 +715,7 @@ def teacher_hierarchy_prefill_bundle(state: Any) -> dict[str, Any]:
             if selected:
                 docs = hierarchy.get("documents") or []
                 if 0 <= target_doc_idx < len(docs):
-                    extra_pids: list[str] = []
-                    for rv in docs[target_doc_idx].get("reversals") or []:
-                        extra_pids.extend((rv.get("resolution_members") or [])[:1])
-                    for sp in docs[target_doc_idx].get("subplots") or []:
-                        extra_pids.extend((sp.get("members") or [])[:1])
-                    for ch in (docs[target_doc_idx].get("chapters") or [])[::max(1, len(docs[target_doc_idx].get("chapters") or []) // 4)]:
-                        extra_pids.extend((ch.get("members") or [])[:1])
+                    extra_pids = _collect_doc_support_pids(docs[target_doc_idx], limit=6)
                     selected[0] = {
                         **selected[0],
                         "members": list(dict.fromkeys([*selected[0].get("members", []), *extra_pids]))[:6],
@@ -699,6 +745,54 @@ def teacher_hierarchy_prefill_bundle(state: Any) -> dict[str, Any]:
             if len(selected) >= 2:
                 break
 
+    # Case 2b (broad_mode): Semantic matching over hierarchy nodes for paraphrased questions.
+    if not selected and broad_mode and q_words:
+        node_texts = [f"{n['label']}: {n['text'][:400]}" for n in nodes]
+        cos_scores = _semantic_scores_for_texts(f"hierarchy:{resolved_path}", node_texts, state, question)
+        if cos_scores:
+            sem_scored: list[tuple[float, dict[str, Any]]] = []
+            for cos, node in zip(cos_scores, nodes):
+                adj = cos
+                if node["kind"] == "reversal" and wants_truth:
+                    adj += 0.04
+                elif node["kind"] in ("corpus_main", "document_summary", "document_main") and wants_summary:
+                    adj += 0.04
+                floor = 0.44 if (wants_summary and node["kind"] in ("corpus_main", "document_summary", "document_main")) else 0.52
+                if adj >= floor:
+                    sem_scored.append((adj, node))
+            sem_scored.sort(key=lambda item: item[0], reverse=True)
+            seen_texts = set()
+            for _sc, node in sem_scored:
+                sig = node["text"][:80].casefold()
+                if sig in seen_texts:
+                    continue
+                seen_texts.add(sig)
+                selected.append(node)
+                if len(selected) >= 2:
+                    break
+
+    # Case 3 (broad_mode): Corpus/document overview fallback for ambiguous or stopword-only overview queries.
+    if not selected and broad_mode and (
+        not q_words
+        or (wants_summary and not _BOOK_WORD_RE.search(question))
+        or (weak_retrieval and wants_summary)
+    ):
+        docs = hierarchy.get("documents") or []
+        for node in nodes:
+            if node["kind"] == "corpus_main":
+                selected.append(node)
+                break
+        for node in nodes:
+            if node["kind"] == "document_summary":
+                d_idx = node.get("doc_index")
+                extra_pids = _collect_doc_support_pids(docs[d_idx], limit=2) if (d_idx is not None and 0 <= d_idx < len(docs)) else []
+                selected.append({
+                    **node,
+                    "members": list(dict.fromkeys([*node.get("members", []), *extra_pids]))[:3],
+                })
+                if len(selected) >= 5:
+                    break
+
     if not selected:
         record_access(
             index_id=f"teacher_hierarchy:{Path(path).name}",
@@ -713,13 +807,15 @@ def teacher_hierarchy_prefill_bundle(state: Any) -> dict[str, Any]:
     lines: list[str] = []
     pids: list[str] = []
     prov: dict[str, list[str]] = {}
+    summary_char_cap = 1100 if (broad_mode and len(selected) <= 2) else 550
     for node in selected:
         members = [str(m) for m in (node.get("members") or []) if m]
         pids.extend(members)
         prov[node["id"]] = members
         pid_str = ",".join(m[:8] for m in members[:3])
         prefix = f"[{pid_str}] " if pid_str else ""
-        lines.append(f"- {prefix}{node['label']}: {node['text'][:550]}")
+        cap = summary_char_cap if node["kind"] in ("corpus_main", "document_summary", "document_main") else 550
+        lines.append(f"- {prefix}{node['label']}: {node['text'][:cap]}")
 
     h_access = record_access(
         index_id=f"teacher_hierarchy:{Path(path).name}",

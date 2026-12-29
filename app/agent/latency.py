@@ -875,6 +875,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     use_teacher_entity = bool(getattr(state.settings, "teacher_entity_prefill", False))
     use_teacher_events = bool(getattr(state.settings, "teacher_events_prefill", False))
     use_teacher_hierarchy = bool(getattr(state.settings, "teacher_hierarchy_prefill", False))
+    broad_hierarchy = bool(getattr(state.settings, "teacher_hierarchy_broad_prefill", False))
 
     if use_teacher_entity:
         try:
@@ -926,7 +927,12 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     if use_teacher_hierarchy:
         try:
             from app.retrieval.teacher_indexes import teacher_hierarchy_prefill_bundle
-            h_bundle = teacher_hierarchy_prefill_bundle(state)
+            weak_retrieval = (not sem_rows and not entity_lines and not teacher_event_lines)
+            h_bundle = (
+                teacher_hierarchy_prefill_bundle(state, weak_retrieval=weak_retrieval)
+                if broad_hierarchy
+                else teacher_hierarchy_prefill_bundle(state)
+            )
             teacher_hierarchy_lines.extend(h_bundle.get("lines") or [])
             if h_bundle.get("passages"):
                 teacher_passage_groups.append(list(h_bundle["passages"]))
@@ -1004,14 +1010,18 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             + "\n".join(teacher_event_lines)
         )
     if teacher_hierarchy_lines:
-        lines.append(
-            "Narrative overview and reversal leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):\n"
-            + "\n".join(teacher_hierarchy_lines)
+        header = (
+            "Audited hierarchical summaries (grounded in the cited [xxxxxxxx] source passages; "
+            "for broad overview or summary questions you may answer directly from these summaries on Turn 1, "
+            "citing the shown [xxxxxxxx] passage IDs):"
+            if broad_hierarchy
+            else "Narrative overview and reversal leads (grounded in the cited [xxxxxxxx] source passages; verify and cite passage IDs):"
         )
+        lines.append(header + "\n" + "\n".join(teacher_hierarchy_lines))
     if (
         getattr(state.settings, "turn5_tail_fixes", False)
         and _BROAD_OVERVIEW_RE.search(state.question)
-        and not (compact_grounding and teacher_hierarchy_lines)
+        and not ((compact_grounding or broad_hierarchy) and teacher_hierarchy_lines)
     ):
         try:
             from app.agent.tools.search import _scene_points

@@ -518,6 +518,66 @@ class TeacherRagWiringTests(unittest.TestCase):
         self.assertEqual(resolved.agent_settings.model, "gpt-6-luna")
         self.assertEqual(resolved.agent_settings.reasoning_effort, "none")
 
+    def test_v259_hierarchy_broad_prefill_fallback_and_isolation(self):
+        from types import SimpleNamespace
+
+        base = resolve("v2.51")
+        draft = resolve("v2.59")
+        self.assertEqual(base.status, "released")
+        self.assertFalse(base.agent_settings.teacher_hierarchy_broad_prefill)
+        self.assertEqual(draft.status, "draft")
+        self.assertTrue(draft.agent_settings.teacher_hierarchy_broad_prefill)
+
+        fake_hierarchy = {
+            "corpus_main_plotline": {
+                "title": "Harbor Investigation",
+                "summary": "An archivist and a navigator uncover smuggling across three coastal volumes.",
+                "members": ["11111111-0000-0000-0000-000000000001"],
+            },
+            "documents": [
+                {
+                    "title": "Volume One",
+                    "summary": "In Volume One the archivist arrives at the lighthouse and finds forged ledgers.",
+                    "members": ["22222222-0000-0000-0000-000000000002"],
+                    "chapters": [{"title": "Ch 1", "summary": "Arrival.", "members": ["22222222-0000-0000-0000-000000000002"]}],
+                },
+                {
+                    "title": "Volume Two",
+                    "summary": "In Volume Two the navigator traces the fleet across the northern strait.",
+                    "members": ["33333333-0000-0000-0000-000000000003"],
+                    "chapters": [],
+                },
+            ],
+        }
+        fake_passages = [
+            {"id": "11111111-0000-0000-0000-000000000001", "book": "Volume One", "chapter": "Ch 1", "text": "Smuggling ledgers."},
+            {"id": "22222222-0000-0000-0000-000000000002", "book": "Volume One", "chapter": "Ch 1", "text": "Forged ledgers at the lighthouse."},
+            {"id": "33333333-0000-0000-0000-000000000003", "book": "Volume Two", "chapter": "Ch 1", "text": "Fleet in the northern strait."},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            hpath = Path(tmp) / "hierarchy.json"
+            hpath.write_text(json.dumps(fake_hierarchy), encoding="utf-8")
+            cfg = ResolvedPipelineConfig(teacher_hierarchy_path=str(hpath))
+
+            # Without flag (v2.51): stopword-only ambiguous question returns empty.
+            st_off = _DummyState("What is this about?", cfg)
+            st_off.settings = SimpleNamespace(teacher_hierarchy_broad_prefill=False)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                out_off = teacher_hierarchy_prefill_bundle(st_off)
+            self.assertEqual(out_off["lines"], [])
+
+            # With flag (v2.59): returns corpus main plotline + document summaries and grounded passages.
+            st_on = _DummyState("What is this about?", cfg)
+            st_on.settings = SimpleNamespace(teacher_hierarchy_broad_prefill=True)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                out_on = teacher_hierarchy_prefill_bundle(st_on)
+            self.assertGreaterEqual(len(out_on["lines"]), 3)
+            joined = "\n".join(out_on["lines"])
+            self.assertIn("Harbor Investigation", joined)
+            self.assertIn("Volume One", joined)
+            self.assertIn("Volume Two", joined)
+            self.assertEqual(len(out_on["passages"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
