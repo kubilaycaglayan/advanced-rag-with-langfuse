@@ -325,6 +325,22 @@ def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
             lines.append("no direct entity-card claims found")
         return _clip_text("\n".join(lines), limit)
 
+    if name == "get_summary" and isinstance(payload.get("summaries"), list):
+        lines = [f"summaries ({payload.get('scope', 'corpus')}):"]
+        for item in payload["summaries"]:
+            pids = ",".join(item.get("passage_ids") or [])
+            prefix = f"[{pids}] " if pids else ""
+            lines.append(f"- {prefix}{item.get('label', '')}: {item.get('summary', '')}")
+        for p in (payload.get("passages") or []):
+            pid = str(p.get("id") or "")[:8].casefold()
+            if pid and (pid in state.shown_snippet_ids or pid in state.shown_full_ids):
+                continue
+            if pid:
+                state.shown_snippet_ids.add(pid)
+            loc = " | ".join(str(x) for x in (p.get("book"), p.get("chapter")) if x)
+            lines.append(f"[{pid}] {loc}: {p.get('text', '')}")
+        return _clip_text("\n".join(lines), limit)
+
     return _clip(payload, limit=limit)
 
 
@@ -1158,6 +1174,10 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
             "- Answer directly in 2-4 crisp sentences (or compact bullets for multi-item lists).\n"
             "- Omit preamble, background not requested by the question, and repetitive recaps, while keeping every required fact and exact inline [xxxxxxxx] passage citation."
         )
+    if getattr(settings, "teacher_hierarchy_tool", False):
+        prompt += (
+            "\n- For broad corpus/document overviews, plot summaries, or ambiguous high-level questions not already answered in prefill, call get_summary instead of searching passages; do NOT call get_summary for narrow factual details."
+        )
     return prompt
 
 
@@ -1251,6 +1271,12 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
             spec("find_connections", "Entity-card facts and edges linking two people.",
                  {"person_a": {"type": "string"}, "person_b": {"type": "string"}}, ["person_a", "person_b"]),
         ])
+    if getattr(state.settings, "teacher_hierarchy_tool", False):
+        specs.append(
+            spec("get_summary", "Read audited corpus, document, subplot, reversal, or chapter summaries with grounded passage IDs. Use only for broad overview, plot summary, or ambiguous high-level questions.",
+                 {"scope": {"type": "string", "description": "corpus, document, subplots, reversals, or chapters (default corpus)"},
+                  "query": {"type": "string", "description": "optional topic, title, or document ordinal"}}, []),
+        )
     if not getattr(state.settings, "native_plain_text_answers", False):
         specs.append(
             spec("submit_answer", "Finish with a concise, complete cited answer and supporting 8-char passage_ids.",

@@ -837,3 +837,136 @@ def teacher_hierarchy_prefill_bundle(state: Any, *, weak_retrieval: bool = False
     if passages:
         state.remember(passages, query=question)
     return {"lines": lines, "passages": passages}
+
+
+def tool_get_summary(state: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """Corpus-agnostic agent tool to read corpus, document, subplot, reversal, or chapter summaries."""
+    path = getattr(state.config, "teacher_hierarchy_path", None)
+    if not path or not Path(path).exists():
+        return {"error": "hierarchical summary index is not configured for this corpus"}
+
+    started = time.perf_counter()
+    resolved_path = str(Path(path).resolve())
+    hierarchy = _load_teacher_hierarchy_cached(resolved_path)
+    nodes = _flatten_hierarchy_nodes(hierarchy)
+    docs = hierarchy.get("documents") or []
+
+    scope = str(args.get("scope") or "corpus").strip().casefold()
+    query = str(args.get("query") or "").strip()
+    if scope not in {"corpus", "document", "subplots", "reversals", "chapters"}:
+        scope = "corpus"
+
+    selected: list[dict[str, Any]] = []
+    if scope == "corpus":
+        for node in nodes:
+            if node["kind"] == "corpus_main":
+                selected.append(node)
+                break
+        for node in nodes:
+            if node["kind"] == "document_summary":
+                d_idx = node.get("doc_index")
+                extra_pids = _collect_doc_support_pids(docs[d_idx], limit=2) if (d_idx is not None and 0 <= d_idx < len(docs)) else []
+                selected.append({
+                    **node,
+                    "members": list(dict.fromkeys([*node.get("members", []), *extra_pids]))[:3],
+                })
+                if len(selected) >= 5:
+                    break
+    elif scope == "document":
+        doc_nodes = [n for n in nodes if n["kind"] in ("document_summary", "document_main")]
+        target_doc_idx = None
+        if query:
+            for idx, pat in _ORDINAL_PATTERNS:
+                if pat.search(query) or query.strip() == str(idx + 1):
+                    target_doc_idx = idx
+                    break
+            if target_doc_idx is None:
+                q_low = query.casefold()
+                for d_idx, doc in enumerate(docs):
+                    title = str(doc.get("title") or "").casefold()
+                    if title and (q_low in title or title in q_low):
+                        target_doc_idx = d_idx
+                        break
+        if target_doc_idx is not None:
+            for node in doc_nodes:
+                if node.get("doc_index") == target_doc_idx:
+                    extra_pids = _collect_doc_support_pids(docs[target_doc_idx], limit=5) if 0 <= target_doc_idx < len(docs) else []
+                    selected.append({
+                        **node,
+                        "members": list(dict.fromkeys([*node.get("members", []), *extra_pids]))[:5],
+                    })
+        else:
+            for node in nodes:
+                if node["kind"] == "document_summary":
+                    d_idx = node.get("doc_index")
+                    extra_pids = _collect_doc_support_pids(docs[d_idx], limit=2) if (d_idx is not None and 0 <= d_idx < len(docs)) else []
+                    selected.append({
+                        **node,
+                        "members": list(dict.fromkeys([*node.get("members", []), *extra_pids]))[:3],
+                    })
+    else:
+        kind_map = {
+            "subplots": ("corpus_subplot", "document_subplot"),
+            "reversals": ("reversal",),
+            "chapters": ("chapter",),
+        }
+        pool = [n for n in nodes if n["kind"] in kind_map[scope]]
+        if query and pool:
+            q_words = _content_words(query)
+            cos_scores = _semantic_scores_for_texts(
+                f"hierarchy:{resolved_path}:{scope}",
+                [f"{n['label']}: {n['text'][:400]}" for n in pool],
+                state,
+                query,
+            )
+            ranked: list[tuple[float, dict[str, Any]]] = []
+            for idx, node in enumerate(pool):
+                kw = _stem_overlap(q_words, _content_words(f"{node['label']} {node['text']}")) if q_words else 0.0
+                cos = cos_scores[idx] if idx < len(cos_scores) else 0.0
+                ranked.append((kw + cos * 6.0, node))
+            ranked.sort(key=lambda item: item[0], reverse=True)
+            selected = [n for _sc, n in ranked[:4]]
+        else:
+            selected = pool[:5]
+
+    pids: list[str] = []
+    prov: dict[str, list[str]] = {}
+    items: list[dict[str, Any]] = []
+    cap = 1100 if (scope == "document" and len(selected) <= 2) else 550
+    for node in selected:
+        members = [str(m) for m in (node.get("members") or []) if m]
+        pids.extend(members)
+        prov[node["id"]] = members
+        items.append({
+            "id": node["id"],
+            "label": node["label"],
+            "summary": node["text"][:cap],
+            "passage_ids": [m[:8] for m in members[:3]],
+        })
+
+    h_access = record_access(
+        index_id=f"teacher_hierarchy:{Path(path).name}",
+        access_method="teacher_hierarchy_tool",
+        access_kind="in_memory_lookup",
+        returned_index_ids=list(prov.keys()),
+        returned_passage_ids=list(dict.fromkeys(pids)),
+        provenance=prov,
+        cache_status="memory_hit",
+        status="success" if items else "empty",
+        started=started,
+        ended=time.perf_counter(),
+    )
+    parent_id = h_access["access_id"] if h_access else None
+    with access_parent(parent_id):
+        passages = _load_passages_by_ids(state.collection, pids[:5], access_kind="teacher_hierarchy_support_read")
+    if passages:
+        state.remember(passages, query=query or state.question)
+    return {
+        "scope": scope,
+        "query": query,
+        "summaries": items,
+        "passages": [
+            {"id": str(row["id"])[:8], "book": row.get("book"), "chapter": row.get("chapter"), "text": str(row.get("text") or "")[:320]}
+            for row in passages
+        ],
+    }

@@ -586,6 +586,43 @@ class TeacherRagWiringTests(unittest.TestCase):
                 out_spec = teacher_hierarchy_prefill_bundle(st_spec, weak_retrieval=False)
             self.assertEqual(out_spec["lines"], [])
 
+    def test_v260_get_summary_tool_and_prompt_isolation(self):
+        from types import SimpleNamespace
+        from app.agent.latency import system_prompt_for, tool_specs_for
+        from app.agent.schemas import _tool_specs
+        from app.retrieval.teacher_indexes import tool_get_summary
+
+        base = resolve("v2.51")
+        draft = resolve("v2.60")
+        self.assertFalse(base.agent_settings.teacher_hierarchy_tool)
+        self.assertTrue(draft.agent_settings.teacher_hierarchy_tool)
+        self.assertFalse(draft.agent_settings.teacher_hierarchy_broad_prefill)
+
+        base_names = [s["function"]["name"] for s in tool_specs_for(SimpleNamespace(settings=base.agent_settings), _tool_specs)]
+        draft_names = [s["function"]["name"] for s in tool_specs_for(SimpleNamespace(settings=draft.agent_settings), _tool_specs)]
+        self.assertNotIn("get_summary", base_names)
+        self.assertIn("get_summary", draft_names)
+        self.assertNotIn("get_summary", system_prompt_for(base.agent_settings, None))
+        self.assertIn("get_summary", system_prompt_for(draft.agent_settings, None))
+
+        fake_hierarchy = {
+            "corpus_main_plotline": {"title": "Main Arc", "summary": "Archivist uncovers smuggling.", "members": ["11111111-0000-0000-0000-000000000001"]},
+            "documents": [{"title": "Volume One", "summary": "Lighthouse ledgers discovered.", "members": ["22222222-0000-0000-0000-000000000002"], "chapters": []}],
+        }
+        fake_passages = [
+            {"id": "11111111-0000-0000-0000-000000000001", "book": "Volume One", "chapter": "Ch 1", "text": "Smuggling."},
+            {"id": "22222222-0000-0000-0000-000000000002", "book": "Volume One", "chapter": "Ch 1", "text": "Lighthouse ledgers."},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            hpath = Path(tmp) / "hierarchy.json"
+            hpath.write_text(json.dumps(fake_hierarchy), encoding="utf-8")
+            cfg = ResolvedPipelineConfig(teacher_hierarchy_path=str(hpath))
+            st = _DummyState("What is this about?", cfg)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                out = tool_get_summary(st, {"scope": "corpus"})
+            self.assertEqual(len(out["summaries"]), 2)
+            self.assertEqual(len(out["passages"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
