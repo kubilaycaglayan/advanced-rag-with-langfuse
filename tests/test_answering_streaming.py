@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import unittest
@@ -51,14 +52,24 @@ class NonStreamResponse:
         return None
 
 
-def sse_lines(*events):
+def sse_lines(*events, ensure_ascii=True):
     lines = []
     for event in events:
         if event == "[DONE]":
             lines.extend(("data: [DONE]", ""))
         else:
-            lines.extend((f"data: {json.dumps(event)}", ""))
+            lines.extend((f"data: {json.dumps(event, ensure_ascii=ensure_ascii)}", ""))
     return lines
+
+
+def real_stream_response(lines, *, content_type="text/event-stream"):
+    body = "".join(f"{line}\n" for line in lines).encode("utf-8")
+    response = requests.Response()
+    response.status_code = 200
+    response.headers["Content-Type"] = content_type
+    response.encoding = requests.utils.get_encoding_from_headers(response.headers)
+    response.raw = io.BytesIO(body)
+    return response
 
 
 class AnswerStreamTests(unittest.TestCase):
@@ -211,6 +222,30 @@ class ProviderStreamingTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertTrue(post.call_args_list[0].kwargs["json"]["stream"])
         self.assertNotIn("stream", post.call_args_list[1].kwargs["json"])
+
+    def test_openai_responses_stream_decodes_utf8_sse_without_charset_header(self):
+        text = "Mikael Blomkvist’s office is on Götgatan — “Millennium”."
+        completed = {
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
+            "usage": {"input_tokens": 4, "output_tokens": 8, "total_tokens": 12},
+        }
+        response = real_stream_response(
+            sse_lines(
+                {"type": "response.output_text.delta", "delta": "Mikael Blomkvist’s "},
+                {"type": "response.output_text.delta", "delta": "office is on Götgatan — “Millennium”."},
+                {"type": "response.completed", "response": completed},
+                "[DONE]",
+                ensure_ascii=False,
+            ),
+            content_type="text/event-stream",
+        )
+        settings = AgentSettings(provider="openai", model="gpt-6.2-sol", reasoning_effort="low")
+        tokens = []
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-only"}), \
+             patch("app.models.agent.requests.post", return_value=response):
+            result = _agent_chat([{"role": "user", "content": "Q"}], None, settings, on_token=tokens.append)
+        self.assertEqual("".join(tokens), text)
+        self.assertEqual(result["message"]["content"], text)
 
 
 class AgentStreamingIntegrationTests(unittest.TestCase):
