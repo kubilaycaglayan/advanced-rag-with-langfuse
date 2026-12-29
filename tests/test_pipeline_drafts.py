@@ -50,7 +50,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(first.pipeline_id.startswith("draft-v99-"))
         self.assertEqual(first.fingerprint, fingerprint(self.draft))
         self.assertNotIn("v99", first_catalog.releases)
-        self.assertEqual(resolve(catalog=first_catalog).version, "v2.51")
+        self.assertEqual(resolve(catalog=first_catalog).version, "v2.59")
         self.draft["agent"]["max_turns"] += 1
         second = resolve("v99", catalog=self.catalog())
         self.assertNotEqual(first.pipeline_id, second.pipeline_id)
@@ -58,7 +58,7 @@ class PipelineDrafts(unittest.TestCase):
         self.assertTrue(resolve("v99", {"agent_max_turns": 2}, catalog=self.catalog()).derived)
 
     def test_draft_cannot_be_default(self):
-        self.source = self.source.replace('"default": "v2.51"', '"default": "v99"')
+        self.source = self.source.replace('"default": "v2.59"', '"default": "v99"')
         with self.assertRaisesRegex(ValueError, "default must name a released pipeline"):
             self.catalog()
 

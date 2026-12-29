@@ -5,7 +5,7 @@ import { jsonResponse, answerPayload, ndjsonEvents, quotaMessage } from './respo
 export function registerQuestions(app, { fetcher, production, clientIpForRequest }) {
   const activeAskIps = new Set()
   let pendingWarm = null
-  const pipeline = 'v2.51'
+  const pipeline = 'v2.59'
 
   app.post('/api/warm', async (_req, res) => {
     try {

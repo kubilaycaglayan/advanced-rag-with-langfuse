@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.51, the audited local Ollama `qwen4:35b-a3b` Full-90 winner. It combines Teacher Entity Cards, Extracted Events, and Hierarchical Summaries with Legacy Scene Summary Embeddings and the audited speed-tuned settings. Adopted on 2026-12-26 after the 90-question, four-dataset validation, deep audit, and explicit user approval. Historical released definitions remain unchanged.
+The default is v2.59, carrying forward v2.51 (`qwen4:35b-a3b`) with opt-in corpus/document overview fallback and cached semantic matching in Teacher Hierarchical Summaries prefill (`teacher_hierarchy_broad_prefill`). Adopted on 2026-12-29 after controlled draft evaluation (`v2.59`–`v2.63`), 90-question four-dataset validation (`0.9422` vs `0.9213` correctness; `11.07s` vs `11.48s` mean latency; `7.04s` vs `7.55s` mean TTFT), and explicit user approval. Historical released definitions remain unchanged.
 
 ```json
 {
-  "default": "v2.51"
+  "default": "v2.59"
 }
 ```
 
@@ -5993,12 +5993,12 @@ Released default for complete finalization evidence and tool-free forced answers
 ```
 
 
-## Version v2.59 — Draft Step 1: Broad & semantic hierarchical summary prefill
+## Version v2.59 — Released default: Broad & semantic hierarchical summary prefill
 
 ```json
 {
   "id": "v2.59",
-  "status": "draft",
+  "status": "released",
   "engine": "agent",
   "flow": [
     {
@@ -6136,7 +6136,7 @@ Released default for complete finalization evidence and tool-free forced answers
       "revision": null
     }
   },
-  "notes": "Controlled experiment Step 1 (isolated on top of v2.51): enables corpus/document overview fallback and cached semantic matching in teacher hierarchical summary prefill."
+  "notes": "Released local Ollama qwen4:35b-a3b pipeline extending v2.51 with corpus/document overview fallback and cached semantic matching in teacher hierarchical summary prefill (teacher_hierarchy_broad_prefill=true). Adopted as default on 2026-12-29 after controlled draft evaluation (v2.59-v2.63), Full-90 validation, and explicit user approval."
 }
 ```
 
