@@ -5,7 +5,7 @@ import { jsonResponse, answerPayload, ndjsonEvents, quotaMessage } from './respo
 export function registerQuestions(app, { fetcher, production, clientIpForRequest }) {
   const activeAskIps = new Set()
   const pendingWarm = new Map()
-  const pipeline = 'v2.64'
+  const pipeline = 'v2.65'
 
   app.post('/api/warm', async (req, res) => {
     const corpusConfig = resolveCorpus(req.body?.corpus)

@@ -12,6 +12,44 @@ from typing import Any
 import re
 
 
+def _read_passage_payload(state: AgentState, row: dict[str, Any], window: list[dict[str, Any]], neighbour_chars: int) -> dict[str, Any]:
+    tail_mode = bool(getattr(state.settings, "neighbour_tail_reading", False))
+    if not tail_mode:
+        neighbours = [_passage(item, neighbour_chars) for item in window if item["id"] != row["id"]]
+        entity_context: list[str] = []
+    else:
+        from app.agent.latency import _location_entity_leads, _tail_passage
+        row_idx = next((idx for idx, item in enumerate(window) if item["id"] == row["id"]), None)
+        neighbours = []
+        for idx, item in enumerate(window):
+            if item["id"] == row["id"]:
+                continue
+            if row_idx is not None and idx == row_idx - 1:
+                neighbours.append(_tail_passage(item, max(neighbour_chars, 900), preserve_newlines=True))
+            else:
+                neighbours.append(_passage(item, neighbour_chars))
+        prev_row = window[row_idx - 1] if row_idx is not None and row_idx > 0 else None
+        next_row = window[row_idx + 1] if row_idx is not None and row_idx + 1 < len(window) else None
+        entity_context, support_passages = _location_entity_leads(
+            state, (prev_row, row), next_loc=next_row, only_when_target_unnamed=True
+        )
+        if support_passages:
+            state.remember(support_passages)
+
+    payload: dict[str, Any] = {
+        "passage": _passage(row, 1600),
+        "neighbours": neighbours,
+    }
+    if entity_context:
+        payload["entity_context"] = ["Entity-card canonical names for preceding context:", *entity_context]
+    if getattr(state.settings, "smart_index_tools", False):
+        from app.agent.latency import scene_context_for_passage
+        scenes = scene_context_for_passage(state, str(row["id"]))
+        if scenes:
+            payload["scene_context"] = scenes
+    return payload
+
+
 def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:
     wanted = str(args.get("id") or "")
     prune = getattr(state.settings, "prune_unuseful_retrieval", False)
@@ -53,16 +91,7 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
             return {"error": error}
         state.remember(window)
         state.focus_on(window)
-        payload: dict[str, Any] = {
-            "passage": _passage(row, 1600),
-            "neighbours": [_passage(item, neighbour_chars) for item in window if item["id"] != row["id"]],
-        }
-        if getattr(state.settings, "smart_index_tools", False):
-            from app.agent.latency import scene_context_for_passage
-            scenes = scene_context_for_passage(state, str(row["id"]))
-            if scenes:
-                payload["scene_context"] = scenes
-        return payload
+        return _read_passage_payload(state, row, window, neighbour_chars)
 
     row, error = resolve_passage_id(state.collection, wanted)
     if row is None:
@@ -77,16 +106,7 @@ def _tool_read_passage(state: AgentState, args: dict[str, Any]) -> dict[str, Any
         window = passage_access(state.collection, read_window, access_kind="window_read")
     state.remember(window)
     state.focus_on(window)
-    payload: dict[str, Any] = {
-        "passage": _passage(row, 1600),
-        "neighbours": [_passage(item, neighbour_chars) for item in window if item["id"] != row["id"]],
-    }
-    if getattr(state.settings, "smart_index_tools", False):
-        from app.agent.latency import scene_context_for_passage
-        scenes = scene_context_for_passage(state, str(row["id"]))
-        if scenes:
-            payload["scene_context"] = scenes
-    return payload
+    return _read_passage_payload(state, row, window, neighbour_chars)
 
 
 def _tool_read_chapter(state: AgentState, args: dict[str, Any]) -> dict[str, Any]:

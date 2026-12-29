@@ -61,7 +61,7 @@ class LatencyOptimizationsItem1(unittest.TestCase):
 
     def test_v2_23_default_and_luna_override_resolve(self):
         default_run = resolve()
-        self.assertEqual(default_run.version, "v2.64")
+        self.assertEqual(default_run.version, "v2.65")
         self.assertFalse(default_run.derived)
         s = default_run.agent_settings
         self.assertEqual(s.provider, "ollama")
@@ -694,6 +694,108 @@ class LatencyOptimizationsItem1(unittest.TestCase):
         self.assertTrue(maybe_review_native_plain_text(st_legacy, AgentRuntime()))
         self.assertEqual(st_legacy.route, "decide")
         self.assertEqual(st_legacy.nudges, 1)
+
+    def test_location_metadata_prefill_and_neighbour_tail_reading(self):
+        from app.agent.latency import (
+            _extract_location_cue,
+            _format_numbered_paragraphs,
+            _location_prefill_window,
+            _tail_passage,
+        )
+        from app.agent.state import ExecutionState
+        from app.agent.tools.reading import _read_passage_payload
+        from app.pipelines.config import ResolvedPipelineConfig
+
+        # Opt-in flags default to False on released v2.64, True on released v2.65, and validate booleans.
+        released = resolve("v2.64")
+        self.assertFalse(released.agent_settings.location_metadata_prefill)
+        self.assertFalse(released.agent_settings.neighbour_tail_reading)
+        promoted = resolve("v2.65")
+        self.assertEqual(promoted.status, "released")
+        self.assertFalse(promoted.derived)
+        self.assertTrue(promoted.agent_settings.location_metadata_prefill)
+        self.assertTrue(promoted.agent_settings.neighbour_tail_reading)
+        self.assertEqual(resolve().version, "v2.65")
+        derived = resolve("v2.64", {"location_metadata_prefill": True, "neighbour_tail_reading": True})
+        self.assertTrue(derived.derived)
+        self.assertTrue(derived.agent_settings.location_metadata_prefill)
+        self.assertTrue(derived.agent_settings.neighbour_tail_reading)
+        with self.assertRaises(ValueError):
+            resolve("v2.64", {"location_metadata_prefill": "yes"})
+        with self.assertRaises(ValueError):
+            resolve("v2.64", {"neighbour_tail_reading": "yes"})
+
+        # Corpus-agnostic location cue extraction requires both chapter/section and paragraph.
+        self.assertEqual(_extract_location_cue("Who is she? CHAPTER 17 Wednesday, June 1 · Paragraph 217"), ("17", None, 217))
+        self.assertEqual(_extract_location_cue("Who wrote this? Chapter 13, para. 15"), ("13", None, 15))
+        self.assertEqual(_extract_location_cue("What happens in the Epilogue, p. 42?"), (None, "Epilogue", 42))
+        self.assertIsNone(_extract_location_cue("Who is the protagonist's father?"))
+        self.assertIsNone(_extract_location_cue("What happens in Chapter 17?"))
+
+        # Metadata resolution disambiguates chapters across multiple documents in a corpus.
+        sec_other = [
+            {"id": "11111111-0000", "book": "Book One", "book_file": "b1", "section": "s17",
+             "chapter": "CHAPTER 17 Other Date", "paragraph": 215, "paragraph_end": 220,
+             "part": 1, "part_end": 1, "text": "Unrelated scene in book one."},
+        ]
+        prev_row = {
+            "id": "22222222-0000", "book": "Book Two", "book_file": "b2", "section": "s17",
+            "chapter": "CHAPTER 17 Target Date", "paragraph": 213, "paragraph_end": 216,
+            "part": 1, "part_end": 1,
+            "text": ("Earlier speaker line.\n" * 18) + "Final paragraph naming Clara right before the transition.",
+        }
+        target_row = {
+            "id": "33333333-0000", "book": "Book Two", "book_file": "b2", "section": "s17",
+            "chapter": "CHAPTER 17 Target Date", "paragraph": 217, "paragraph_end": 220,
+            "part": 1, "part_end": 1,
+            "text": "She smiled and asked about training.\nShe said it was daily.",
+        }
+        next_row = {
+            "id": "44444444-0000", "book": "Book Two", "book_file": "b2", "section": "s17",
+            "chapter": "CHAPTER 17 Target Date", "paragraph": 221, "paragraph_end": 222,
+            "part": 1, "part_end": 1,
+            "text": "He laughed at her reply.",
+        }
+        by_section = {("b1", "s17"): sec_other, ("b2", "s17"): [prev_row, target_row, next_row]}
+        st = ExecutionState(
+            question="who is the speaker? CHAPTER 17 Target Date · Paragraph 217",
+            asked="who is the speaker? CHAPTER 17 Target Date · Paragraph 217",
+            collection="c",
+            config=ResolvedPipelineConfig(),
+            settings=AgentSettings(location_metadata_prefill=True, neighbour_tail_reading=True, prune_unuseful_retrieval=True),
+            started=0.0,
+        )
+        with patch("app.retrieval.passages.passage_access", side_effect=lambda _c, op, **kw: op([])), \
+             patch("app.retrieval.passages.passage_lookup_tables", return_value=({}, {}, by_section, {})):
+            triple = _location_prefill_window(st)
+        self.assertIsNotNone(triple)
+        assert triple is not None
+        self.assertEqual(triple[0]["id"], "22222222-0000")
+        self.assertEqual(triple[1]["id"], "33333333-0000")
+        self.assertEqual(triple[2]["id"], "44444444-0000")
+
+        # Preceding neighbour tail keeps the end of the passage (Clara) instead of truncating at 350 chars.
+        tail = _tail_passage(prev_row, 120)
+        self.assertIn("Clara", tail["text"])
+        self.assertTrue(tail["text"].startswith("…"))
+
+        numbered = _format_numbered_paragraphs(
+            {"paragraph": 10, "paragraph_end": 11, "text": "First line.\nSecond line."}, 500
+        )
+        self.assertEqual(numbered, "p.10: First line.\np.11: Second line.")
+
+        with patch("app.entity_cards.readers.selected_cards", return_value=None):
+            off_state = ExecutionState(
+                question=st.question, asked=st.asked, collection="c",
+                config=ResolvedPipelineConfig(),
+                settings=AgentSettings(neighbour_tail_reading=False, prune_unuseful_retrieval=True),
+                started=0.0,
+            )
+            legacy_payload = _read_passage_payload(off_state, target_row, [prev_row, target_row, next_row], 350)
+            self.assertNotIn("Clara", legacy_payload["neighbours"][0]["text"])
+            tail_payload = _read_passage_payload(st, target_row, [prev_row, target_row, next_row], 350)
+            self.assertIn("Clara", tail_payload["neighbours"][0]["text"])
+            self.assertEqual(tail_payload["neighbours"][1]["text"], "He laughed at her reply.")
 
 
 if __name__ == "__main__":

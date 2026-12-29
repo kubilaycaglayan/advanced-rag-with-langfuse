@@ -224,7 +224,7 @@ class TeacherRagWiringTests(unittest.TestCase):
         from app.pipelines.catalog import load_catalog
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.64")
+        self.assertEqual(catalog.default, "v2.65")
         for vid in ("v2.35", "v2.36", "v2.37", "v2.38", "v2.39", "v2.40", "v2.41", "v2.42", "v2.43", "v2.44", "v2.45"):
             self.assertIn(vid, catalog.versions)
             self.assertEqual(catalog.versions[vid]["status"], "draft")
@@ -308,7 +308,7 @@ class TeacherRagWiringTests(unittest.TestCase):
                 self.assertTrue(any("Harbor Notes" in line for line in res["lines"]))
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.64")
+        self.assertEqual(catalog.default, "v2.65")
         self.assertFalse(resolve("v2.34", catalog=catalog).agent_settings.teacher_compact_grounding)
         for vid, expected_scenes in (("v2.46", False), ("v2.47", False), ("v2.48", False), ("v2.49", True)):
             r = resolve(vid, catalog=catalog)
@@ -353,7 +353,7 @@ class TeacherRagWiringTests(unittest.TestCase):
         from app.settings_definitions import AgentSettings
 
         catalog = load_catalog()
-        self.assertEqual(catalog.default, "v2.64")
+        self.assertEqual(catalog.default, "v2.65")
 
         # 1. Defaults are False on AgentSettings
         defaults = AgentSettings()

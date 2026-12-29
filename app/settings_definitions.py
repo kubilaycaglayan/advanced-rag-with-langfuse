@@ -109,6 +109,8 @@ class AgentSettings:
     passage_strict_inline_citations: bool = setting(False, 'boolean', 'Require every factual sentence to have an inline [xxxxxxxx] citation using exact 8-char passage IDs; cited passage must literally state the claim, not just be topically related.', 'app/agent/latency.py')
     concise_grounded_answers: bool = setting(False, 'boolean', 'Require concise direct answers without preamble, unrequested background, or repetitive recaps while preserving required facts and exact inline passage citations.', 'app/agent/latency.py')
     clean_uncited_review: bool = setting(False, 'boolean', 'Accept corpus-agnostic meta/help/clarification replies and natural contraction abstentions without redundant no-tool nudges, and filter generic filler stopwords when checking whether evidence matches question terms before abstention synthesis.', 'app/agent/latency.py')
+    location_metadata_prefill: bool = setting(False, 'boolean', 'Resolve explicit chapter/section and paragraph references in the question directly against cached passage metadata during Turn-1 prefill and include the target passage with its immediately preceding passage.', 'app/agent/latency.py')
+    neighbour_tail_reading: bool = setting(False, 'boolean', 'Keep the tail (with paragraph breaks) of preceding neighbours in read_passage instead of truncating their end at 350 characters, and attach grounded entity-card name resolution when the opened passage itself contains no named person.', 'app/agent/tools/reading.py')
 
     def __post_init__(self) -> None:
         validate_settings(self)

@@ -270,6 +270,8 @@ def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
             new_scenes.append(f"scene[{sid}]: {sc.get('summary', '')}")
         if new_scenes:
             lines.extend(new_scenes)
+        for eline in (payload.get("entity_context") or []):
+            lines.append(str(eline))
         return _clip_text("\n".join(lines), limit)
 
     if name in {"search_scenes", "read_scene"}:
@@ -639,6 +641,292 @@ def maybe_review_native_plain_text(state: ExecutionState, runtime: AgentRuntime)
     return True
 
 
+def _tail_passage(row: dict[str, Any], chars: int, *, preserve_newlines: bool = False) -> dict[str, Any]:
+    """Return _passage(row, chars) anchored to the tail of the passage so bridge context before the next chunk is preserved."""
+    from app.context.citations import _passage
+
+    raw = row.get("text") or ""
+    text = raw if preserve_newlines else raw.replace("\n", " ")
+    item = _passage(row, chars)
+    if len(text) <= chars or chars <= 0:
+        item["text"] = text
+        return item
+    start = max(0, len(text) - chars)
+    if start > 0:
+        space = text.find(" ", start, min(len(text), start + 25))
+        if space != -1 and len(text) - (space + 1) >= chars // 2:
+            start = space + 1
+    item["text"] = ("…" if start > 0 else "") + text[start:]
+    return item
+
+
+def _format_numbered_paragraphs(row: dict[str, Any], max_chars: int, *, tail: bool = False) -> str:
+    """Format passage text preserving paragraph breaks and per-paragraph numbers when line count matches."""
+    raw = str(row.get("text") or "")
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    p_start = row.get("paragraph")
+    p_end = row.get("paragraph_end", p_start)
+    if (
+        len(lines) > 1
+        and isinstance(p_start, int)
+        and isinstance(p_end, int)
+        and p_end - p_start + 1 == len(lines)
+    ):
+        text = "\n".join(f"p.{p_start + i}: {ln}" for i, ln in enumerate(lines))
+    else:
+        text = "\n".join(lines) if lines else raw
+    if len(text) <= max_chars or max_chars <= 0:
+        return text
+    if tail:
+        start = max(0, len(text) - max_chars)
+        nl = text.find("\n", start, min(len(text), start + 40))
+        if nl != -1 and len(text) - (nl + 1) >= max_chars // 2:
+            start = nl + 1
+        else:
+            sp = text.find(" ", start, min(len(text), start + 25))
+            if sp != -1 and len(text) - (sp + 1) >= max_chars // 2:
+                start = sp + 1
+        return ("…" if start > 0 else "") + text[start:]
+    return text[:max_chars] + "…"
+
+
+def _location_entity_leads(
+    state: AgentState,
+    location_pair: tuple[dict[str, Any] | None, dict[str, Any]],
+    next_loc: dict[str, Any] | None = None,
+    *,
+    only_when_target_unnamed: bool = False,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Resolve exact (non-fuzzy) canonical entity names and grounded claims for people in the location window."""
+    from app.entity_cards.readers import claim_payload, remember_support, selected_cards
+    from app.retrieval.search import keywords
+    from app.retrieval.teacher_indexes import _content_words, _format_entity_claim_line, _load_passages_by_ids
+
+    try:
+        data = selected_cards(state.collection, state.config)
+    except Exception:
+        return [], []
+    if not data or data.get("format") != "entity-claims-v2":
+        return [], []
+
+    cards_by_id = data.get("cards_by_id") or {}
+    claims_map = data.get("claims") or {}
+    entities = data.get("entities") or {}
+    mentions = data.get("mentions") or {}
+
+    # Build exact surface-token -> candidate entity IDs map (full names, aliases, and person surnames/first names).
+    phrase_to_eids: dict[str, set[str]] = {}
+    word_to_eids: dict[str, set[str]] = {}
+    for eid, card in cards_by_id.items():
+        if "person" not in (card.get("types") or []):
+            continue
+        canon = str(card.get("name") or "").strip()
+        if canon:
+            phrase_to_eids.setdefault(canon.casefold(), set()).add(eid)
+            for tok in keywords(canon):
+                if len(tok) >= 4:
+                    word_to_eids.setdefault(tok, set()).add(eid)
+        for al in card.get("aliases") or []:
+            al_s = str(al or "").strip()
+            if len(al_s) >= 4:
+                phrase_to_eids.setdefault(al_s.casefold(), set()).add(eid)
+
+    def _exact_entities_in(text: str) -> list[tuple[str, str]]:
+        if not text.strip():
+            return []
+        found: list[tuple[str, str]] = []
+        seen_eids: set[str] = set()
+        cap_tokens = re.findall(r"\b([A-Z\u00c0-\u00de][a-z\u00df-\u00ffA-Z\u00c0-\u00de'-]{3,})\b", text)
+        low = text.casefold()
+        for phrase, eids in phrase_to_eids.items():
+            if len(eids) == 1 and " " in phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", low):
+                eid = next(iter(eids))
+                if eid not in seen_eids:
+                    seen_eids.add(eid)
+                    found.append((phrase, eid))
+        for raw_tok in cap_tokens:
+            tok = re.sub(r"[’']s$", "", raw_tok).casefold()
+            cands = word_to_eids.get(tok)
+            if not cands:
+                continue
+            if len(cands) == 1:
+                eid = next(iter(cands))
+            else:
+                surname_hits = [
+                    eid for eid in cands
+                    if (str((cards_by_id.get(eid) or {}).get("name") or "").casefold().split()[-1:] == [tok])
+                ]
+                if len(surname_hits) == 1:
+                    eid = surname_hits[0]
+                else:
+                    eid = max(cands, key=lambda item: mentions.get(item, 0))
+            if eid not in seen_eids:
+                seen_eids.add(eid)
+                found.append((raw_tok, eid))
+        return found
+
+    prev_loc, target_loc = location_pair
+    prev_text = str((prev_loc or {}).get("text") or "")
+    target_text = str(target_loc.get("text") or "")
+    if only_when_target_unnamed and _exact_entities_in(target_text):
+        return [], []
+    prev_paras = [p.strip() for p in prev_text.splitlines() if p.strip()]
+    immediate_text = "\n".join([*(prev_paras[-1:] if prev_paras else []), target_text])
+    window_pids = {str(r["id"]) for r in (prev_loc, target_loc, next_loc) if r is not None and r.get("id")}
+
+    ordered: list[tuple[str, str]] = []
+    seen_ids: set[str] = set()
+    for chunk in (immediate_text, prev_text):
+        for surface, eid in _exact_entities_in(chunk):
+            if eid not in seen_ids:
+                seen_ids.add(eid)
+                ordered.append((surface, eid))
+
+    def _stems(words: set[str]) -> set[str]:
+        return {w[:5] if len(w) >= 5 else w for w in words if len(w) >= 4}
+
+    q_words = _content_words(state.question) - {
+        "chapter", "paragraph", "give", "name", "woman", "man", "person",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "january", "february", "march", "april", "may", "june", "july", "august",
+        "september", "october", "november", "december",
+    }
+    q_stems = _stems(q_words)
+    t_stems = _stems(_content_words(target_text))
+
+    lines: list[str] = []
+    selected_claims: list[dict[str, Any]] = []
+    for surface, eid in ordered[:5]:
+        card = cards_by_id.get(eid) or {}
+        name = str(card.get("name") or "").strip()
+        if not name:
+            continue
+        lines.append(f"- {surface} -> {name} (person)")
+        # Attach at most 1 grounded claim if it is supported by the local passage window or overlaps question/target stems.
+        best_score = (0, 0, 0)
+        best_claim = None
+        for cid in card.get("claim_ids") or []:
+            c = claims_map.get(cid)
+            if not c:
+                continue
+            cp = claim_payload(data, c)
+            c_pids = set(cp.get("support_passage_ids") or [])
+            local_hit = 1 if (c_pids & window_pids) else 0
+            c_stems = _stems(_content_words(str(cp.get("value") or "")))
+            q_ov = len(q_stems & c_stems)
+            t_ov = len(t_stems & c_stems)
+            if not (local_hit or q_ov > 0 or t_ov >= 2):
+                continue
+            score = (local_hit, q_ov, t_ov)
+            if score > best_score:
+                best_score = score
+                best_claim = cp
+        if best_claim is not None:
+            selected_claims.append(best_claim)
+            lines.append("  " + _format_entity_claim_line(name, best_claim, entities))
+
+    support_passages: list[dict[str, Any]] = []
+    if selected_claims:
+        remember_support(state, selected_claims, data)
+        support_ids = [pid for c in selected_claims for pid in (c.get("support_passage_ids") or [])[:1]]
+        if support_ids:
+            support_passages = _load_passages_by_ids(state.collection, support_ids, access_kind="entity_support_read")
+    return lines, support_passages
+
+
+_LOC_PARA_RE = re.compile(r"\b(?:paragraph|para\.?|p\.)\s*(\d{1,5})\b", re.I)
+_LOC_CHAPTER_NUM_RE = re.compile(r"\b(?:chapter|ch\.?)\s+(\d{1,4}|[ivxlcdm]{1,7})\b", re.I)
+_LOC_SPECIAL_SEC_RE = re.compile(r"\b(prologue|epilogue|preface|introduction|afterword)\b", re.I)
+_LOC_TOKEN_RE = re.compile(r"[a-z0-9\u00c0-\u024f]+")
+_LOC_GENERIC_WORDS = frozenset({
+    "paragraph", "para", "chapter", "section", "part", "book", "page",
+    "give", "name", "person", "woman", "what", "when", "where", "which",
+    "this", "that", "these", "those", "from", "with", "about", "there",
+    "their", "after", "before", "whose", "into", "over", "under", "does",
+})
+
+
+def _extract_location_cue(question: str) -> tuple[str | None, str | None, int] | None:
+    """Parse an explicit corpus-agnostic chapter/section + paragraph reference from a question."""
+    para_match = _LOC_PARA_RE.search(question or "")
+    if not para_match:
+        return None
+    chap_match = _LOC_CHAPTER_NUM_RE.search(question)
+    spec_match = None if chap_match else _LOC_SPECIAL_SEC_RE.search(question)
+    if not chap_match and not spec_match:
+        return None
+    return (
+        chap_match.group(1) if chap_match else None,
+        spec_match.group(1) if spec_match else None,
+        int(para_match.group(1)),
+    )
+
+
+def _location_prefill_window(state: AgentState) -> tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None] | None:
+    """Resolve an explicit chapter/section + paragraph reference against cached passage metadata."""
+    cue = _extract_location_cue(state.question)
+    if cue is None:
+        return None
+    chap_num, special_sec, target_para = cue
+    from app.retrieval.passages import passage_access, passage_lookup_tables
+
+    q_tokens = set(_LOC_TOKEN_RE.findall(state.question.casefold()))
+    chap_pat = (
+        re.compile(rf"\b(?:chapter|ch\.?)\s+{re.escape(chap_num)}\b", re.I)
+        if chap_num is not None
+        else re.compile(rf"\b{re.escape(special_sec or '')}\b", re.I)
+    )
+    holder: list[tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None] | None] = [None]
+
+    def _lookup(_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        _, _, by_section, _ = passage_lookup_tables(state.collection)
+        best_score: tuple[int, int, int, int] | None = None
+        best_triple: tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None] | None = None
+        for section in by_section.values():
+            if not section:
+                continue
+            for idx, row in enumerate(section):
+                p_start = row.get("paragraph")
+                if not isinstance(p_start, int):
+                    continue
+                p_end = row.get("paragraph_end", p_start)
+                if not isinstance(p_end, int):
+                    p_end = p_start
+                if not (p_start <= target_para <= p_end):
+                    continue
+                ch = str(row.get("chapter") or "")
+                if not ch or not chap_pat.search(ch):
+                    continue
+                ch_tokens = set(_LOC_TOKEN_RE.findall(ch.casefold()))
+                matched_ch = len(ch_tokens & q_tokens)
+                unmatched_ch = len(ch_tokens - q_tokens)
+                book_tokens = {
+                    w for w in _LOC_TOKEN_RE.findall(str(row.get("book") or "").casefold())
+                    if len(w) >= 3 and w not in {"the", "and", "with", "who", "for"}
+                }
+                book_overlap = len(book_tokens & q_tokens)
+                content_q = {w for w in q_tokens if len(w) >= 4} - ch_tokens - _LOC_GENERIC_WORDS
+                row_text_low = str(row.get("text") or "").casefold()
+                content_overlap = sum(1 for w in content_q if w in row_text_low)
+                score = (matched_ch - unmatched_ch, matched_ch, book_overlap, content_overlap)
+                if best_score is None or score > best_score:
+                    best_score = score
+                    prev_row = section[idx - 1] if idx > 0 else None
+                    next_row = section[idx + 1] if idx + 1 < len(section) else None
+                    best_triple = (prev_row, row, next_row)
+        holder[0] = best_triple
+        if best_triple is None:
+            return []
+        prev_row, target_row, _next_row = best_triple
+        return [r for r in (prev_row, target_row) if r is not None]
+
+    try:
+        passage_access(state.collection, _lookup, access_kind="location_prefill")
+    except Exception:
+        return None
+    return holder[0]
+
+
 def query_centered_passage(row: dict[str, Any], chars: int, query: str) -> dict[str, Any]:
     """Return _passage(row, chars) with snippet centered around the best query term match."""
     from app.context.citations import _passage
@@ -933,6 +1221,20 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     existing = set(state.evidence)
     added_rows: list[dict[str, Any]] = []
     seen_new: set[str] = set()
+    location_triple: tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None] | None = None
+    location_rows: list[dict[str, Any]] = []
+    if getattr(state.settings, "location_metadata_prefill", False):
+        location_triple = _location_prefill_window(state)
+        if location_triple is not None:
+            for row in location_triple[:2]:
+                if row is None:
+                    continue
+                short = str(row["id"])[:8]
+                if short not in seen_new:
+                    seen_new.add(short)
+                    location_rows.append(row)
+            if location_rows:
+                state.remember(location_rows, query=state.question)
 
     if state.prefill_future is not None:
         fut = state.prefill_future
@@ -1060,10 +1362,12 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
     if extra_teacher_passages:
         state.remember(extra_teacher_passages, query=state.question)
 
-    if not added_rows and not extra_teacher_passages and not entity_lines and not teacher_event_lines and not teacher_hierarchy_lines:
+    if not location_rows and not added_rows and not extra_teacher_passages and not entity_lines and not teacher_event_lines and not teacher_hierarchy_lines:
         return
 
     active_sources = ["BM25", "semantic"]
+    if location_rows:
+        active_sources.insert(0, "metadata location")
     if use_teacher_entity or not getattr(state.settings, "disable_unused_indexes", False):
         active_sources.append("entity cards")
     if use_teacher_events:
@@ -1090,15 +1394,54 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
             "paraphrased lead details absent from that passage text, and keep your answer concise and direct."
         )
     if compact_grounding:
-        shown_passages = (added_rows[:2] + extra_teacher_passages[:4]) if extra_teacher_passages else added_rows[:4]
+        shown_passages = (added_rows[:1] if location_rows else added_rows[:2]) + extra_teacher_passages[:4] if extra_teacher_passages else added_rows[: (2 if location_rows else 4)]
         passage_chars = 280
         entity_cap = 12 if any(line.startswith("- #") for line in entity_lines) else 8
         entity_lines = entity_lines[:entity_cap]
         teacher_event_lines = teacher_event_lines[:6]
         teacher_hierarchy_lines = teacher_hierarchy_lines[:6]
     else:
-        shown_passages = (added_rows[:3] + extra_teacher_passages[:5]) if extra_teacher_passages else added_rows[:5]
+        shown_passages = (added_rows[:1] if location_rows else added_rows[:3]) + extra_teacher_passages[:5] if extra_teacher_passages else added_rows[: (2 if location_rows else 5)]
         passage_chars = 340
+    if location_triple is not None:
+        from app.context.citations import _passage as _full_passage
+        prev_loc, target_loc, next_loc = location_triple
+        loc_lines = ["Direct metadata match for the cited chapter/paragraph (preceding context + target passage):"]
+        if prev_loc is not None:
+            pp = _full_passage(prev_loc, 1000)
+            p_rng = f"p.{pp['paragraph']}-{pp['paragraph_end']}" if pp.get("paragraph_end") != pp.get("paragraph") else f"p.{pp['paragraph']}"
+            loc_lines.append(f"[{pp['id']}] {pp['book']} | {pp['chapter']} | {p_rng} (preceding):\n{_format_numbered_paragraphs(prev_loc, 1000, tail=True)}")
+        tp = _full_passage(target_loc, 1200)
+        t_rng = f"p.{tp['paragraph']}-{tp['paragraph_end']}" if tp.get("paragraph_end") != tp.get("paragraph") else f"p.{tp['paragraph']}"
+        loc_lines.append(f"[{tp['id']}] {tp['book']} | {tp['chapter']} | {t_rng} (target):\n{_format_numbered_paragraphs(target_loc, 1200, tail=False)}")
+        lines.append("\n".join(loc_lines))
+        loc_entity_lines, loc_support_passages = _location_entity_leads(state, (prev_loc, target_loc), next_loc=next_loc)
+        if loc_support_passages:
+            state.remember(loc_support_passages, query=state.question)
+            for sp in loc_support_passages:
+                sid = str(sp["id"])[:8]
+                if sid not in {str(r["id"])[:8] for r in location_rows}:
+                    location_rows.append(sp)
+        if loc_entity_lines:
+            lines.append(
+                "Entity-card canonical names for people mentioned in the cited location passages:\n"
+                + "\n".join(loc_entity_lines)
+            )
+        shown_loc_ids = {str(r["id"])[:8] for r in (prev_loc, target_loc) if r is not None and r.get("id")}
+        extra_loc_lines: list[str] = []
+        for sp in loc_support_passages[:2]:
+            sid = str(sp.get("id") or "")[:8]
+            if not sid or sid in shown_loc_ids:
+                continue
+            shown_loc_ids.add(sid)
+            p_sp = query_centered_passage(sp, passage_chars, state.question)
+            extra_loc_lines.append(f"[{p_sp['id']}] {p_sp['book']} | {p_sp['chapter']} | {p_sp['text']}")
+        if extra_loc_lines:
+            lines.append("Supporting passages for the entity leads above:\n" + "\n".join(extra_loc_lines))
+        shown_passages = []
+        entity_lines = []
+        teacher_event_lines = []
+        teacher_hierarchy_lines = []
     for row in shown_passages:
         p = query_centered_passage(row, passage_chars, state.question)
         lines.append(f"[{p['id']}] {p['book']} | {p['chapter']} | {p['text']}")
@@ -1145,7 +1488,7 @@ def maybe_append_index_prefill(state: ExecutionState) -> None:
         "arguments": {"question": state.question},
         "seconds": round(time.perf_counter() - started, 2),
         "error": None,
-        "result_ids": [str(row["id"])[:8] for row in shown_passages],
+        "result_ids": [str(row["id"])[:8] for row in [*location_rows, *shown_passages]],
     })
 
 

@@ -1,10 +1,10 @@
 # Pipeline catalog
 
-The default is v2.64, carrying forward v2.59 (`qwen4:35b-a3b`) with corpus-agnostic clean uncited review (`clean_uncited_review`: meta/help/clarification bypass, natural contraction abstentions, and stopword-clean evidence term matching before abstention synthesis). Adopted on 2026-12-29 after isolation screening, 90-question four-dataset validation (`0.9490` vs `0.9422` correctness; `0.8000` citation support; `11.32s` vs `11.57s` median latency; `0/90` false positives; zero turn wipes on interactive meta/vague/abstention queries), and explicit user approval. Historical released definitions remain unchanged.
+The default is v2.65, carrying forward v2.64 (`qwen4:35b-a3b`) with corpus-agnostic location metadata prefill (`location_metadata_prefill`) and preceding-neighbour tail reading with unnamed-target entity resolution (`neighbour_tail_reading`). Adopted on 2026-12-29 after controlled screening (`1.0000` vs `0.7500` correctness, `4.19s` vs `7.37s` mean latency, `2.12s` vs `4.96s` TTFT), Full-90 four-dataset validation (`0.7889` vs `0.7611` citation support, `6.86s` vs `6.99s` mean TTFT, `0/90` location false positives, `0/90` failures), and explicit user approval. Historical released definitions remain unchanged.
 
 ```json
 {
-  "default": "v2.64"
+  "default": "v2.65"
 }
 ```
 
@@ -6874,5 +6874,155 @@ Released default for complete finalization evidence and tool-free forced answers
     }
   },
   "notes": "Released local Ollama qwen4:35b-a3b pipeline extending v2.59 with clean_uncited_review=true (corpus-agnostic meta/clarification bypass, natural contraction abstentions, and stopword-clean evidence term matching before abstention synthesis). Adopted as default on 2026-12-29 after controlled isolation screening, Full-90 validation (0.9490 corr, 0.8000 cit, 0/90 false positives), and explicit user approval."
+}
+```
+
+## Version v2.65 — Released default: Location metadata prefill and preceding-neighbour tail reading
+
+```json
+{
+  "id": "v2.65",
+  "status": "released",
+  "engine": "agent",
+  "flow": [
+    {
+      "name": "prepare"
+    },
+    {
+      "name": "decide"
+    },
+    {
+      "name": "select"
+    },
+    {
+      "name": "tools"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "budget"
+    },
+    {
+      "name": "final"
+    }
+  ],
+  "agent": {
+    "model": "qwen4:35b-a3b",
+    "tools": [
+      "semantic_search",
+      "keyword_search",
+      "expand_query",
+      "search_scenes",
+      "read_scene",
+      "scene_moment",
+      "true_account",
+      "entity_card",
+      "find_connections",
+      "find_names",
+      "read_passage",
+      "read_chapter",
+      "submit_answer"
+    ],
+    "max_turns": 3,
+    "max_tool_calls": 8,
+    "min_tool_calls": 2,
+    "timeout_seconds": 900.0,
+    "context_length": 16384,
+    "num_predict": 700,
+    "think": false,
+    "snippet_chars": 300,
+    "instruction_fingerprint": "e3c94a46dc5f050c334ff00da00719326acb6147738331f8fc4c54ed2fb7dac2",
+    "provider": "ollama",
+    "scene_candidate_count": 30,
+    "initial_scene_probe": true,
+    "conversation_handoff_fingerprint": "c418d9c241c3e7c049465c1de926ca911c810af96a2082e8077bce0c4b4123e6",
+    "reasoning_effort": "none",
+    "straightforward_min_tool_calls": 1,
+    "final_turn_warning": true,
+    "budget_handoff_mode": "preserve_cache",
+    "verification_mode": "off",
+    "preserve_kv_cache_compaction": true,
+    "skip_redundant_synthesis": true,
+    "smart_index_tools": true,
+    "index_prefill": true,
+    "compact_tool_schemas": true,
+    "first_pass_citations": true,
+    "skip_prefilled_abstention_synthesis": true,
+    "disable_unused_indexes": true,
+    "prune_unuseful_retrieval": true,
+    "prefill_turn1_fastpath": true,
+    "parallel_retrieval_fastpath": true,
+    "backend_dedup_fastpath": true,
+    "skip_wasted_coverage_rewrite": true,
+    "native_plain_text_answers": true,
+    "compact_tool_outputs": true,
+    "fast_retrieval_rerank": true,
+    "turn5_tail_fixes": true,
+    "parallel_prechecks_and_tools": true,
+    "streaming_tool_pipeline": true,
+    "full_evidence_finalization": true,
+    "tool_free_budget_answer": true,
+    "use_teacher_entity_cards": true,
+    "teacher_entity_prefill": true,
+    "use_teacher_scenes": false,
+    "use_teacher_events": true,
+    "teacher_events_prefill": true,
+    "use_teacher_hierarchy": true,
+    "teacher_hierarchy_prefill": true,
+    "teacher_compact_grounding": false,
+    "teacher_hierarchy_broad_prefill": true,
+    "clean_uncited_review": true,
+    "location_metadata_prefill": true,
+    "neighbour_tail_reading": true
+  },
+  "settings": {
+    "retrieval_mode": "full",
+    "hyde": true,
+    "expansion_count": 3,
+    "name_completion": true,
+    "scene_search_hits": 10,
+    "scene_window": 6,
+    "scene_stride": 3,
+    "passage_chars": 1200,
+    "min_passage_chars": 400,
+    "passage_overlap": 0,
+    "generation": {
+      "temperature": 0.0,
+      "context_length": 8192,
+      "output_budgets": [
+        4096,
+        8192
+      ]
+    },
+    "parallel_transformations": false,
+    "scene_thinking": false
+  },
+  "prompts": {},
+  "index": {
+    "collection": null,
+    "corpus_checksum": null
+  },
+  "models": {
+    "embedding_model": {
+      "name": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+    },
+    "reranker_model": {
+      "name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    },
+    "scene_summary_model": {
+      "digest": null,
+      "name": "gemma4:26b",
+      "revision": null
+    },
+    "query_transformation_model": {
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "name": "qwen3:8b",
+      "revision": null
+    }
+  },
+  "notes": "Released local Ollama qwen4:35b-a3b pipeline extending v2.64 with location_metadata_prefill=true (corpus-agnostic chapter/section + paragraph metadata prefill with preserved paragraph breaks and exact entity-card canonical name resolution) and neighbour_tail_reading=true (preserve tail of immediately preceding neighbour in read_passage plus entity resolution for unnamed target passages). Adopted as default on 2026-12-29 after controlled screening (1.0000 vs 0.7500 corr, 4.19s vs 7.37s mean lat), Full-90 validation (0.7889 vs 0.7611 cit, 6.86s vs 6.99s TTFT, 0/90 false triggers), and explicit user approval."
 }
 ```
