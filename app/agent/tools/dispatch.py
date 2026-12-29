@@ -16,6 +16,7 @@ from app.agent.tools.search import _tool_keyword_search
 from app.agent.tools.search import _tool_semantic_search
 from app.agent.tools.submission import _tool_submit_answer
 from app.retrieval.teacher_indexes import tool_get_summary
+from app.retrieval.teacher_indexes import tool_search_timeline
 from app.cache.intermediate import cache_value as _cache_value
 from app.retrieval.passages import passage_index
 from app.retrieval.search import keyword_index
@@ -42,6 +43,7 @@ def _run_tool(state: AgentState, name: str, args: dict[str, Any]) -> tuple[dict[
         "read_passage": _tool_read_passage,
         "read_chapter": _tool_read_chapter,
         "get_summary": tool_get_summary,
+        "search_timeline": tool_search_timeline,
     }
     if name == "submit_answer":
         return _tool_submit_answer(state, args)

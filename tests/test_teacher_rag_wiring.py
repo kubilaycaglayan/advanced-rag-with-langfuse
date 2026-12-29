@@ -669,6 +669,43 @@ class TeacherRagWiringTests(unittest.TestCase):
             self.assertEqual(len(out_sem["lines"]), 1)
             self.assertIn("ciphered manifest", out_sem["lines"][0])
 
+    def test_v262_search_timeline_tool_and_prompt_isolation(self):
+        from types import SimpleNamespace
+        from app.agent.latency import system_prompt_for, tool_specs_for
+        from app.agent.schemas import _tool_specs
+        from app.retrieval.teacher_indexes import tool_search_timeline
+
+        base = resolve("v2.51")
+        draft = resolve("v2.62")
+        self.assertFalse(base.agent_settings.teacher_events_tool)
+        self.assertTrue(draft.agent_settings.teacher_events_tool)
+        self.assertFalse(draft.agent_settings.teacher_events_broad_prefill)
+
+        base_names = [s["function"]["name"] for s in tool_specs_for(SimpleNamespace(settings=base.agent_settings), _tool_specs)]
+        draft_names = [s["function"]["name"] for s in tool_specs_for(SimpleNamespace(settings=draft.agent_settings), _tool_specs)]
+        self.assertNotIn("search_timeline", base_names)
+        self.assertIn("search_timeline", draft_names)
+        self.assertNotIn("search_timeline", system_prompt_for(base.agent_settings, None))
+        self.assertIn("search_timeline", system_prompt_for(draft.agent_settings, None))
+
+        fake_events = [
+            {"fact": "Maren arrives at the lighthouse.", "people": ["Maren"], "members": ["11111111-0000-0000-0000-000000000001"]},
+            {"fact": "Tor reveals the forged ledger to Maren.", "people": ["Tor", "Maren"], "members": ["22222222-0000-0000-0000-000000000002"]},
+        ]
+        fake_passages = [
+            {"id": "11111111-0000-0000-0000-000000000001", "book": "Vol 1", "chapter": "Ch 1", "text": "Arrival."},
+            {"id": "22222222-0000-0000-0000-000000000002", "book": "Vol 1", "chapter": "Ch 2", "text": "Ledger."},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            epath = Path(tmp) / "timeline-events.json"
+            epath.write_text(json.dumps(fake_events), encoding="utf-8")
+            cfg = ResolvedPipelineConfig(teacher_events_path=str(epath))
+            st = _DummyState("What happened to Tor?", cfg)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                out = tool_search_timeline(st, {"people": ["Tor"], "limit": 5})
+            self.assertEqual(len(out["events"]), 1)
+            self.assertEqual(out["events"][0]["event_num"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

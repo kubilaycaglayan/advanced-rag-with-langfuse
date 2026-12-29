@@ -341,6 +341,22 @@ def format_tool_message(state: AgentState, name: str, payload: Any) -> str:
             lines.append(f"[{pid}] {loc}: {p.get('text', '')}")
         return _clip_text("\n".join(lines), limit)
 
+    if name == "search_timeline" and isinstance(payload.get("events"), list):
+        lines = ["timeline events (chronological):"]
+        for ev in payload["events"]:
+            pids = ",".join(ev.get("passage_ids") or [])
+            prefix = f"[{pids}] " if pids else ""
+            lines.append(f"- {prefix}(Event #{ev.get('event_num', '?')}) {ev.get('fact', '')}")
+        for p in (payload.get("passages") or []):
+            pid = str(p.get("id") or "")[:8].casefold()
+            if pid and (pid in state.shown_snippet_ids or pid in state.shown_full_ids):
+                continue
+            if pid:
+                state.shown_snippet_ids.add(pid)
+            loc = " | ".join(str(x) for x in (p.get("book"), p.get("chapter")) if x)
+            lines.append(f"[{pid}] {loc}: {p.get('text', '')}")
+        return _clip_text("\n".join(lines), limit)
+
     return _clip(payload, limit=limit)
 
 
@@ -1178,6 +1194,10 @@ def system_prompt_for(settings: Any, system_prompt: str | None) -> str:
         prompt += (
             "\n- For broad corpus/document overviews, plot summaries, or ambiguous high-level questions not already answered in prefill, call get_summary instead of searching passages; do NOT call get_summary for narrow factual details."
         )
+    if getattr(settings, "teacher_events_tool", False):
+        prompt += (
+            "\n- For chronological order, before/after sequence, or tracing how a multi-step event unfolded when prefill lacks the timeline, call search_timeline instead of hopping across passages; do NOT call search_timeline for static factual details."
+        )
     return prompt
 
 
@@ -1276,6 +1296,13 @@ def tool_specs_for(state: ExecutionState, default_specs_fn: Any) -> list[dict[st
             spec("get_summary", "Read audited corpus, document, subplot, reversal, or chapter summaries with grounded passage IDs. Use only for broad overview, plot summary, or ambiguous high-level questions.",
                  {"scope": {"type": "string", "description": "corpus, document, subplots, reversals, or chapters (default corpus)"},
                   "query": {"type": "string", "description": "optional topic, title, or document ordinal"}}, []),
+        )
+    if getattr(state.settings, "teacher_events_tool", False):
+        specs.append(
+            spec("search_timeline", "Query audited chronological events with grounded passage IDs. Use only for event order, before/after sequence, or tracing how a multi-step plot event unfolded.",
+                 {"query": {"type": "string", "description": "optional topic or event keywords"},
+                  "people": {"type": "array", "items": {"type": "string"}, "description": "optional character/entity names"},
+                  "limit": {"type": "integer", "description": "max events (default 6, max 12)"}}, []),
         )
     if not getattr(state.settings, "native_plain_text_answers", False):
         specs.append(

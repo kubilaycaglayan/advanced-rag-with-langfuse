@@ -499,7 +499,7 @@ def teacher_events_prefill_bundle(state: Any) -> dict[str, Any]:
             people_bonus = 1.0 if (q_words and (q_words & people_words)) else 0.0
             scored.append((cos * 8.0 + lex + people_bonus, idx, ev))
 
-    if not scored and broad_mode and is_temporal and events and len(q_words) <= 2:
+    if not scored and broad_mode and is_temporal and events and len(q_words) <= 2 and not _BOOK_WORD_RE.search(question):
         step = max(1, len(events) // 6)
         scored = [(1.0, idx, events[idx]) for idx in range(0, len(events), step)][:6]
 
@@ -993,6 +993,103 @@ def tool_get_summary(state: Any, args: dict[str, Any]) -> dict[str, Any]:
         "scope": scope,
         "query": query,
         "summaries": items,
+        "passages": [
+            {"id": str(row["id"])[:8], "book": row.get("book"), "chapter": row.get("chapter"), "text": str(row.get("text") or "")[:320]}
+            for row in passages
+        ],
+    }
+
+
+def tool_search_timeline(state: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """Corpus-agnostic agent tool to query chronological extracted events by topic or people."""
+    path = getattr(state.config, "teacher_events_path", None)
+    if not path or not Path(path).exists():
+        return {"error": "timeline events index is not configured for this corpus"}
+
+    started = time.perf_counter()
+    resolved_path = str(Path(path).resolve())
+    events = _load_teacher_events_cached(resolved_path)
+    query = str(args.get("query") or "").strip()
+    raw_people = args.get("people") or []
+    if isinstance(raw_people, str):
+        raw_people = [raw_people]
+    people = [str(p).strip().casefold() for p in raw_people if str(p).strip()]
+    try:
+        limit = max(1, min(12, int(args.get("limit") or 6)))
+    except Exception:
+        limit = 6
+
+    pool: list[tuple[int, dict[str, Any]]] = list(enumerate(events))
+    if people:
+        filtered = [
+            (idx, ev) for idx, ev in pool
+            if any(
+                p in " ".join(ev.get("people") or []).casefold() or p in (ev.get("fact") or "").casefold()
+                for p in people
+            )
+        ]
+        if filtered:
+            pool = filtered
+
+    if query and pool:
+        q_words = _content_words(query)
+        cos_scores = _semantic_scores_for_texts(
+            f"events:{resolved_path}:tool",
+            [f"{ev.get('fact') or ''} ({', '.join(ev.get('people') or [])})" for _idx, ev in pool],
+            state,
+            query,
+        )
+        ranked: list[tuple[float, int, dict[str, Any]]] = []
+        for pos, (idx, ev) in enumerate(pool):
+            lex = (
+                _stem_overlap(q_words, _content_words(ev.get("fact") or ""))
+                + 0.75 * _stem_overlap(q_words, _content_words(" ".join(ev.get("people") or [])))
+            ) if q_words else 0.0
+            cos = cos_scores[pos] if pos < len(cos_scores) else 0.0
+            ranked.append((lex + cos * 6.0, idx, ev))
+        ranked.sort(key=lambda item: (-item[0], item[1]))
+        chosen = sorted([(idx, ev) for _sc, idx, ev in ranked[:limit]], key=lambda item: item[0])
+    elif len(pool) > limit:
+        step = max(1, len(pool) // limit)
+        chosen = [pool[i] for i in range(0, len(pool), step)][:limit]
+    else:
+        chosen = pool[:limit]
+
+    pids: list[str] = []
+    prov: dict[str, list[str]] = {}
+    items: list[dict[str, Any]] = []
+    for idx, ev in chosen:
+        members = [str(m) for m in (ev.get("members") or []) if m]
+        pids.extend(members)
+        prov[f"event:{idx + 1}"] = members
+        items.append({
+            "event_num": idx + 1,
+            "fact": ev.get("fact") or "",
+            "people": list(ev.get("people") or []),
+            "passage_ids": [m[:8] for m in members[:2]],
+        })
+
+    ev_access = record_access(
+        index_id=f"teacher_events:{Path(path).name}",
+        access_method="teacher_events_tool",
+        access_kind="in_memory_lookup",
+        returned_index_ids=list(prov.keys()),
+        returned_passage_ids=list(dict.fromkeys(pids)),
+        provenance=prov,
+        cache_status="memory_hit",
+        status="success" if items else "empty",
+        started=started,
+        ended=time.perf_counter(),
+    )
+    parent_id = ev_access["access_id"] if ev_access else None
+    with access_parent(parent_id):
+        passages = _load_passages_by_ids(state.collection, pids[:5], access_kind="teacher_event_support_read")
+    if passages:
+        state.remember(passages, query=query or state.question)
+    return {
+        "query": query,
+        "people": people,
+        "events": items,
         "passages": [
             {"id": str(row["id"])[:8], "book": row.get("book"), "chapter": row.get("chapter"), "text": str(row.get("text") or "")[:320]}
             for row in passages
