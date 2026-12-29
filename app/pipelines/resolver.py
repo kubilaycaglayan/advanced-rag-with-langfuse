@@ -106,7 +106,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     allowed.add("onnx_retrieval_runtime")
     allowed.update({"full_evidence_finalization", "tool_free_budget_answer",
                     "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
-                    "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool",
+                    "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool", "teacher_events_broad_prefill",
                     "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
                     "teacher_compact_grounding",
                     "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations", "concise_grounded_answers",
@@ -142,7 +142,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
                            "smart_index_tools", "index_prefill", "compact_tool_schemas", "first_pass_citations", "skip_prefilled_abstention_synthesis", "disable_unused_indexes", "prune_unuseful_retrieval", "prefill_turn1_fastpath", "parallel_retrieval_fastpath", "backend_dedup_fastpath", "skip_wasted_coverage_rewrite", "native_plain_text_answers", "compact_tool_outputs", "fast_retrieval_rerank", "turn5_tail_fixes", "parallel_prechecks_and_tools", "streaming_tool_pipeline"}
     agent_override_keys.update({"full_evidence_finalization", "tool_free_budget_answer",
                                 "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
-                                "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool",
+                                "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool", "teacher_events_broad_prefill",
                                 "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
                                 "teacher_compact_grounding",
                                 "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations", "concise_grounded_answers"})
@@ -154,7 +154,7 @@ def resolve(pipeline: str | None = None, overrides: Mapping[str, Any] | None = N
     agent_settings = AgentSettings(**agent_values)
     for name in ("full_evidence_finalization", "tool_free_budget_answer",
                  "teacher_entity_prefill", "teacher_events_prefill", "teacher_hierarchy_prefill",
-                 "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool",
+                 "teacher_hierarchy_broad_prefill", "teacher_hierarchy_tool", "teacher_events_broad_prefill",
                  "use_teacher_entity_cards", "use_teacher_scenes", "use_teacher_events", "use_teacher_hierarchy",
                  "teacher_compact_grounding",
                  "prefill_gap_tool_escalation", "strict_out_of_corpus_abstention", "passage_strict_inline_citations", "concise_grounded_answers"):

@@ -97,6 +97,7 @@ class AgentSettings:
     teacher_hierarchy_prefill: bool = setting(False, 'boolean', 'Opt-in Turn-1 prefill and support-passage loading from audited teacher hierarchical summaries and plot reversals.', 'app/retrieval/teacher_indexes.py')
     teacher_hierarchy_broad_prefill: bool = setting(False, 'boolean', 'Opt-in corpus/document fallback and cached semantic matching in teacher hierarchical summary prefill for ambiguous and overview questions.', 'app/retrieval/teacher_indexes.py')
     teacher_hierarchy_tool: bool = setting(False, 'boolean', 'Expose a corpus-agnostic get_summary tool backed by teacher hierarchical summaries with a scoped prompt hint.', 'app/agent/latency.py')
+    teacher_events_broad_prefill: bool = setting(False, 'boolean', 'Opt-in cached semantic matching, deeper chronological slices, and broad-timeline fallback in teacher extracted-events prefill.', 'app/retrieval/teacher_indexes.py')
     use_teacher_entity_cards: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher entity-card artifact from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     use_teacher_scenes: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher scene collection from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')
     use_teacher_events: bool = setting(False, 'boolean', 'Auto-resolve the active corpus teacher extracted-events catalog from data/<corpus>/teacher-indexes/manifest.json.', 'app/pipelines/resolver.py')

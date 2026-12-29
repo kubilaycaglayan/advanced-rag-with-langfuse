@@ -623,6 +623,52 @@ class TeacherRagWiringTests(unittest.TestCase):
             self.assertEqual(len(out["summaries"]), 2)
             self.assertEqual(len(out["passages"]), 2)
 
+    def test_v261_events_broad_prefill_semantic_and_chronology_fallback(self):
+        from types import SimpleNamespace
+
+        base = resolve("v2.51")
+        draft = resolve("v2.61")
+        self.assertFalse(base.agent_settings.teacher_events_broad_prefill)
+        self.assertTrue(draft.agent_settings.teacher_events_broad_prefill)
+        self.assertFalse(draft.agent_settings.teacher_hierarchy_broad_prefill)
+        self.assertFalse(draft.agent_settings.teacher_hierarchy_tool)
+
+        fake_events = [
+            {"fact": "The archivist arrives at the coastal tower.", "people": ["Maren"], "members": ["11111111-0000-0000-0000-000000000001"]},
+            {"fact": "A ciphered manifest is discovered beneath the floorboards.", "people": ["Maren", "Tor"], "members": ["22222222-0000-0000-0000-000000000002"]},
+            {"fact": "The smuggler fleet is intercepted at dawn.", "people": ["Tor"], "members": ["33333333-0000-0000-0000-000000000003"]},
+        ]
+        fake_passages = [
+            {"id": "11111111-0000-0000-0000-000000000001", "book": "Vol 1", "chapter": "Ch 1", "text": "Arrival."},
+            {"id": "22222222-0000-0000-0000-000000000002", "book": "Vol 1", "chapter": "Ch 2", "text": "Manifest."},
+            {"id": "33333333-0000-0000-0000-000000000003", "book": "Vol 1", "chapter": "Ch 3", "text": "Intercepted."},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            epath = Path(tmp) / "timeline-events.json"
+            epath.write_text(json.dumps(fake_events), encoding="utf-8")
+            cfg = ResolvedPipelineConfig(teacher_events_path=str(epath))
+
+            # Broad timeline query with no content keywords returns empty on v2.51, milestone slice on v2.61.
+            st_off = _DummyState("What happened in order?", cfg)
+            st_off.settings = SimpleNamespace(teacher_events_broad_prefill=False)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                self.assertEqual(teacher_events_prefill_bundle(st_off)["lines"], [])
+
+            st_on = _DummyState("What happened in order?", cfg)
+            st_on.settings = SimpleNamespace(teacher_events_broad_prefill=True)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages):
+                out_on = teacher_events_prefill_bundle(st_on)
+            self.assertEqual(len(out_on["lines"]), 3)
+
+            # Paraphrased semantic hit with zero lexical overlap succeeds when cosine >= floor.
+            st_sem = _DummyState("How did they uncover the secret shipping document?", cfg)
+            st_sem.settings = SimpleNamespace(teacher_events_broad_prefill=True)
+            with patch("app.retrieval.teacher_indexes._load_passages_by_ids", return_value=fake_passages), \
+                 patch("app.retrieval.teacher_indexes._semantic_scores_for_texts", return_value=[0.1, 0.72, 0.2]):
+                out_sem = teacher_events_prefill_bundle(st_sem)
+            self.assertEqual(len(out_sem["lines"]), 1)
+            self.assertIn("ciphered manifest", out_sem["lines"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -461,20 +461,47 @@ def teacher_events_prefill_bundle(state: Any) -> dict[str, Any]:
         return {"lines": [], "passages": []}
 
     started = time.perf_counter()
-    events = _load_teacher_events_cached(str(Path(path).resolve()))
+    resolved_path = str(Path(path).resolve())
+    events = _load_teacher_events_cached(resolved_path)
     question = state.question
     q_words = _content_words(question)
-    if not q_words:
-        return {"lines": [], "passages": []}
     is_temporal = bool(_TEMPORAL_CUE_RE.search(question))
+    broad_mode = bool(getattr(getattr(state, "settings", None), "teacher_events_broad_prefill", False))
+
+    if not q_words and not (broad_mode and is_temporal):
+        if broad_mode:
+            record_access(
+                index_id=f"teacher_events:{Path(path).name}",
+                access_method="teacher_events_lookup",
+                access_kind="in_memory_lookup",
+                status="empty",
+                started=started,
+                ended=time.perf_counter(),
+            )
+        return {"lines": [], "passages": []}
+
+    cos_scores: list[float] = []
+    if broad_mode and q_words and events:
+        ev_texts = [f"{ev.get('fact') or ''} ({', '.join(ev.get('people') or [])})" for ev in events]
+        cos_scores = _semantic_scores_for_texts(f"events:{resolved_path}", ev_texts, state, question)
 
     scored: list[tuple[float, int, dict[str, Any]]] = []
+    lex_threshold = 3.5 if is_temporal else 5.0
+    sem_floor = 0.44 if is_temporal else 0.50
     for idx, ev in enumerate(events):
         fact_words = _content_words(ev.get("fact") or "")
         people_words = _content_words(" ".join(ev.get("people") or []))
-        sc = _stem_overlap(q_words, fact_words) + 0.75 * _stem_overlap(q_words, people_words)
-        if sc >= (3.5 if is_temporal else 5.0):
-            scored.append((sc, idx, ev))
+        lex = (_stem_overlap(q_words, fact_words) + 0.75 * _stem_overlap(q_words, people_words)) if q_words else 0.0
+        cos = cos_scores[idx] if idx < len(cos_scores) else 0.0
+        if lex >= lex_threshold:
+            scored.append((lex + (cos * 4.0 if broad_mode else 0.0), idx, ev))
+        elif broad_mode and cos >= sem_floor:
+            people_bonus = 1.0 if (q_words and (q_words & people_words)) else 0.0
+            scored.append((cos * 8.0 + lex + people_bonus, idx, ev))
+
+    if not scored and broad_mode and is_temporal and events and len(q_words) <= 2:
+        step = max(1, len(events) // 6)
+        scored = [(1.0, idx, events[idx]) for idx in range(0, len(events), step)][:6]
 
     if not scored:
         record_access(
@@ -487,8 +514,9 @@ def teacher_events_prefill_bundle(state: Any) -> dict[str, Any]:
         )
         return {"lines": [], "passages": []}
 
+    max_events = 6 if (broad_mode and is_temporal) else 4
     scored.sort(key=lambda item: (-item[0], item[1]))
-    top = sorted(scored[:4], key=lambda item: item[1])  # chronological order!
+    top = sorted(scored[:max_events], key=lambda item: item[1])  # chronological order!
     lines: list[str] = []
     pids: list[str] = []
     prov: dict[str, list[str]] = {}
@@ -513,7 +541,7 @@ def teacher_events_prefill_bundle(state: Any) -> dict[str, Any]:
     )
     parent_id = ev_access["access_id"] if ev_access else None
     with access_parent(parent_id):
-        passages = _load_passages_by_ids(state.collection, pids[:4], access_kind="teacher_event_support_read")
+        passages = _load_passages_by_ids(state.collection, pids[:5 if (broad_mode and is_temporal) else 4], access_kind="teacher_event_support_read")
     if passages:
         state.remember(passages, query=question)
     return {"lines": lines, "passages": passages}
