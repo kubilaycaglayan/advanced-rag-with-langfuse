@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="804" viewBox="0 0 1280 804" role="img" aria-labelledby="arch-v265-title arch-v265-desc">
+  <title id="arch-v265-title">Architecture &amp; Retrieval Design — Pipeline v2.65 (Released Default)</title>
+  <desc id="arch-v265-desc">7-node LangGraph agentic RAG pipeline (v2.65 released default) showing Redis semantic cache routing, prepare, decide, select, tools, review, budget, final nodes, and the active index and rerank stack.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+      .title { font-size: 21px; font-weight: 700; fill: #f1f5f9; }
+      .sec-label { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; fill: #7dd3fc; }
+      .sec-meta { font-size: 11px; font-weight: 500; fill: #8b9cb5; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #f1f5f9; }
+      .card-title-sm { font-size: 13px; font-weight: 700; fill: #f1f5f9; }
+      .card-sub { font-size: 11px; font-weight: 400; fill: #94a3b8; }
+      .card-body { font-size: 11px; font-weight: 400; fill: #cbd5e1; }
+      .card-mono { font-size: 10.5px; font-weight: 500; fill: #94a3b8; }
+      .subcard-head { font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px; }
+      .badge-txt { font-size: 10.5px; font-weight: 700; }
+      .pill-txt { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; }
+      .edge-lbl { font-size: 9.5px; font-weight: 600; }
+      .tool-txt { font-size: 10px; font-weight: 600; fill: #dbeafe; }
+      .edge { fill: none; stroke: #64748b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-blue { fill: none; stroke: #38bdf8; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-amber { fill: none; stroke: #f0b789; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-violet { fill: none; stroke: #a78bfa; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-green { fill: none; stroke: #34d399; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+
+    <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#1e293b" opacity="0.65"/>
+    </pattern>
+
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#0b1018"/>
+    </linearGradient>
+    <linearGradient id="select-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2a2016"/>
+      <stop offset="100%" stop-color="#1e1812"/>
+    </linearGradient>
+    <linearGradient id="answer-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#102920"/>
+      <stop offset="100%" stop-color="#0d1f1a"/>
+    </linearGradient>
+
+    <marker id="arr-slate" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="6" orient="auto">
+      <path d="M1 1 L8.5 4 L1 7 Z" fill="#64748b"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="6" orient="auto">
+      <path d="M1 1 L8.5 4 L1 7 Z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="6" orient="auto">
+      <path d="M1 1 L8.5 4 L1 7 Z" fill="#f0b789"/>
+    </marker>
+    <marker id="arr-violet" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="6" orient="auto">
+      <path d="M1 1 L8.5 4 L1 7 Z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7" markerHeight="6" orient="auto">
+      <path d="M1 1 L8.5 4 L1 7 Z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="1" y="1" width="1278" height="802" rx="18" fill="url(#bg-grad)" stroke="#253245" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1276" height="800" rx="17" fill="url(#dot-grid)"/>
+
+  <!-- ==================== HEADER ==================== -->
+  <text x="34" y="47" class="sans title">Architecture &amp; Retrieval Design</text>
+
+  <!-- Pipeline Version Signature (aligned with pipelines.md) -->
+  <rect x="1156" y="24" width="90" height="32" rx="16" fill="#2b2015" stroke="#e5ad83" stroke-width="1.25"/>
+  <circle cx="1177" cy="40" r="4" fill="#f0b789"/>
+  <text x="1209" y="44" text-anchor="middle" class="mono badge-txt" fill="#f5c79e" letter-spacing="0.6">v2.65</text>
+
+  <line x1="34" y1="68" x2="1246" y2="68" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- ==================== TOP ENTRY / CACHE / OUTPUT STRIP ==================== -->
+  <g transform="translate(0, -20)">
+  <!-- User Query -->
+  <rect x="34" y="104" width="152" height="64" rx="10" fill="#151e2c" stroke="#334763" stroke-width="1.25"/>
+  <rect x="34" y="114" width="3.5" height="44" rx="1.75" fill="#94a3b8"/>
+  <text x="50" y="130" class="sans card-title">User Query</text>
+  <text x="50" y="150" class="sans card-sub">Single-turn Q&amp;A</text>
+
+  <!-- Arrow: User Query -> Redis Cache -->
+  <path class="edge" d="M 186 136 H 218" marker-end="url(#arr-slate)"/>
+
+  <!-- Redis Semantic Cache -->
+  <rect x="220" y="104" width="262" height="64" rx="10" fill="#151e2c" stroke="#3b5978" stroke-width="1.25"/>
+  <rect x="220" y="114" width="3.5" height="44" rx="1.75" fill="#38bdf8"/>
+  <text x="236" y="130" class="sans card-title">Redis Semantic Cache</text>
+  <text x="236" y="150" class="sans card-sub">Guarded similarity &amp; intent-role checks</text>
+
+  <!-- Arrow: Cache HIT -> Streamed Answer -->
+  <path class="edge-green" d="M 482 136 H 982" marker-end="url(#arr-green)"/>
+  <rect x="681" y="123" width="104" height="26" rx="13" fill="#0d261e" stroke="#247558" stroke-width="1.2"/>
+  <text x="733" y="140" text-anchor="middle" class="mono pill-txt" fill="#6ee7b7">CACHE HIT</text>
+
+  <!-- Streamed Answer + [E1] -->
+  <rect x="984" y="104" width="262" height="64" rx="10" fill="url(#answer-grad)" stroke="#2d8a68" stroke-width="1.5"/>
+  <rect x="984" y="114" width="4" height="44" rx="2" fill="#34d399"/>
+  <text x="1002" y="130" class="sans card-title" fill="#ecfdf5">Streamed Answer + [E1]</text>
+  <text x="1002" y="150" class="sans card-sub" fill="#86efac">Grounded source / section / paragraph</text>
+
+  <!-- ==================== LANGGRAPH STATEGRAPH CONTAINER ==================== -->
+  <rect x="34" y="214" width="1212" height="428" rx="14" fill="#101722" stroke="#263347" stroke-width="1.25"/>
+  <text x="290" y="236" class="mono sec-label">LANGGRAPH STATEGRAPH · 7 NODES</text>
+  <text x="540" y="236" class="mono sec-meta" fill="#64748b">·  app/agent/graph.py</text>
+  <text x="1086" y="236" text-anchor="end" class="mono sec-meta">turns≤3 · tools≤8 · 16k ctx · think=false</text>
+
+  <!-- Arrow: Cache MISS -> prepare -->
+  <path class="edge-blue" d="M 312 168 V 185 Q 312 191 306 191 H 170 Q 164 191 164 197 V 256" marker-end="url(#arr-blue)"/>
+  <rect x="190" y="180" width="96" height="22" rx="11" fill="#0d2236" stroke="#29648e" stroke-width="1"/>
+  <text x="238" y="195" text-anchor="middle" class="mono pill-txt" fill="#7dd3fc">CACHE MISS</text>
+
+  <!-- Arrow: final -> Streamed Answer (done) -->
+  <path class="edge-green" d="M 1134 258 V 170" marker-end="url(#arr-green)"/>
+  <rect x="1102" y="180" width="64" height="22" rx="11" fill="#0d261e" stroke="#247558" stroke-width="1"/>
+  <text x="1134" y="195" text-anchor="middle" class="mono pill-txt" fill="#6ee7b7">done</text>
+
+  <!-- ==================== NODE 1: prepare ==================== -->
+  <rect x="52" y="258" width="224" height="366" rx="10" fill="#141e2d" stroke="#2c537a" stroke-width="1.35"/>
+  <rect x="52" y="268" width="3.5" height="346" rx="1.75" fill="#38bdf8"/>
+
+  <rect x="68" y="272" width="62" height="20" rx="5" fill="#0d2b45" stroke="#255b84" stroke-width="0.9"/>
+  <text x="99" y="286" text-anchor="middle" class="mono badge-txt" fill="#7dd3fc">prepare</text>
+  <text x="262" y="286" text-anchor="end" class="mono" font-size="10" fill="#64748b">STAGE 1</text>
+
+  <text x="68" y="314" class="sans card-title">Question Prep &amp;</text>
+  <text x="68" y="332" class="sans card-title">Turn-1 Prefill</text>
+
+  <!-- prepare sub-card A -->
+  <rect x="68" y="346" width="194" height="122" rx="7" fill="#0e1623" stroke="#203147" stroke-width="1"/>
+  <text x="78" y="364" class="mono subcard-head" fill="#7dd3fc">PRECHECKS &amp; RECOVERY</text>
+  <text x="78" y="384" class="sans card-body">• Proper-noun recovery</text>
+  <text x="78" y="402" class="sans card-body">• Scene probe (rerank ≥ -3)</text>
+  <text x="78" y="420" class="sans card-body">• Connection &amp; true account</text>
+  <text x="78" y="438" class="sans card-body">• Sequence &amp; moment checks</text>
+  <text x="78" y="456" class="sans card-body">• Premise survival probe</text>
+
+  <!-- prepare sub-card B -->
+  <rect x="68" y="480" width="194" height="130" rx="7" fill="#0e1623" stroke="#203147" stroke-width="1"/>
+  <text x="78" y="498" class="mono subcard-head" fill="#7dd3fc">PARALLEL TURN-1 PREFILL</text>
+  <text x="78" y="518" class="sans card-body">• Shared query vector fastpath</text>
+  <text x="78" y="536" class="sans card-body">• BM25 + Qdrant (prune &lt; 0)</text>
+  <text x="78" y="554" class="sans card-body">• Section / para metadata</text>
+  <text x="78" y="572" class="sans card-body">• Audited Entity Cards,</text>
+  <text x="87" y="589" class="sans card-body">Timeline &amp; Summaries</text>
+
+  <!-- ==================== NODE 2: decide ==================== -->
+  <rect x="316" y="382" width="144" height="104" rx="10" fill="#211c15" stroke="#8c6239" stroke-width="1.35"/>
+  <rect x="316" y="392" width="3.5" height="84" rx="1.75" fill="#f59e0b"/>
+
+  <rect x="330" y="396" width="54" height="20" rx="5" fill="#3a2813" stroke="#785225" stroke-width="0.9"/>
+  <text x="357" y="410" text-anchor="middle" class="mono badge-txt" fill="#fcd34d">decide</text>
+  <text x="448" y="410" text-anchor="end" class="mono" font-size="9.5" fill="#a88b67">STAGE 2</text>
+
+  <text x="330" y="436" class="sans card-title-sm" fill="#fef3c7">Turn &amp; Budget</text>
+  <text x="330" y="452" class="sans card-title-sm" fill="#fef3c7">Gate</text>
+  <text x="330" y="472" class="mono" font-size="10" fill="#d6bc9c">turns ≤ 3 · timeout?</text>
+
+  <!-- ==================== NODE 3: select ==================== -->
+  <rect x="506" y="374" width="202" height="120" rx="10" fill="url(#select-grad)" stroke="#e5ad83" stroke-width="1.65"/>
+  <rect x="506" y="384" width="4" height="100" rx="2" fill="#f0b789"/>
+
+  <rect x="522" y="388" width="54" height="20" rx="5" fill="#422d17" stroke="#996839" stroke-width="0.9"/>
+  <text x="549" y="402" text-anchor="middle" class="mono badge-txt" fill="#f5c79e">select</text>
+  <text x="694" y="402" text-anchor="end" class="mono" font-size="10" fill="#c79e77">LLM TURN</text>
+
+  <text x="522" y="428" class="sans card-title" fill="#fff7ed">Model + Prefetch</text>
+  <text x="522" y="448" class="sans card-body" fill="#e5d0bc">Ollama qwen4:35b-a3b</text>
+  <text x="522" y="464" class="sans card-body" fill="#c9b49e">or OpenAI Fast Mode</text>
+  <text x="522" y="482" class="mono" font-size="10" fill="#f0b789">Streamed tool prefetch</text>
+
+  <!-- ==================== NODE 4: tools ==================== -->
+  <rect x="754" y="366" width="238" height="136" rx="10" fill="#152030" stroke="#477099" stroke-width="1.35"/>
+  <rect x="754" y="376" width="3.5" height="116" rx="1.75" fill="#60a5fa"/>
+
+  <rect x="770" y="378" width="48" height="20" rx="5" fill="#102d4a" stroke="#2f5f8f" stroke-width="0.9"/>
+  <text x="794" y="392" text-anchor="middle" class="mono badge-txt" fill="#93c5fd">tools</text>
+  <text x="978" y="392" text-anchor="end" class="mono" font-size="10" fill="#94a3b8">max 8 calls</text>
+
+  <text x="770" y="416" class="sans card-title-sm">6 Compact Tools (KV-safe)</text>
+
+  <!-- 2x3 tool chips -->
+  <rect x="770" y="426" width="102" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="821" y="440" text-anchor="middle" class="mono tool-txt">keyword_search</text>
+  <rect x="878" y="426" width="100" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="928" y="440" text-anchor="middle" class="mono tool-txt">search_scenes</text>
+
+  <rect x="770" y="451" width="102" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="821" y="465" text-anchor="middle" class="mono tool-txt">semantic_search</text>
+  <rect x="878" y="451" width="100" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="928" y="465" text-anchor="middle" class="mono tool-txt">read_scene</text>
+
+  <rect x="770" y="476" width="102" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="821" y="490" text-anchor="middle" class="mono tool-txt">read_passage</text>
+  <rect x="878" y="476" width="100" height="21" rx="5" fill="#0f1826" stroke="#2a4361" stroke-width="1"/>
+  <text x="928" y="490" text-anchor="middle" class="mono tool-txt">true_account</text>
+
+  <!-- ==================== NODE 5: review ==================== -->
+  <rect x="506" y="258" width="440" height="76" rx="10" fill="#1a172b" stroke="#64509b" stroke-width="1.35"/>
+  <rect x="506" y="268" width="3.5" height="56" rx="1.75" fill="#a78bfa"/>
+
+  <rect x="522" y="270" width="56" height="20" rx="5" fill="#2c2150" stroke="#5a4594" stroke-width="0.9"/>
+  <text x="550" y="284" text-anchor="middle" class="mono badge-txt" fill="#c4b5fd">review</text>
+  <text x="588" y="285" class="sans card-title-sm" fill="#f5f3ff">Inline Citation &amp; Coverage Gate</text>
+
+  <text x="522" y="309" class="sans card-body">Checks inline [8-hex] citations, coverage &amp; clean abstentions</text>
+  <text x="522" y="325" class="mono" font-size="10" fill="#a594d9">Native plain-text drafts · no submit_answer wrapper</text>
+
+  <!-- ==================== NODE 6: budget ==================== -->
+  <rect x="506" y="548" width="440" height="76" rx="10" fill="#1a172b" stroke="#64509b" stroke-width="1.35"/>
+  <rect x="506" y="558" width="3.5" height="56" rx="1.75" fill="#c084fc"/>
+
+  <rect x="522" y="560" width="56" height="20" rx="5" fill="#2c2150" stroke="#5a4594" stroke-width="0.9"/>
+  <text x="550" y="574" text-anchor="middle" class="mono badge-txt" fill="#d8b4fe">budget</text>
+  <text x="588" y="575" class="sans card-title-sm" fill="#f5f3ff">KV-Cache-Preserving Handoff</text>
+
+  <text x="522" y="599" class="sans card-body">Tool-free final draft on turn, tool, or timeout exhaustion</text>
+  <text x="522" y="615" class="mono" font-size="10" fill="#b49be8">preserve_cache · avoids Ollama KV-cache bust</text>
+
+  <!-- ==================== NODE 7: final ==================== -->
+  <rect x="1040" y="258" width="188" height="366" rx="10" fill="#102124" stroke="#2d7a69" stroke-width="1.45"/>
+  <rect x="1040" y="268" width="3.5" height="346" rx="1.75" fill="#34d399"/>
+
+  <rect x="1056" y="272" width="48" height="20" rx="5" fill="#0d332a" stroke="#246e5a" stroke-width="0.9"/>
+  <text x="1080" y="286" text-anchor="middle" class="mono badge-txt" fill="#6ee7b7">final</text>
+  <text x="1214" y="286" text-anchor="end" class="mono" font-size="10" fill="#64748b">STAGE 3</text>
+
+  <text x="1056" y="314" class="sans card-title" fill="#ecfdf5">Grounded</text>
+  <text x="1056" y="332" class="sans card-title" fill="#ecfdf5">Finalization</text>
+
+  <!-- final sub-card A -->
+  <rect x="1056" y="348" width="156" height="118" rx="7" fill="#0c191d" stroke="#1e4a44" stroke-width="1"/>
+  <text x="1066" y="366" class="mono subcard-head" fill="#6ee7b7">FAST PATH</text>
+  <text x="1066" y="386" class="sans card-body">• Skips redundant</text>
+  <text x="1075" y="403" class="sans card-body">synthesis on well-</text>
+  <text x="1075" y="420" class="sans card-body">cited or clean</text>
+  <text x="1075" y="437" class="sans card-body">abstention drafts</text>
+
+  <!-- final sub-card B -->
+  <rect x="1056" y="478" width="156" height="132" rx="7" fill="#0c191d" stroke="#1e4a44" stroke-width="1"/>
+  <text x="1066" y="496" class="mono subcard-head" fill="#6ee7b7">RECOVERY &amp; MAP</text>
+  <text x="1066" y="516" class="sans card-body">• Conditional reranked</text>
+  <text x="1075" y="533" class="sans card-body">synthesis fallback</text>
+  <text x="1066" y="555" class="sans card-body">• Map verified IDs:</text>
+  <rect x="1066" y="567" width="134" height="26" rx="5" fill="#0f2c24" stroke="#286e5b" stroke-width="1"/>
+  <text x="1133" y="584" text-anchor="middle" class="mono badge-txt" fill="#6ee7b7">[8-hex] → [E1]</text>
+
+  <!-- ==================== GRAPH EDGES (ZERO CROSSINGS) ==================== -->
+  <path class="edge-blue" d="M 276 434 H 314" marker-end="url(#arr-blue)"/>
+
+  <path class="edge-amber" d="M 460 434 H 504" marker-end="url(#arr-amber)"/>
+  <rect x="462" y="407" width="40" height="18" rx="9" fill="#251d13" stroke="#75522d" stroke-width="0.8"/>
+  <text x="482" y="419" text-anchor="middle" class="mono edge-lbl" fill="#f0b789">select</text>
+
+  <path class="edge-amber" d="M 708 434 H 752" marker-end="url(#arr-amber)"/>
+  <rect x="711" y="407" width="38" height="18" rx="9" fill="#251d13" stroke="#75522d" stroke-width="0.8"/>
+  <text x="730" y="419" text-anchor="middle" class="mono edge-lbl" fill="#f0b789">tools</text>
+
+  <path class="edge-green" d="M 992 434 H 1038" marker-end="url(#arr-green)"/>
+  <rect x="997" y="407" width="36" height="18" rx="9" fill="#0e261e" stroke="#246e5a" stroke-width="0.8"/>
+  <text x="1015" y="419" text-anchor="middle" class="mono edge-lbl" fill="#6ee7b7">final</text>
+
+  <path class="edge-violet" d="M 607 374 V 336" marker-end="url(#arr-violet)"/>
+  <rect x="615" y="344" width="48" height="18" rx="9" fill="#1d1833" stroke="#534085" stroke-width="0.8"/>
+  <text x="639" y="356" text-anchor="middle" class="mono edge-lbl" fill="#c4b5fd">review</text>
+
+  <path class="edge-violet" d="M 506 296 H 396 Q 388 296 388 304 V 380" marker-end="url(#arr-violet)"/>
+  <rect x="400" y="286" width="92" height="19" rx="9.5" fill="#1d1833" stroke="#534085" stroke-width="0.9"/>
+  <text x="446" y="299" text-anchor="middle" class="mono edge-lbl" fill="#c4b5fd">decide (nudge)</text>
+
+  <path class="edge-green" d="M 946 296 H 1038" marker-end="url(#arr-green)"/>
+  <rect x="958" y="286" width="68" height="19" rx="9.5" fill="#0e261e" stroke="#246e5a" stroke-width="0.9"/>
+  <text x="992" y="299" text-anchor="middle" class="mono edge-lbl" fill="#6ee7b7">final (ok)</text>
+
+  <path class="edge-amber" d="M 796 502 V 516 Q 796 524 788 524 H 416 Q 408 524 408 516 V 488" marker-end="url(#arr-amber)"/>
+  <rect x="556" y="514" width="98" height="19" rx="9.5" fill="#291f14" stroke="#855c34" stroke-width="0.9"/>
+  <text x="605" y="527" text-anchor="middle" class="mono edge-lbl" font-weight="700" fill="#fcd34d">decide (loop)</text>
+
+  <path class="edge-violet" d="M 360 486 V 578 Q 360 586 368 586 H 504" marker-end="url(#arr-violet)"/>
+  <rect x="378" y="576" width="106" height="19" rx="9.5" fill="#1d1833" stroke="#534085" stroke-width="0.9"/>
+  <text x="431" y="589" text-anchor="middle" class="mono edge-lbl" fill="#d8b4fe">budget (cap)</text>
+
+  <path class="edge-violet" d="M 896 502 V 546" marker-end="url(#arr-violet)"/>
+  <rect x="904" y="515" width="48" height="18" rx="9" fill="#1d1833" stroke="#534085" stroke-width="0.8"/>
+  <text x="928" y="527" text-anchor="middle" class="mono edge-lbl" fill="#d8b4fe">budget</text>
+
+  <path class="edge-green" d="M 946 586 H 1038" marker-end="url(#arr-green)"/>
+  <rect x="964" y="576" width="56" height="19" rx="9.5" fill="#0e261e" stroke="#246e5a" stroke-width="0.9"/>
+  <text x="992" y="589" text-anchor="middle" class="mono edge-lbl" fill="#6ee7b7">final</text>
+
+  <!-- ==================== BRIDGE TO ACTIVE INDEX STACK ==================== -->
+  <line x1="164" y1="642" x2="164" y2="678" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <line x1="932" y1="642" x2="932" y2="678" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <rect x="394" y="649" width="492" height="22" rx="11" fill="#0e1726" stroke="#23364f" stroke-width="1"/>
+  <text x="640" y="663" text-anchor="middle" class="mono" font-size="10" fill="#93c5fd">▲ Queried by prepare (Turn-1 prefill) &amp; tools (runtime) · Langfuse traced ▲</text>
+
+  <!-- ==================== ACTIVE INDEX & MODEL STACK ==================== -->
+  <rect x="34" y="678" width="1212" height="132" rx="14" fill="#101722" stroke="#263347" stroke-width="1.25"/>
+  <text x="52" y="700" class="mono sec-label">ACTIVE INDEX &amp; RERANK STACK</text>
+  <text x="1228" y="700" text-anchor="end" class="sans sec-meta">Pluggable per corpus · One-time ingestion, no tuning</text>
+
+  <!-- Index Card 1: Qdrant Passages -->
+  <rect x="52" y="712" width="224" height="86" rx="9" fill="#141e2d" stroke="#27405c" stroke-width="1.15"/>
+  <text x="66" y="730" class="mono subcard-head" fill="#7dd3fc">VECTOR INDEX</text>
+  <text x="66" y="750" class="sans card-title-sm">Qdrant Passages</text>
+  <text x="66" y="769" class="mono card-mono">multi-qa-MiniLM-L6-cos-v1</text>
+  <text x="66" y="786" class="sans card-sub">400–1200 char merged chunks</text>
+
+  <!-- Index Card 2: BM25 Keywords -->
+  <rect x="290" y="712" width="224" height="86" rx="9" fill="#141e2d" stroke="#27405c" stroke-width="1.15"/>
+  <text x="304" y="730" class="mono subcard-head" fill="#7dd3fc">LEXICAL INDEX</text>
+  <text x="304" y="750" class="sans card-title-sm">BM25 Exact Terms</text>
+  <text x="304" y="769" class="sans card-sub">In-memory term frequencies</text>
+  <text x="304" y="786" class="sans card-sub">Names, quotes &amp; rare nouns</text>
+
+  <!-- Index Card 3: Scene Summaries -->
+  <rect x="528" y="712" width="224" height="86" rx="9" fill="#141e2d" stroke="#27405c" stroke-width="1.15"/>
+  <text x="542" y="730" class="mono subcard-head" fill="#7dd3fc">SCENE INDEX · QDRANT</text>
+  <text x="542" y="750" class="sans card-title-sm">Scene Summaries</text>
+  <text x="542" y="769" class="mono card-mono">gemma4:26b (offline)</text>
+  <text x="542" y="786" class="sans card-sub">6-passage windows · stride 3</text>
+
+  <!-- Index Card 4: Audited Global Indexes -->
+  <rect x="766" y="712" width="224" height="86" rx="9" fill="#1b1a19" stroke="#5e4b32" stroke-width="1.15"/>
+  <text x="780" y="730" class="mono subcard-head" fill="#fcd34d">TEACHER-GENERATED</text>
+  <text x="780" y="750" class="sans card-title-sm">Audited Global Indexes</text>
+  <text x="780" y="769" class="sans card-sub">Entity Cards · Timeline Events</text>
+  <text x="780" y="786" class="sans card-sub">Hierarchical Summaries</text>
+
+  <!-- Index Card 5: INT8 Cross-Encoder -->
+  <rect x="1004" y="712" width="224" height="86" rx="9" fill="#181626" stroke="#4d3f75" stroke-width="1.15"/>
+  <text x="1018" y="730" class="mono subcard-head" fill="#c4b5fd">CPU RERANKER</text>
+  <text x="1018" y="750" class="sans card-title-sm">INT8 Cross-Encoder</text>
+  <text x="1018" y="769" class="mono card-mono">ms-marco-MiniLM-L-6-v2</text>
+  <text x="1018" y="786" class="sans card-sub">Query-aware &amp; probe reranking</text>
+  </g>
+</svg>

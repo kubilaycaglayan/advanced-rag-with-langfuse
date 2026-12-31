@@ -45,36 +45,11 @@ Evaluated cold on `set-1` (`n=14`) without corpus-specific optimization to measu
 
 The pipeline compiles as a deterministic 7-node LangGraph `StateGraph` (`app/agent/graph.py`, [docs/langgraph-execution-graph.md](docs/langgraph-execution-graph.md)) with bounded turn/tool budgets and no hidden sub-agents. Every released configuration is sealed in [pipelines.md](pipelines.md) and verified against `pipelines.sha256`.
 
-```mermaid
-flowchart TD
-    start["User Query"] --> cache{"Redis Semantic Cache (guarded hit?)"}
-    cache -->|hit| out["Streamed Answer with [E1] Citations"]
-    cache -->|miss| prepare
-
-    subgraph signature["v2.65 released default"]
-        prepare["prepare: name recovery, prechecks, parallel scene probe + Turn-1 index prefill"]
-        decide{"decide: turns <= 3 and within timeout?"}
-        select["select: LLM turn (Ollama qwen4:35b-a3b or OpenAI) + streamed tool prefetch"]
-        tools["tools: 6 compact tools (max 8 calls) — BM25, Qdrant + INT8 rerank, scenes, read"]
-        review["review: inline citation, coverage, and clean uncited abstention checks"]
-        budget["budget: KV-cache-preserving tool-free answer handoff"]
-        final["final: conditional synthesis fallback and [E1] citation mapping"]
-
-        prepare --> decide
-        decide -->|select| select
-        decide -->|budget| budget
-        select -->|tools| tools
-        select -->|review| review
-        tools -->|decide| decide
-        tools -->|budget| budget
-        tools -->|final| final
-        review -->|decide| decide
-        review -->|final| final
-        budget --> final
-    end
-
-    final -->|done| out
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-v2.65-ai-infographic-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture-v2.65-ai-infographic.jpg">
+  <img alt="Architecture &amp; Retrieval Design (v2.65)" src="docs/architecture-v2.65-ai-infographic.jpg">
+</picture>
 
 ### Active Execution Stages (`v2.65`)
 
