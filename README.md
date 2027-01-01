@@ -43,7 +43,7 @@ Evaluated cold on `set-1` (`n=14`) without corpus-specific optimization to measu
 
 ## Architecture & Retrieval Design (`v2.65-frozen`)
 
-The pipeline compiles as a deterministic 7-node LangGraph `StateGraph` (`app/agent/graph.py`, [docs/langgraph-execution-graph.md](docs/langgraph-execution-graph.md)) with bounded turn/tool budgets and no hidden sub-agents. Every released configuration is sealed in [pipelines.md](pipelines.md) and verified against `pipelines.sha256`.
+The pipeline consists of a deterministic 7-node LangGraph `StateGraph` (`app/agent/graph.py`, [docs/langgraph-execution-graph.md](docs/langgraph-execution-graph.md)) with bounded turn/tool budgets.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-v2.65-ai-infographic-dark.jpg">
